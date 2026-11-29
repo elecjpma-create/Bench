@@ -367,7 +367,8 @@ function drawInk(e,col,width){
   const p=e.pts.map(toS);ctx.strokeStyle=col;ctx.lineCap='round';ctx.lineJoin='round';
   ctx.lineWidth=Math.max(1,e.w*st.view.s)+(width&&width>2?4:0);
   ctx.beginPath();ctx.moveTo(p[0][0],p[0][1]);
-  if(p.length<3){for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);}
+  // 手寫停住認成的形狀（多邊形、矩形…，e.sharp）直接用直線連；一般手寫才圓滑（2026-11-29：三角形被磨成水滴）
+  if(p.length<3||e.sharp){for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);}
   else{for(let i=1;i<p.length-1;i++){ctx.quadraticCurveTo(p[i][0],p[i][1],(p[i][0]+p[i+1][0])/2,(p[i][1]+p[i+1][1])/2);}ctx.lineTo(p[p.length-1][0],p[p.length-1][1]);}
   ctx.stroke();
 }

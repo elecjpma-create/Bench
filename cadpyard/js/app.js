@@ -1471,7 +1471,7 @@ function render(){
   drawAddr();drawPark();drawSheets();drawEf();
   drawLoc();drawFind();
   if(cmd&&cmd.preview)cmd.preview();
-  if(ink&&ink.pts.length>1)drawInk({pts:ink.pts,w:st.inkW/st.view.s},colorFor(aciHex(st.penCi)));
+  if(ink&&ink.pts.length>1)drawInk({pts:ink.pts,w:st.inkW/st.view.s,sharp:!!ink.shape},colorFor(aciHex(st.penCi)));
   bubble=null;
   if(cur&&cmd&&cmd.kind==='points'){
     const[x,y]=toS(cur.p);const c=st.bg==='white'?'#0a7d92':'#7fe3f5';
@@ -1571,7 +1571,7 @@ function endPtr(e,cancel){
     const poly=BP&&BP.length>=3?BP.map(q=>toW(q)):null;let big=false;if(BP){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const q of BP){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}big=x1-x0>8||y1-y0>8;}
     if(!cmd&&tickOn&&(poly?big:B&&dist(B[0],B[1])>8)){tickRegion(B,poly);boxArm=false;updSelBar();schedule();return;}// 勾選確認中：框起來的一次勾
     if(poly?big:(B&&dist(B[0],B[1])>8)){boxSelect(B[0],B[1],poly);boxArm=false;}if(cmd)refreshCmd();else{const L=[...selSet];if(!selE&&L.length)selE=L[L.length-1];setHint(baseHintText(),!!selE);updSelBar();}schedule();return;}
-  if(G.type==='ink'){const P=ink.pts,sh=ink.shape;ink=null;if(sh&&cmd&&cmd.hint)setHint(...[].concat(cmd.hint()));if(P.length===1)P.push([P[0][0]+0.3/st.view.s,P[0][1]]);snapshot();addEnt({t:'ink',pts:P,w:st.inkW/st.view.s,ci:st.penCi});saveDraw();schedule();return;}
+  if(G.type==='ink'){const P=ink.pts,sh=ink.shape;ink=null;if(sh&&cmd&&cmd.hint)setHint(...[].concat(cmd.hint()));if(P.length===1)P.push([P[0][0]+0.3/st.view.s,P[0][1]]);snapshot();addEnt(Object.assign({t:'ink',pts:P,w:st.inkW/st.view.s,ci:st.penCi},sh?{sharp:1}:{}));saveDraw();schedule();return;}
   if(G.type==='erase'){if(G.did)saveDraw();return;}
   if(G.type==='pan'){saveSettings();return;}
   if(G.type==='pending'&&!G.moved){if(G.grip){const c0=cmd&&cmd.name==='grip'?cmd:null;const e0=selE0,g0=gripHit0;endCmd();selE=e0;setHint(baseHintText(),true);if(e0&&g0)gripMenu(e0,g0,G.start);schedule();return;}onTap(G.start);}
@@ -2751,8 +2751,12 @@ resize();setHint(baseHintText());updateUI();
   // 舊版只存一個 'last'：搬進最近檔案清單
   const old=await idbFileGet('last');if(old&&old.bytes){await addRecent(old.name,new Uint8Array(old.bytes));await idbFile('last',null);}
   let om=null;try{om=JSON.parse(localStorage.getItem(OPENING)||'null');}catch(_){}
+  let ex='';try{ex=NATIVE&&CadNative.lastExit?CadNative.lastExit():'';}catch(_){}// 上次 App 不正常結束（系統紀錄），只給一次
   if(om){openClear();try{localStorage.removeItem('simplecad.lastKey');}catch(_){}
-    setTimeout(()=>alert(`上次開${om.name?'「'+om.name+'」':'檔案'}時 App 關掉了（可能是檔案太大），這次先不自動開它。\n\n可以從「最近開的檔」選別的檔案。`),300);}
+    let stg='';if(!ex)try{stg=NATIVE&&CadNative.lastStage?CadNative.lastStage():'';}catch(_){}
+    setTimeout(()=>alert(`上次開${om.name?'「'+om.name+'」':'檔案'}時 App 關掉了（可能是檔案太大），這次先不自動開它。${ex?'\n\n'+ex+'\n（可以截圖回報）':stg?'\n\n最後停在：'+stg+'\n（可以截圖回報）':''}\n\n可以從「最近開的檔」選別的檔案。`),300);}
+  else if(ex){try{localStorage.removeItem('simplecad.lastKey');}catch(_){}// 用到一半關掉的：也先不自動開上次的檔，免得一開又關
+    setTimeout(()=>alert(`上次 App 不正常關掉了，這次先不自動開上次的檔。\n\n${ex}\n（可以截圖回報）\n\n可以從「最近開的檔」再開。`),300);}
   else{const lk=localStorage.getItem('simplecad.lastKey');if(!(await cadIntent())&&lk)await openRecent(lk,true);}
   schedule();
 })();
