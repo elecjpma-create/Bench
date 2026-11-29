@@ -64,6 +64,13 @@ const IC={
   del:'<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',
   chly:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/><path d="M17 17h5M20 15l2 2-2 2"/>',
   stake:'<path d="M12 21s-6-6.2-6-10.5a6 6 0 0112 0C18 14.8 12 21 12 21z"/><circle cx="12" cy="10.5" r="2"/><path d="M3 21h18"/>',
+  chk:'<path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M8.5 13.5l2.5 2.5 4.5-5"/>',
+  rchk:'<path d="M4 4h9v7H4zM13 13h7v7h-7z"/><path d="M4 15l3 3 5-5"/>',
+  tick:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
+  addr:'<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 12h3M13 10.5h4M13 13.5h4"/>',
+  park:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7h3a3 3 0 010 6h-3"/>',
+  grid:'<path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/>',
+  chkset:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
   ldr:'<path d="M4 20l7-8h9"/><path d="M13 8h7M13 5h5"/>',
   area:'<path d="M4 18l3-12 13 3-3 10z"/><path d="M9 13h5" stroke-dasharray="2 2"/>',
   polar:'<circle cx="6" cy="18" r="2"/><path d="M6 18L19 6M6 18h14"/><path d="M12 18a6 6 0 00-1.8-4.2"/><circle cx="19" cy="6" r="1.5"/>',
@@ -1746,12 +1753,18 @@ function onTap(sp){
 /* ---------- 底部工具列 ---------- */
 const TABS=[
   ['sel','選取',()=>{endCmd();closePanel();}],
-  ['draw','繪製',[['pline','多段線',cmdPline],['line','直線',cmdLine],['circle','圓',cmdCircle],['arc','弧',cmdArc],['spline','雲形線',cmdSpline],['polygon','多邊形',cmdPolygon],['text','文字',cmdText],['ldr','引線註記',()=>cmdLeader()],['dim','標註',cmdDim],['ins','插入圖塊',cmdInsert]]],
+  ['draw','繪製',[['pen','手寫',cmdPen],['pline','多段線',cmdPline],['line','直線',cmdLine],['circle','圓',cmdCircle],['arc','弧',cmdArc],['spline','雲形線',cmdSpline],['polygon','多邊形',cmdPolygon],['text','文字',cmdText],['ldr','引線註記',()=>cmdLeader()],['dim','標註',cmdDim],['ins','插入圖塊',cmdInsert]]],
   ['edit','編輯',[['move','移動',()=>cmdMove(false)],['copy','複製',()=>cmdMove(true)],['rot','旋轉',cmdRotate],['scale','縮放',cmdScale],['offset','偏移',cmdOffset],['trim','修剪',()=>cmdTrimExt(false)],['extend','延伸',()=>cmdTrimExt(true)],['join','接合',cmdJoin],['brk','打斷',cmdBreak],['del','刪除',cmdDelete],['chly','改圖層',cmdChLayer],['cclip','複製到剪貼簿',cmdCopyClip],['pclip','原座標貼上',cmdPasteOrig]]],
   ['meas','測量',[['len','量長度',cmdMeasure],['xy','點坐標',()=>cmdCoord(false)],['ll','經緯度',()=>cmdCoord(true)],['stake','放樣',cmdStake],['area','測面積',cmdArea],['polar','光線法',cmdPolar]]],
-  ['layers','圖層',()=>{closePanel();fillLayerSheet();openSheet('layerSheet');}],
-  ['pen','手寫',()=>{closePanel();startCmd(cmdPen());}]
+  // 檢查（2026-11-30）：原本散在圖層表單、檢查設定、設定裡，交件前每份圖都要跑，獨立一個分頁；按鈕照舊叫原本的處理
+  ['chk','檢查',[['rchk','區域檢查',()=>{$('lyArea').click();}],['tick','勾選確認',()=>{$('tickBtn').click();}],['addr','門牌',()=>{$('addrBtn').click();}],
+    ['park','停車場',()=>{$('parkBtn').click();}],['grid','方格線',()=>{gridCycle();}],['chkset','檢查設定',()=>{$('chkBtn').click();}]]],
+  ['layers','圖層',()=>{closePanel();fillLayerSheet();openSheet('layerSheet');}]
 ];
+/** 方格線：關 → 100×100 → 1/4 圖幅線 → 關（設定裡的下拉選單也跟著變） */
+function gridCycle(){const M=['','100','q'],N={'':'關','100':'100×100 方格','q':'1/4 圖幅線'};st.gridMode=M[(M.indexOf(st.gridMode||'')+1)%3];
+  try{$('sGrid').value=st.gridMode;}catch(_){}saveSettings();gridSync();
+  toast(`方格線：${N[st.gridMode]}`+(st.gridMode&&!sheetBoxes().length?'（只畫區域檢查選的圖幅：先到「檢查設定」選圖幅）':''),st.gridMode&&!sheetBoxes().length?3500:1500);}
 function buildTabs(){
   const t=$('tabs');t.innerHTML='';
   for(const[k,n,act]of TABS){const b=document.createElement('button');b.dataset.k=k;b.innerHTML=svg(k)+`<span>${n}</span>`;
@@ -1764,7 +1777,7 @@ function openPanel(k,items){
 }
 function closePanel(){tab=null;$('panel').style.display='none';if(cmd&&cmd.keypad&&!kp.hidden)kp.show();updateUI();}
 function updateUI(){
-  const active=cmd?{pline:'draw',line:'draw',circle:'draw',arc:'draw',spline:'draw',polygon:'draw',text:'draw',textalign:'draw',leader:'draw',marea:'meas',polar:'meas',stake:'meas',move:'edit',copy:'edit',rot:'edit',offset:'edit',dim:'draw',trim:'edit',extend:'edit',join:'edit',brk:'edit',copyclip:'edit',grip:'sel',del:'edit',chly:'edit',mlen:'meas',xy:'meas',ll:'meas',pen:'pen'}[cmd.name]:'sel';
+  const active=cmd?{pline:'draw',line:'draw',circle:'draw',arc:'draw',spline:'draw',polygon:'draw',text:'draw',textalign:'draw',leader:'draw',marea:'meas',polar:'meas',stake:'meas',move:'edit',copy:'edit',rot:'edit',offset:'edit',dim:'draw',trim:'edit',extend:'edit',join:'edit',brk:'edit',copyclip:'edit',grip:'sel',del:'edit',chly:'edit',mlen:'meas',xy:'meas',ll:'meas',pen:'draw'}[cmd.name]:'sel';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',(tab||active)===b.dataset.k));
   $('tSnap').classList.toggle('on',st.snap);$('tOrtho').classList.toggle('on',st.ortho);
   $('tUndo').disabled=!undoS.length&&!(cmd&&cmd.pts&&cmd.pts.length);$('tRedo').disabled=!redoS.length;
@@ -1981,7 +1994,8 @@ const CAT7=[// 依前幾碼配色，長的先比
 function lyCode7(n){const m=/^(a?)(\d{7})/.exec(n||'');return m?{old:!!m[1],code:m[2]}:null;}
 function lyCode5(n){const m=/^(a?)(\d{5})(?!\d)/.exec(n||'');return m?{old:!!m[1],code:m[2]}:null;}
 function lyDim(c){const v=parseInt(c.slice(1),16),f=.6,r=Math.round((v>>16&255)*f),g=Math.round((v>>8&255)*f),b=Math.round((v&255)*f);return'#'+((r<<16)|(g<<8)|b).toString(16).padStart(6,'0');}
-function lyPresetCol(n){const p=st.lyPreset;if(!p)return null;const k=lyCode7(n);
+function lyPresetCol(n){if(st.lyPreset==='cat')st.lyPreset='std';// 依類別上色取消（2026-11-30 使用者：看不習慣），以前選過的當標準色
+  const p=st.lyPreset;if(!p)return null;const k=lyCode7(n);
   if(!k){if(p!=='std')return null;const k5=lyCode5(n);if(!k5||k5.old)return null;return STD5[k5.code]||'#ffffff';}// 五碼圖：標準色用 STD5（依類別上色只有七碼）
   if(k.old)return null;// a 開頭的舊圖層本來就用 250 號左右的灰色，套色時不動（2026-11-27 使用者）
   let c=null;if(p==='std')c=STD7[k.code]||'#ffffff';else{const x=CAT7.find(([pre])=>k.code.startsWith(pre));c=x?x[1]:'#ffffff';}
