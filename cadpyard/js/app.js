@@ -63,6 +63,7 @@ const IC={
   extend:'<path d="M3 12h10"/><path d="M13 12h5" stroke-dasharray="2 2"/><path d="M20 5v14"/><path d="M11 9l3 3-3 3"/>',
   del:'<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',
   chly:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/><path d="M17 17h5M20 15l2 2-2 2"/>',
+  stake:'<path d="M12 21s-6-6.2-6-10.5a6 6 0 0112 0C18 14.8 12 21 12 21z"/><circle cx="12" cy="10.5" r="2"/><path d="M3 21h18"/>',
   ldr:'<path d="M4 20l7-8h9"/><path d="M13 8h7M13 5h5"/>',
   area:'<path d="M4 18l3-12 13 3-3 10z"/><path d="M9 13h5" stroke-dasharray="2 2"/>',
   polar:'<circle cx="6" cy="18" r="2"/><path d="M6 18L19 6M6 18h14"/><path d="M12 18a6 6 0 00-1.8-4.2"/><circle cx="19" cy="6" r="1.5"/>',
