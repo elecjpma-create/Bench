@@ -344,6 +344,25 @@ button{font-family:inherit;color:var(--text)}
   <div class="sec row2"><button id="txtAlign">點一條線取方向</button><button id="txtOk" style="background:var(--acc2)">放上去</button></div>
 </div></div>
 
+<!-- 引線註記（2026-11-29）：點常用字直接放；長按常用字可刪 -->
+<div id="ldrSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>引線文字</b><button data-close>取消</button></div>
+  <div class="sec"><div id="ldrWords" style="display:flex;flex-wrap:wrap;gap:8px"></div><div class="lab" style="margin-top:8px">點常用字直接放上去；長按常用字可以從清單刪掉</div></div>
+  <div class="sec"><input id="ldrVal" type="text" placeholder="或自己打字"></div>
+  <div class="sec row2"><button id="ldrAdd">加到常用字</button><button id="ldrOk" style="background:var(--acc2)">放上去</button></div>
+</div></div>
+
+<!-- 光線法（2026-11-29）：測站、後視之後輸入水平角（度分秒）＋水平距離 -->
+<div id="polarSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>光線法</b><button data-close>收起</button></div>
+  <div class="sec row2">
+    <div><div class="lab">水平角（度分秒，例 123.4530）</div><input id="polA" type="text" inputmode="decimal" autocomplete="off"></div>
+    <div><div class="lab">水平距離（m）</div><input id="polD" type="number" step="any" inputmode="decimal"></div>
+  </div>
+  <div class="sec"><div id="polInfo" class="lab"></div></div>
+  <div class="sec row2"><button id="polLink">連成線：關</button><button id="polOk" style="background:var(--acc2)">畫點</button></div>
+</div></div>
+
 <div id="busy"><div id="busyBox"><div class="spin"></div><div id="busyMsg">讀取中…</div></div></div>
 <div id="toast"></div>
 

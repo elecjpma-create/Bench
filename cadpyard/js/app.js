@@ -63,6 +63,9 @@ const IC={
   extend:'<path d="M3 12h10"/><path d="M13 12h5" stroke-dasharray="2 2"/><path d="M20 5v14"/><path d="M11 9l3 3-3 3"/>',
   del:'<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',
   chly:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/><path d="M17 17h5M20 15l2 2-2 2"/>',
+  ldr:'<path d="M4 20l7-8h9"/><path d="M13 8h7M13 5h5"/>',
+  area:'<path d="M4 18l3-12 13 3-3 10z"/><path d="M9 13h5" stroke-dasharray="2 2"/>',
+  polar:'<circle cx="6" cy="18" r="2"/><path d="M6 18L19 6M6 18h14"/><path d="M12 18a6 6 0 00-1.8-4.2"/><circle cx="19" cy="6" r="1.5"/>',
   len:'<path d="M3 12h18M3 8v8M21 8v8"/><path d="M7 10v4M11 10v4M15 10v4"/>',
   xy:'<circle cx="12" cy="12" r="4"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
   ll:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3 3.5 15 0 18M12 3c-3.5 3-3.5 15 0 18"/>',
@@ -208,7 +211,7 @@ function doRedo(){if(!redoS.length)return;undoS.push(JSON.stringify(st.ents));st
 function addEnt(e){e.ly=e.ly||st.cur;st.ents.push(e);}
 let saveT=0,saveDT=0;
 function saveSettings(){clearTimeout(saveT);saveT=setTimeout(()=>{try{const o=Object.assign({},st);delete o.ents;localStorage.setItem('simplecad.v2',JSON.stringify(o));localStorage.setItem('simplecad.lts',JSON.stringify(lts.filter(l=>l.src)));}catch(_){}},250);}
-function saveDraw(){clearTimeout(saveDT);saveDT=setTimeout(saveDrawNow,200);}
+function saveDraw(){try{leaderSync();}catch(_){}clearTimeout(saveDT);saveDT=setTimeout(saveDrawNow,200);}
 function loadDraw(key){drawKey=key;try{st.ents=JSON.parse(localStorage.getItem('simplecad.draw:'+key)||'[]');}catch(_){st.ents=[];}for(const e of st.ents)delete e.bb;undoS=[];redoS=[];selE=null;selSet.clear();
   // 修 v0.9.47～0.9.63 的錯：複製／插入底圖的東西沒轉成自己的線（還帶底圖記號，畫面上看不到），開圖時轉回來
   let fx=0;for(const e of st.ents)if(e.imp){delete e.imp;delete e.g;delete e.c;delete e._sg;delete e.rc;e.ly=st.cur;if(e.lt==='BYLAYER'||e.lt==='BYBLOCK')delete e.lt;fx++;}
@@ -584,6 +587,122 @@ function cmdMeasure(){return pointsCmd({name:'mlen',
   ok(){const P=this.pts;let tot=0;for(let i=1;i<P.length;i++)tot+=dist(P[i-1],P[i]);const t=P.length>=2?`量測結果：${P.length-1} 段，總長 ${fmt(tot)}`:'';startCmd(cmdMeasure());if(t)setHint(t,true);},
   preview(){previewPath(this.pts,cur&&cur.p,false,true,'#4fe0ff');}
 });}
+
+/* ---------- 引線註記（2026-11-29）：補測檔跟編輯說哪裡刪、哪裡改（底圖不能改，只能用引線＋字標出來） ----------
+   點 2 下＝單點引線（起點鎖在線上→放字處）；點 3 下＝範圍引線 V 字（起點→頂點→終點，字在頂點外側）。
+   結果是一條聚合線＋一個文字（匯出就是一般 POLYLINE＋TEXT，AutoCAD 2000 開得了）；兩個用同一個 ldr 綁在一起，
+   App 裡移動字時引線末端（V 字是頂點）自動接到字框最近的邊（leaderSync，存檔時做）；起點、終點不動。
+   單邊箭頭（設定開關，預設關）：箭頭和引線是同一條聚合線（多一個頂點），不做兩邊箭頭（編輯會以為多一條線）。 */
+const LDR_WORDS=['刪','留','改地類','補'];
+function ldrWords(){return Array.isArray(st.ldrWords)?st.ldrWords:LDR_WORDS.slice();}
+let ldrCtx=null;
+const ldrU=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);return L>1e-12?[dx/L,dy/L]:[1,0];};
+/** 單點引線的頂點：有單邊箭頭時 [箭頭尾, 起點, 末端]，箭頭在起點那端（指著線的那端） */
+function ldrSingle(S,E,barb,h){if(!barb)return[S.slice(),E.slice()];const u=ldrU(S,E),a=0.45,L=0.8*(h||st.textH||1),c=Math.cos(a),s=Math.sin(a);
+  return[[S[0]+L*(u[0]*c-u[1]*s),S[1]+L*(u[0]*s+u[1]*c)],S.slice(),E.slice()];}
+/** 從字框中心往 q 的方向，字框外緣再多一點空隙（0.3 字高）的那一點；q 在字框裡回傳 null */
+function textEdge(t,q){const rc=textRect(t),cx=(rc[0]+rc[1])/2,cy=(rc[2]+rc[3])/2,hw=(rc[1]-rc[0])/2,hh=(rc[3]-rc[2])/2,L=textLocal(t,q),dx=L[0]-cx,dy=L[1]-cy,d=Math.hypot(dx,dy);
+  if(d<1e-9)return null;const s=Math.min(Math.abs(dx)>1e-12?hw/Math.abs(dx):Infinity,Math.abs(dy)>1e-12?hh/Math.abs(dy):Infinity);if(s>=1)return null;
+  const k=s+0.3*t.h/d,lx=cx+dx*k,ly=cy+dy*k,r=t.rot||0,c=Math.cos(r),sn=Math.sin(r);return[t.p[0]+lx*c-ly*sn,t.p[1]+lx*sn+ly*c];}
+/** 引線跟著字：每次存檔前做（同一個 ldr 剛好一條線一個字才做；複製出來重複的就不管） */
+function leaderSync(){const T=new Map(),L=new Map();
+  for(const e of st.ents){if(!e.ldr||e.imp)continue;const m=e.t==='text'?T:e.t==='pline'?L:null;if(!m)continue;m.set(e.ldr,m.has(e.ldr)?null:e);}
+  for(const[id,pl]of L){const t=T.get(id);if(!pl||!t||!Array.isArray(pl.pts))continue;const P=pl.pts;
+    if(pl.ldk==='v'){if(P.length!==3)continue;const E=textEdge(t,[(P[0][0]+P[2][0])/2,(P[0][1]+P[2][1])/2]);if(E&&dist(E,P[1])>1e-6){P[1]=E;delete pl.bb;}}
+    else{const S=pl.ldb&&P.length===3?P[1]:P[0],E=textEdge(t,S);if(!E)continue;const np=ldrSingle(S,E,pl.ldb&&P.length===3,t.h);
+      if(np.length!==P.length||dist(np[np.length-1],P[P.length-1])>1e-6||dist(np[0],P[0])>1e-6){pl.pts=np;delete pl.bb;}}}}
+function cmdLeader(p0,back,preset){return pointsCmd({name:'leader',back,
+  init(){kp.setMode('la');if(p0)this.pts.push(p0.slice());},
+  hint(){const n=this.pts.length;
+    if(n===0)return[cur?'拖曳微調，再點一下確定起點':'引線註記：點要指的位置（可鎖在線上）',!!cur];
+    if(n===1)return['點放字的位置，✓＝單點引線；或者點頂點、再點範圍終點＝範圍引線（V 字）',!!cur];
+    return['範圍引線：點範圍的終點（可鎖在線上）；按 ✓ 就改成單點引線',!!cur];},
+  onPoint(p){this.pts.push(p);if(this.pts.length===3)this.finish();},
+  extraBtns(){return[{t:st.ldrBarb?'單邊箭頭：開':'單邊箭頭：關',c:'mode'+(st.ldrBarb?' on':''),f:()=>{st.ldrBarb=!st.ldrBarb;saveSettings();refreshCmd();}}];},
+  ok(){if(this.fin)return;if(this.pts.length>=2)this.finish();else if(!this.pts.length)this.done();},
+  finish(){if(this.pts.length<2)return;this.fin=true;ldrCtx={pts:this.pts.map(p=>p.slice()),back:this.back};this.pts=[];cur=null;ldrOpen(preset);},
+  done(){if(this.back==='pen')startCmd(cmdPen());else endCmd();},
+  cancel(){if(this.back==='pen'){startCmd(cmdPen());return false;}},
+  preview(){previewPath(this.pts,cur&&cur.p,false,false,'#ff7ad9');}
+});}
+function ldrOpen(preset){const box=$('ldrWords');box.innerHTML='';
+  for(const w of ldrWords()){const b=document.createElement('button');b.textContent=w;b.style.cssText='padding:10px 16px;font-size:17px;flex:0 0 auto';
+    let t=0,lp=false;b.addEventListener('pointerdown',()=>{lp=false;clearTimeout(t);t=setTimeout(()=>{lp=true;if(confirm(`從常用字刪掉「${w}」？`)){st.ldrWords=ldrWords().filter(x=>x!==w);saveSettings();ldrOpen($('ldrVal').value);}},600);});
+    for(const ev of['pointerup','pointercancel','pointerleave'])b.addEventListener(ev,()=>clearTimeout(t));b.addEventListener('contextmenu',e=>e.preventDefault());
+    b.onclick=()=>{if(lp){lp=false;return;}ldrPlace(w);};box.appendChild(b);}
+  $('ldrVal').value=preset||'';openSheet('ldrSheet');}
+$('ldrAdd').onclick=()=>{const v=$('ldrVal').value.trim();if(!v){toast('先在下面打字');return;}if(!ldrWords().includes(v)){st.ldrWords=ldrWords().concat([v]);saveSettings();}ldrOpen(v);toast(`「${v}」加到常用字`);};
+$('ldrOk').onclick=()=>{const v=$('ldrVal').value.trim();if(!v){toast('點常用字，或打字');return;}ldrPlace(v);};
+function ldrPlace(txt){const C0=ldrCtx;if(!C0||!txt)return;const P=C0.pts,V=P.length===3,h=st.textH||1,id='L'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  const t={t:'text',p:[0,0],h,rot:0,lines:txt.split('\n'),ha:0,y0:0,ls:h*1.667,wf:1,font:'txt',big:'chineset',ldr:id};
+  // 字放在末端（V 字是頂點）外側：沿著「起點→末端」（V 字是「起終點中點→頂點」）的方向，字框外緣剛好在末端
+  const E=P[1],q=V?[(P[0][0]+P[2][0])/2,(P[0][1]+P[2][1])/2]:P[0],u=ldrU(q,E),rc=textRect(t),cx=(rc[0]+rc[1])/2,cy=(rc[2]+rc[3])/2,hw=(rc[1]-rc[0])/2,hh=(rc[3]-rc[2])/2;
+  const s=Math.min(Math.abs(u[0])>1e-9?hw/Math.abs(u[0]):Infinity,Math.abs(u[1])>1e-9?hh/Math.abs(u[1]):Infinity),g=0.3*h;
+  t.p=[E[0]+u[0]*(s+g)-cx,E[1]+u[1]*(s+g)-cy];delete t.rc;
+  const pl=V?{t:'pline',pts:P.map(p=>p.slice()),closed:false,ldr:id,ldk:'v'}:{t:'pline',pts:ldrSingle(P[0],P[1],!!st.ldrBarb,h),closed:false,ldr:id,ldk:'s',ldb:!!st.ldrBarb};
+  snapshot();addEnt(pl);addEnt(t);saveDraw();closeSheet('ldrSheet');ldrCtx=null;toast(`已放引線「${txt}」`,1500);
+  if(C0.back==='pen')startCmd(cmdPen());else startCmd(cmdLeader());}
+
+/* ---------- 測面積（2026-11-29）：手點圍範圍（不自動找封閉區域：會漏縫拉到別處） ---------- */
+const PING=3.305785;// 1 坪＝400/121 m²
+function areaTxt(a){return`${a<100?a.toFixed(2):a.toFixed(1)} m²（${(a/PING).toFixed(2)} 坪）`;}
+function cmdArea(){return pointsCmd({name:'marea',
+  init(){kp.setMode('la');},
+  hint(){const P=this.pts.concat(cur?[cur.p]:[]);if(!P.length&&this.res)return this.res;if(P.length<3)return[P.length?`測面積：已 ${this.pts.length} 點，點下一點（可鎖點）；↶ 退回上一點`:(cur?'拖曳微調，再點一下':'測面積：一點一點圍出範圍（可鎖點）'),!!cur];
+    return[`面積 ${areaTxt(polyArea(P))}\n周長 ${fmt(polyLen(P,true))} m　（${P.length} 點，✓ 結束）`,'big'];},
+  onPoint(p){this.pts.push(p);},
+  ok(){const P=this.pts;if(P.length<3){endCmd();return;}const a=polyArea(P),t=areaTxt(a),L=polyLen(P,true),pts=P.map(p=>p.slice());
+    startCmd(cmdArea());cmd.last=pts;
+    cmd.res=[`測面積結果：${t}　周長 ${fmt(L)} m`,true,{t:'標到圖上',f:()=>startCmd(cmdLeader(null,null,`${a<100?a.toFixed(2):a.toFixed(1)} m²`))}];refreshCmd();},
+  preview(){const P=this.pts.concat(cur?[cur.p]:[]);
+    if(P.length>=3){ctx.save();ctx.fillStyle='rgba(79,224,255,.12)';ctx.beginPath();P.forEach((p,i)=>{const q=toS(p);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});ctx.closePath();ctx.fill();ctx.restore();}
+    previewPath(this.pts,cur&&cur.p,this.pts.length+(cur?1:0)>=3,true,'#4fe0ff');
+    if(this.last&&!this.pts.length&&!cur)previewPath(this.last,null,true,true,'#4fe0ff');}
+});}
+
+/* ---------- 光線法（2026-11-29）：測站、後視（和放樣共用 st.stake）→ 輸入水平角（度分秒，從後視順時針，HR）＋水平距離 → 畫點 ----------
+   只是現場確認打到哪裡（正式成果回電腦算）；距離就是 TS06 螢幕上的水平距離，不做斜距化算。 */
+/** 度分秒字串 → 度：123.4530＝123°45'30"（從字串拆，不用浮點拆，免得 30 秒變 29.9999）；也接受「123 45 30」「123°45'30"」 */
+function dmsParse(s0){let s=String(s0||'').trim();if(!s)return null;const neg=s.startsWith('-');s=s.replace(/^-/,'').replace(/[°'"′″]/g,' ').trim();let d,m=0,sec=0;
+  if(/\s/.test(s)){const a=s.split(/\s+/).map(Number);if(a.some(x=>!isFinite(x)))return null;d=a[0];m=a[1]||0;sec=a[2]||0;}
+  else{const mt=s.match(/^(\d+)(?:\.(\d*))?$/);if(!mt)return null;d=+mt[1];const f=(mt[2]||'').padEnd(4,'0');m=+f.slice(0,2);sec=+(f.slice(2,4)+(f.length>4?'.'+f.slice(4):''));}
+  if(!(m<60)||!(sec<60))return null;const v=d+m/60+sec/3600;return neg?-v:v;}
+let polarCmd=null;
+function cmdPolar(){const S=st.stake||{};return polarCmd=pointsCmd({name:'polar',live:true,keypad:'xy',
+  stage:S.S&&S.B?'P':'S',run:[],pl:null,
+  init(){if(this.stage==='P'){kp.hidden=true;kp.hide();toast('沿用放樣的測站、後視；要換站按「換測站」',2500);setTimeout(()=>polarOpen(),50);}},
+  hint(){const nm=cur&&cur.snap&&cur.snap.nm?`${cur.snap.nm}　`:'';
+    if(this.stage==='S')return[cur?`測站：${nm}這一點，按 ✓ 確定`:'光線法：點測站（可鎖點，也可以輸入坐標），按 ✓ 確定',true];
+    if(this.stage==='B')return[cur?`後視：${nm}這一點，按 ✓ 確定`:'光線法：點後視，按 ✓ 確定',true];
+    return[`光線法：輸入水平角（從後視順時針）和水平距離，按「畫點」　已畫 ${this.run.length} 點`,true];},
+  ok(){if(this.stage==='P'){endCmd();return;}if(!cur)return;const p=cur.p.slice(),nm=cur.snap&&cur.snap.nm||'';
+    if(this.stage==='S'){st.stake={S:p,Sn:nm};this.stage='B';cur=null;kp.unlockAll();saveSettings();refreshCmd();schedule();return;}
+    if(Math.hypot(p[0]-st.stake.S[0],p[1]-st.stake.S[1])<1e-6){toast('後視不能跟測站同一點');return;}
+    st.stake.B=p;st.stake.Bn=nm;this.stage='P';cur=null;kp.hidden=true;kp.hide();saveSettings();
+    toast(`後視距離 ${Math.hypot(p[0]-st.stake.S[0],p[1]-st.stake.S[1]).toFixed(3)} m`,2000);refreshCmd();schedule();polarOpen();},
+  onPoint(){},
+  extraBtns(){const B=[];if(this.stage!=='S')B.push({t:'換測站',f:()=>{this.stage='S';this.run=[];this.pl=null;cur=null;kp.show('xy');closeSheet('polarSheet');refreshCmd();schedule();}});
+    if(this.stage==='P')B.push({t:'輸入角距',f:()=>polarOpen()});return B;},
+  cleanup(){closeSheet('polarSheet');polarCmd=null;},
+  preview(){const k=st.stake||{};ctx.save();
+    const mark=(p,sq,lab)=>{const s=toS(p);ctx.fillStyle='#3d9bff';ctx.beginPath();if(sq)ctx.rect(s[0]-6,s[1]-6,12,12);else{ctx.moveTo(s[0],s[1]-9);ctx.lineTo(s[0]+8,s[1]+6);ctx.lineTo(s[0]-8,s[1]+6);ctx.closePath();}ctx.fill();ctx.font='bold 13px sans-serif';ctx.fillText(lab,s[0]+9,s[1]-6);};
+    if(this.stage!=='S'&&k.S){if(k.B&&this.stage==='P'){const a=toS(k.S),b=toS(k.B);ctx.strokeStyle='#3d9bff';ctx.lineWidth=1.5;ctx.setLineDash([8,6]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);mark(k.B,true,'後視');}mark(k.S,false,'測站');}
+    this.run.forEach((p,i)=>{const s=toS(p);ctx.strokeStyle='#ffcc33';ctx.lineWidth=2;ctx.beginPath();ctx.arc(s[0],s[1],6,0,TAU);ctx.moveTo(s[0]-9,s[1]);ctx.lineTo(s[0]+9,s[1]);ctx.moveTo(s[0],s[1]-9);ctx.lineTo(s[0],s[1]+9);ctx.stroke();
+      ctx.font='bold 12px sans-serif';ctx.fillStyle='#ffcc33';ctx.fillText(String(i+1),s[0]+8,s[1]-8);});
+    ctx.restore();}});}
+function polarOpen(){const c=polarCmd;if(!c)return;$('polLink').textContent=st.polLink?'連成線：開':'連成線：關';$('polInfo').textContent=c.run.length?`已畫 ${c.run.length} 點；最後一點 E ${fmt(c.run[c.run.length-1][0])}　N ${fmt(c.run[c.run.length-1][1])}`:'測站、後視已設好（後視方向＝0°）';
+  openSheet('polarSheet');setTimeout(()=>{try{$('polA').focus();}catch(_){}},150);}
+$('polLink').onclick=()=>{st.polLink=!st.polLink;saveSettings();if(polarCmd)polarCmd.pl=null;$('polLink').textContent=st.polLink?'連成線：開':'連成線：關';};
+$('polOk').onclick=()=>{const c=polarCmd,k=st.stake||{};if(!c||!k.S||!k.B){closeSheet('polarSheet');return;}
+  const A=dmsParse($('polA').value),D=parseFloat($('polD').value);
+  if(A==null){toast('水平角格式不對：例如 123.4530＝123°45\'30"（分、秒要小於 60）',3500);return;}
+  if(!(D>0)){toast('水平距離要大於 0');return;}
+  const az=(stakeAz(k.S,k.B)+A)*Math.PI/180,p=[k.S[0]+D*Math.sin(az),k.S[1]+D*Math.cos(az)];
+  snapshot();addEnt({t:'point',p:p.slice()});
+  if(st.polLink&&c.run.length){if(c.pl&&st.ents.includes(c.pl))c.pl.pts.push(p.slice());else{c.pl={t:'pline',pts:[c.run[c.run.length-1].slice(),p.slice()],closed:false};addEnt(c.pl);}delete c.pl.bb;}
+  c.run.push(p);saveDraw();$('polA').value='';$('polD').value='';
+  $('polInfo').textContent=`第 ${c.run.length} 點：角 ${stakeDms(A)}　距離 ${D.toFixed(3)} m → E ${fmt(p[0])}　N ${fmt(p[1])}`;
+  refreshCmd();schedule();setTimeout(()=>{try{$('polA').focus();}catch(_){}},50);};
 // 把經緯度丟給 Google 地圖導航（不用金鑰）；App 裡交給手機開 Google 地圖，網頁版開新分頁
 function openNav(la,lo){const u=`https://www.google.com/maps/dir/?api=1&destination=${la.toFixed(7)},${lo.toFixed(7)}&travelmode=driving`;
   if(NATIVE||isApp){location.href=u;return;}const w=window.open(u,'_blank');if(!w)location.href=u;}
@@ -603,7 +722,7 @@ function cmdCoord(ll,pin,back){return pointsCmd({name:pin?'pin':ll?'ll':'xy',liv
   extraBtns(){return cur?[{t:'複製',f:()=>{const p=cur.p;let t;if(ll){const[la,lo]=tm2ll(p[0],p[1],st.lon0);t=`${dmsLL(la,'N','S')} ${dmsLL(lo,'E','W')}`;}else t=`${fmt(p[0])},${fmt(p[1])}`;
       (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('已複製：'+t)).catch(()=>toast(t,4000));}},
     ...(ll?[{t:'導航',f:()=>{const[la,lo]=tm2ll(cur.p[0],cur.p[1],st.lon0);openNav(la,lo);}},{t:'街景',f:()=>{const[la,lo]=tm2ll(cur.p[0],cur.p[1],st.lon0);openPano(la,lo);}}]:[]),
-    ...(pin?[{t:'地球',f:()=>{const[la,lo]=tm2ll(cur.p[0],cur.p[1],st.lon0);openEarth(la,lo);}},{t:'文字',f:()=>{openTextDlg(cur.p.slice());textCtx.after=()=>this.done();}}]:[])].sort((a,b)=>{if(!pin)return 0;const r=t=>({街景:0,地球:1})[t]??2;return r(a.t)-r(b.t);}):[];},
+    ...(pin?[{t:'地球',f:()=>{const[la,lo]=tm2ll(cur.p[0],cur.p[1],st.lon0);openEarth(la,lo);}},{t:'文字',f:()=>{openTextDlg(cur.p.slice());textCtx.after=()=>this.done();}},{t:'引線',f:()=>{const p=cur.p.slice(),b=this.back;startCmd(cmdLeader(p,b));}}]:[])].sort((a,b)=>{if(!pin)return 0;const r=t=>({街景:0,地球:1})[t]??2;return r(a.t)-r(b.t);}):[];},
   onPoint(){},done(){if(this.back==='pen')startCmd(cmdPen());else endCmd();},ok(){this.done();},cancel(){if(this.back==='pen'){startCmd(cmdPen());return false;}}
 });}
 
@@ -1626,9 +1745,9 @@ function onTap(sp){
 /* ---------- 底部工具列 ---------- */
 const TABS=[
   ['sel','選取',()=>{endCmd();closePanel();}],
-  ['draw','繪製',[['pline','多段線',cmdPline],['line','直線',cmdLine],['circle','圓',cmdCircle],['arc','弧',cmdArc],['spline','雲形線',cmdSpline],['polygon','多邊形',cmdPolygon],['text','文字',cmdText],['dim','標註',cmdDim],['ins','插入圖塊',cmdInsert]]],
+  ['draw','繪製',[['pline','多段線',cmdPline],['line','直線',cmdLine],['circle','圓',cmdCircle],['arc','弧',cmdArc],['spline','雲形線',cmdSpline],['polygon','多邊形',cmdPolygon],['text','文字',cmdText],['ldr','引線註記',()=>cmdLeader()],['dim','標註',cmdDim],['ins','插入圖塊',cmdInsert]]],
   ['edit','編輯',[['move','移動',()=>cmdMove(false)],['copy','複製',()=>cmdMove(true)],['rot','旋轉',cmdRotate],['scale','縮放',cmdScale],['offset','偏移',cmdOffset],['trim','修剪',()=>cmdTrimExt(false)],['extend','延伸',()=>cmdTrimExt(true)],['join','接合',cmdJoin],['brk','打斷',cmdBreak],['del','刪除',cmdDelete],['chly','改圖層',cmdChLayer],['cclip','複製到剪貼簿',cmdCopyClip],['pclip','原座標貼上',cmdPasteOrig]]],
-  ['meas','測量',[['len','量長度',cmdMeasure],['xy','點坐標',()=>cmdCoord(false)],['ll','經緯度',()=>cmdCoord(true)],['stake','放樣',cmdStake]]],
+  ['meas','測量',[['len','量長度',cmdMeasure],['xy','點坐標',()=>cmdCoord(false)],['ll','經緯度',()=>cmdCoord(true)],['stake','放樣',cmdStake],['area','測面積',cmdArea],['polar','光線法',cmdPolar]]],
   ['layers','圖層',()=>{closePanel();fillLayerSheet();openSheet('layerSheet');}],
   ['pen','手寫',()=>{closePanel();startCmd(cmdPen());}]
 ];
@@ -1644,7 +1763,7 @@ function openPanel(k,items){
 }
 function closePanel(){tab=null;$('panel').style.display='none';if(cmd&&cmd.keypad&&!kp.hidden)kp.show();updateUI();}
 function updateUI(){
-  const active=cmd?{pline:'draw',line:'draw',circle:'draw',arc:'draw',spline:'draw',polygon:'draw',text:'draw',textalign:'draw',move:'edit',copy:'edit',rot:'edit',offset:'edit',dim:'draw',trim:'edit',extend:'edit',join:'edit',brk:'edit',copyclip:'edit',grip:'sel',del:'edit',chly:'edit',mlen:'meas',xy:'meas',ll:'meas',pen:'pen'}[cmd.name]:'sel';
+  const active=cmd?{pline:'draw',line:'draw',circle:'draw',arc:'draw',spline:'draw',polygon:'draw',text:'draw',textalign:'draw',leader:'draw',marea:'meas',polar:'meas',stake:'meas',move:'edit',copy:'edit',rot:'edit',offset:'edit',dim:'draw',trim:'edit',extend:'edit',join:'edit',brk:'edit',copyclip:'edit',grip:'sel',del:'edit',chly:'edit',mlen:'meas',xy:'meas',ll:'meas',pen:'pen'}[cmd.name]:'sel';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',(tab||active)===b.dataset.k));
   $('tSnap').classList.toggle('on',st.snap);$('tOrtho').classList.toggle('on',st.ortho);
   $('tUndo').disabled=!undoS.length&&!(cmd&&cmd.pts&&cmd.pts.length);$('tRedo').disabled=!redoS.length;
