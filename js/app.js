@@ -1989,7 +1989,7 @@ function lyColSync(){const m={};for(const L of impLayers){const c=lyColOf(L.name
 const FRAME_RE=/圖框|^a?9010101/;
 /* ---------- 方格線（2026-11-27）：只畫區域檢查選的圖幅；st.gridMode＝''（關）｜'100'（100×100 方格）｜'q'（1/4 圖幅線）
    畫在底圖最下層：App 交給原生（CadNative.setGrid），網頁版在底圖快取一開始先畫。只有選的圖幅的幾十條線，不會卡。 */
-let gridSegs=[],gridSig='';const GRID_COL='#6b7078';
+let gridSegs=[],gridSig='';const GRID_COL='#333333';// 2026-11-29 使用者：調暗，用 ACI 250（51,51,51）
 function gridBuild(){const S=[];if(!st.gridMode)return S;
   for(const f of sheetBoxes()){const[x0,y0,x1,y1]=f.b;
     if(st.gridMode==='q'){const cx=(x0+x1)/2,cy=(y0+y1)/2;S.push(cx,y0,cx,y1,x0,cy,x1,cy);continue;}
