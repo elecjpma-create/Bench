@@ -2082,7 +2082,7 @@ function tickQuery(x0,y0,x1,y1){const out=new Set();if(!tickGrid)return[];const 
   return[...out].filter(i=>{const b=tickList[i].bb;return b[2]>=x0&&b[0]<=x1&&b[3]>=y0&&b[1]<=y1;});}
 function tickSave(){try{localStorage.setItem('simplecad.tick:'+drawKey,JSON.stringify([...tickDone]));}catch(_){}}
 function tickCount(){let n=0;for(const e of tickList)if(tickDone.has(e.k))n++;return n;}
-function tickHint(){const n=tickList?tickList.length:0,nm=tickModeNow==='rev'?'修正測繪':'多維度';return n?`勾選確認（${nm}）：已勾 ${tickCount()}／${n}（點線、圖例、文字勾選，再點取消）`:`勾選確認（${nm}）：選的範圍裡沒有要勾的東西`;}
+function tickHint(){const n=tickList?tickList.length:0,nm=tickModeNow==='rev'?'修正測繪':'多維度';return n?`勾選確認（${nm}）：已勾 ${tickCount()}／${n}（點線、圖例、文字勾選；取消用框選）`:`勾選確認（${nm}）：選的範圍裡沒有要勾的東西`;}
 function tickToggleMode(){tickOn=!tickOn;if(tickOn){busy(true,'整理要勾的東西…');setTimeout(()=>{try{tickBuild();}finally{busy(false);}if(!tickList.length)toast('選的範圍裡沒有要勾的東西',2500);tickUi();},30);return;}
   tickUi();}
 function tickUi(){$('tickBtn').classList.toggle('on',tickOn);$('tickBtn').textContent=tickOn?'結束勾選確認':'勾選確認';tickHintShow();schedule();}
@@ -2110,9 +2110,11 @@ function tickTap(sp){if(!tickList)return false;const w=toW(sp),r=16/st.view.s,C=
     else if(it.kind==='blk'){const q=toS(it.p);d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d>16)continue;d*=0.5;}
     else{d=tickSegD(sp,it.P);if(d>12)continue;}
     H.push([d,it]);}
-  if(!H.length)return false;const und=H.filter(h=>!tickDone.has(h[1].k)),act=und.length?und:H;let bd=Infinity;for(const h of act)if(h[0]<bd)bd=h[0];
-  const sel=act.filter(h=>h[0]<=bd+1.5).map(h=>h[1]);
-  if(und.length){for(const it of sel)tickDone.add(it.k);if(sel.length>1)toast(`重疊的 ${sel.length} 個一起勾`,1200);}else for(const it of sel)tickDone.delete(it.k);tickSave();
+  // 2026-11-30：勾過的點了不會取消（以前全勾過再點＝取消，一直搶走區域檢查標記的點擊）；附近都勾過就交給後面（區域檢查標記、門牌…）。
+  // 取消只能用框選／套索（tickRegion：框裡全勾過就整批取消）
+  if(!H.length)return false;const und=H.filter(h=>!tickDone.has(h[1].k));if(!und.length)return false;let bd=Infinity;for(const h of und)if(h[0]<bd)bd=h[0];
+  const sel=und.filter(h=>h[0]<=bd+1.5).map(h=>h[1]);
+  for(const it of sel)tickDone.add(it.k);if(sel.length>1)toast(`重疊的 ${sel.length} 個一起勾`,1200);tickSave();
   try{navigator.vibrate&&navigator.vibrate(15);}catch(_){}tickHintShow();schedule();return true;}
 function drawTick(){if(!tickOn||!tickList||tickFor!==drawKey)return;const a=toW([-20,H+20]),b=toW([W+20,-20]);const C=tickQuery(a[0],a[1],b[0],b[1]);
   if(!C||C.length>6000){ctx.save();ctx.font='13px sans-serif';ctx.fillStyle='#ffd21f';ctx.fillText('勾選確認：放大才顯示',12,90);ctx.restore();return;}
