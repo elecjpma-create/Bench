@@ -47,7 +47,11 @@ function areaRole(name){
     return{a:code,land:true};
   }
   if(code.startsWith('932'))return/門/.test(name)||code==='93270'||code==='9320700'?{b:AR_OTHER|AR_GATE,gb:true,gate:true}:{b:AR_OTHER|AR_FREE|AR_WALL};// 門：兩個門之間有一條看不見的地類界
-  if(/停車場/.test(name)||code.startsWith('94229'))return/出入口/.test(name)||suf==='D'?{b:AR_OTHER|AR_GATE,gb:true}:{b:AR_OTHER,a:code};
+  if(/停車場/.test(name)||code.startsWith('94229')){// 2026-11-30 使用者：圓圈＋P＝停車場（範圍地物）；上面多一條橫線＝停車場出入口（只標位置，橫線是圖塊的一部分，不是封口線）；下面一條直線＝立體停車場
+    // 五碼 94229a／b／c 同編號不同字尾：各自一種地物（以前都併成同一種）
+    if(/出入口/.test(name)||code==='94229'&&(suf==='C'||suf==='D'))return{b:AR_OTHER,a:code+suf,ent:true};// 可單獨當地物，也可和空地、人行道、道路同區；路口直接接停車場出入口不算和道路相通
+    if(/立體/.test(name)||code==='94229'&&suf==='B')return{b:AR_OTHER,a:code+suf,withH:true};// 可和永久建物同區
+    return{b:AR_OTHER,a:code};}
   if(/分隔島|小徑/.test(name)||['94224','9421003','94216','94217','9420901','9420902'].includes(code))return{b:AR_OTHER};// 小徑（單線步道）也算分界
   if(/陸橋|無障礙坡道/.test(name)||code==='9421007')return{b:AR_OTHER|AR_FREE};// 無障礙坡道不會封閉// 行人陸橋：橋頭小線段本來就懸空，不當道路
   if(code.startsWith('942'))return(/人行道/.test(name)||code==='94218'||code==='9421006')?{b:AR_WALK}:{b:AR_ROAD};
@@ -519,7 +523,7 @@ function areaCheck(lines,points,opt){
   // 被圖框切開的區：每一幅裡各自只有一種地物、但相鄰兩幅不同 → 是接邊不合，不報一區兩種屬性／相通（交給下面的接邊檢查）
   if(FB.length)for(const f of F){if(f.kinds.size<2)continue;const parts=[];
     for(let i=0;i<FB.length;i++){const b=FB[i];if(!pub[i]||b[2]<f.bb[0]||b[0]>f.bb[2]||b[3]<f.bb[1]||b[1]>f.bb[3])continue;const c=arClipBox(f.ring,b);if(!c.bb||c.bb[2]-c.bb[0]<opt.over||c.bb[3]-c.bb[1]<opt.over)continue;
-      const k=new Set();for(const p of f.all)if(p.x>b[0]&&p.x<b[2]&&p.y>b[1]&&p.y<b[3])k.add(p.k);parts.push({k,b});}
+      const k=new Set();for(const p of f.all)if(p.x>b[0]&&p.x<b[2]&&p.y>b[1]&&p.y<b[3]&&!(opt.entry&&opt.entry.has(p.k)))k.add(p.k);parts.push({k,b});}
     if(parts.length<2||!parts.every(p=>p.k.size<=1))continue;
     const nr=(u,v)=>Math.abs(u-v)<1;let hit=false;// 要有一對相鄰、地物不同、而且區域真的跨過兩幅交界的
     for(let a=0;a<parts.length&&!hit;a++)for(let c=a+1;c<parts.length&&!hit;c++){const A=parts[a],B=parts[c];if(!A.k.size||!B.k.size||[...A.k][0]===[...B.k][0])continue;
@@ -534,6 +538,9 @@ function areaCheck(lines,points,opt){
       if(fe.length){mixF.add(f.id);const done=[];for(const v of fe){const x=nX[v],y=nY[v];if(done.some(q=>Math.hypot(q[0]-x,q[1]-y)<1))continue;done.push([x,y]);
         put({x,y,type:'edge',msg:`接邊：範圍線在圖框處不接（區內${[...f.kinds.keys()].map(k=>k==='H'?'房屋':k).join('＋')}從這裡漏過圖框）`,ring:f.ring});}continue;}}
     if(f.kinds.has('H')&&opt.withHouse)for(const k of opt.withHouse)f.kinds.delete(k);// 七碼寺廟（卍）可以和樓層註記同區
+    if(opt.entry&&opt.entry.size&&f.kinds.size){// 停車場出入口（2026-11-30）：只有它＝當地物，不算和道路相通；和空地同區＝空地那區
+      const en=[...f.kinds.keys()].filter(k=>opt.entry.has(k));if(en.length){const oth=[...f.kinds.keys()].filter(k=>!opt.entry.has(k));
+        if(!oth.length)f.entOnly=true;else if(oth.every(k=>/空地|停車場/.test(k)))for(const k of en)f.kinds.delete(k);}}// 停車場裡畫出入口也可以
     if(f.kinds.size>1&&opt.bigKinds){const big=[...f.kinds.keys()].filter(k=>opt.bigKinds.has(k));
       if(big.length){mixF.add(f.id);const oth=[...f.kinds.keys()].filter(k=>!opt.bigKinds.has(k)).map(k=>k==='H'?'房屋':k),p=f.kinds.get(big[0]);
         const g=findGap(f,'mix');
@@ -541,16 +548,16 @@ function areaCheck(lines,points,opt){
         if(g&&water&&g.all.every(c=>dNear((c.x+c.x2)/2,(c.y+c.y2)/2)))continue;// 水溝接進水體，外框在那裡斷開是正常的
         if(g)put({x:g.x,y:g.y,type:'facility',msg:`大型設施沒有用範圍線包起來：${big.join('、')}（和${oth.join('、')}同區，缺口 ${g.all.map(c=>gapTxt(c.d)).join('、')}m）`,ring:f.ring,gap:g.all.flatMap(c=>[c.x,c.y,c.x2,c.y2]),path:pathOf(f,g,'mix')});
         else put({x:p.x,y:p.y,type:'facility',msg:`大型設施沒有用範圍線包起來：${big.join('、')}（和${oth.join('、')}同區）`,ring:f.ring});continue;}}
-    if(opt.roadFill!==false&&f.all.length&&2*f.area/f.per<=8){// 路面（窄長、周邊大多是同一種道路線）裡的圖例都是放錯的
+    if(opt.roadFill!==false&&f.all.some(p=>!opt.entry||!opt.entry.has(p.k))&&2*f.area/f.per<=8){// 停車場出入口本來就畫在路上// 路面（窄長、周邊大多是同一種道路線）裡的圖例都是放錯的
       const by={},src=new Set();for(const h of f.hs){const e=h>>1;if(!lines[G.eL[e]].mouth)src.add(G.eL[e]);if(!(eR[e]&(AR_ROAD|AR_WALK))||(eR[e]&AR_ELEV))continue;const L=lines[G.eL[e]],t=roadTy(L);by[t]=(by[t]||0)+Math.hypot(nX[eU[e]]-nX[eV[e]],nY[eU[e]]-nY[eV[e]]);}
       const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];
       const wMax={人行道:4,鬆路面:6,道路:6};// 路面寬度上限（2×面積÷周長）：太寬的多半是被道路線圍起來的綠地、廣場
-      if(top&&top[0]==='鬆路面'&&top[1]>=f.per*0.6&&2*f.area/f.per<=wMax[top[0]]&&src.size>=2&&f.hs.some(h=>f2F[faceOf[h^1]]>=0)){/* 一條封閉線自己圍起來的、或整圈浮在別區裡的島（花台、植栽槽）不是路面 */mixF.add(f.id);for(const p of f.all)put({x:p.x,y:p.y,type:'onroad',msg:`圖例在${top[0]}上：${p.k==='H'?'房屋':p.k}（${top[0]}補上路口後填滿，裡面不該有圖例）`,ring:f.ring});continue;}}
+      if(top&&top[0]==='鬆路面'&&top[1]>=f.per*0.6&&2*f.area/f.per<=wMax[top[0]]&&src.size>=2&&f.hs.some(h=>f2F[faceOf[h^1]]>=0)){/* 一條封閉線自己圍起來的、或整圈浮在別區裡的島（花台、植栽槽）不是路面 */mixF.add(f.id);for(const p of f.all)if(!opt.entry||!opt.entry.has(p.k))put({x:p.x,y:p.y,type:'onroad',msg:`圖例在${top[0]}上：${p.k==='H'?'房屋':p.k}（${top[0]}補上路口後填滿，裡面不該有圖例）`,ring:f.ring});continue;}}
     let nextSurf=0;if(f.kinds.size>1&&rl(AR_ROAD)+rl(AR_WALK)>=f.per*0.5){// 道路線另一邊就是沒有圖例的窄長路面（例如街廓外圈的人行道甜甜圈）→ 這區在路面外，不是和道路同區
       for(const h of f.hs){const e=h>>1;if(!(eR[e]&(AR_ROAD|AR_WALK)))continue;const g=f2F[faceOf[h^1]];if(g<0)continue;const o=F[g];
         if(!o.kinds.size&&!o.add.length&&2*o.area/o.per<=8)nextSurf+=Math.hypot(nX[eU[e]]-nX[eV[e]],nY[eU[e]]-nY[eV[e]]);}}
     if(f.kinds.size>1&&rl(AR_ROAD)+rl(AR_WALK)>=f.per*0.5&&(f.rends||[]).length&&nextSurf<(rl(AR_ROAD)+rl(AR_WALK))*0.5){// 道路／人行道線有開口伸進這區才算相通；道路線自己封閉（例如街廓內圈人行道）就當一般區// 道路／人行道圍成的大區裡有好幾種地物：每種各自和道路相通（各找各的缺口）
-      mixF.add(f.id);for(const k of f.kinds.keys()){const nm=k==='H'?'房屋':k,g=findGap(f,'roadk',k);
+      mixF.add(f.id);for(const k of f.kinds.keys()){if(opt.entry&&opt.entry.has(k))continue;/* 停車場出入口接道路不算相通 */const nm=k==='H'?'房屋':k,g=findGap(f,'roadk',k);
         if(g)put({x:g.x,y:g.y,type:'road',msg:`${nm}和道路／人行道相通（缺口 ${g.all.map(c=>gapTxt(c.d)).join('、')}m）`,ring:f.ring,gap:g.all.flatMap(c=>[c.x,c.y,c.x2,c.y2])});
         else{const p=f.all.find(q=>q.k===k);put({x:p.x,y:p.y,type:'road',msg:`${nm}和道路／人行道同區（找不到 3m 內的缺口：可能少畫範圍線，或圖例放錯區）`,ring:f.ring});}}
       continue;}
@@ -570,7 +577,7 @@ function areaCheck(lines,points,opt){
         const rest=new Set(f.all.filter(p=>!stray.some(s=>s.p===p)).map(p=>p.k));if(stray.length&&rest.size<=1)continue;
         const cntK=new Map();for(const p of f.all)cntK.set(p.k,(cntK.get(p.k)||0)+1);const mk=[...cntK].sort((x,y)=>x[1]-y[1])[0][0],a=f.all.find(p=>p.k===mk);
         put({x:a.x,y:a.y,type:'mix',msg:'一區兩種屬性：'+names.join('＋')+'（找不到 3m 內的缺口：可能少畫地類界，或圖例壓在線上）',ring:f.ring,path:pathOf(f,null,'mix')});}continue;}
-    if(f.kinds.size&&(f.ends||[]).length&&rl(AR_ROAD)+rl(AR_WALK)>=f.per*0.5){const g=findGap(f,'road');
+    if(f.kinds.size&&!f.entOnly&&(f.ends||[]).length&&rl(AR_ROAD)+rl(AR_WALK)>=f.per*0.5){const g=findGap(f,'road');
       if(g){mixF.add(f.id);const nm=[...f.kinds.keys()].map(k=>k==='H'?'房屋':k).join('＋');put({x:g.x,y:g.y,type:'road',msg:`${nm}和道路／人行道相通（缺口 ${g.all.map(c=>gapTxt(c.d)).join('、')}m）`,ring:f.ring,gap:g.all.flatMap(c=>[c.x,c.y,c.x2,c.y2]),path:pathOf(f,g,'road')});continue;}}
     if(f.add.length&&!f.kinds.has('H')&&(f.kinds.size||rl(AR_HOUSE)+rl(AR_TEMP)+rl(AR_ADD)<f.per*0.5)){const p=f.add[0];
       put({x:p.x,y:p.y,type:'addout',msg:'增建註記不在房屋／增建範圍裡'+(f.kinds.size?'（和'+[...f.kinds.keys()][0]+'同區）':''),ring:f.ring});continue;}
@@ -648,7 +655,7 @@ function areaCheck(lines,points,opt){
     for(const f of F){if(mixF.has(f.id)&&!edgeF.has(f.id))continue;// 已判為相通的先不比，避免連帶誤報
       const rl=b=>f.rl[b]||0;const P=partsOf(f);if(P.length<2)continue;if(inHouse(f))continue;
       if(rl(AR_ROAD)+rl(AR_WALK)>=f.per*0.3&&!f.kinds.size&&!f.add.length)continue;// 道路、人行道本來就免註記
-      const sig=b=>{const k=new Set(),pts=[];let n=0;for(const p of f.all){if(!inB(p,b))continue;n++;pts.push(p);k.add(p.k==='H'?'房屋':p.k);}return{n,k,pts,txt:[...k].join('＋'),same(o){return eq(k,o.k);}};};
+      const sig=b=>{const k=new Set(),pts=[];let n=0;for(const p of f.all){if(!inB(p,b)||opt.entry&&opt.entry.has(p.k))continue;/* 停車場出入口只標位置，接邊不比 */n++;pts.push(p);k.add(p.k==='H'?'房屋':p.k);}return{n,k,pts,txt:[...k].join('＋'),same(o){return eq(k,o.k);}};};
       cmp(f,P,sig,null,t=>`接邊：圖框切開的區域只有一側有屬性（${t}｜無）`,(a,b)=>`接邊：圖框兩側屬性不同（${a}｜${b}）`,crossPt,true);}
     // (a) 房屋（關掉增建線）：樓層註記
     // 沒有被增建線圍起來的增建註記＝整棟（這一塊）的增建，算房屋屬性一起比（例：上 5R＋M1、下 5R＋T）

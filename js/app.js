@@ -1734,7 +1734,8 @@ function onTap(sp){
     if(bi>=0){if(bi===smallIdx&&!smallHl){smallHl=true;schedule();return;}if(bi===smallIdx){okToggle();const m2=smallMarks[bi];const left=O.filter(h=>!smallMarks[h[1]].ok).length;setHint((m2.ok?'已確認：':'取消確認：')+(m2.msg||'')+(m2.ok&&left?`（這裡還有 ${left} 個沒確認，再點一下）`:''),true);return;}smallIdx=bi;smallHl=true;updSmallBar();const m=smallMarks[bi];setHint((m.msg||`${m.len.toFixed(2)}m　${m.l}`)+ovTxt,true);schedule();return;}}
   if(!cmd&&!smallMarks&&(parkTap(sp)||addrTap(sp)))return;
   if(!cmd&&smallMarks&&smallHl&&smallIdx>=0){smallHl=false;schedule();setHint(baseHintText(),false);return;}// 點旁邊空白處：收起目前這筆的範圍標示
-  if(!cmd&&tickOn){tickHintShow();return;}// 勾選確認中：沒點到要勾的東西就什麼都不做，不要選到底圖的線（例：多維度的房屋線）
+  // 勾選確認中：附近沒有要勾的（或都勾過）就照一般選取，可以點底圖的線看圖層（2026-11-30 使用者；以前一律不選）；點到空白清掉選取、顯示勾選進度
+  if(!cmd&&tickOn&&!pickEnt(w,st.lockBase?ownOnly:null)){if(selSet.size){selSet.clear();selE=null;updSelBar();schedule();}tickHintShow();return;}
   if(!cmd){const flt=st.lockBase?ownOnly:null,cy=pickCycle(sp,w,flt,selE);
     if(cy){const[nx,old]=cy;for(const x of grpOf(old))selSet.delete(x);for(const x of grpOf(nx))selSet.add(x);selE=nx;selGrpKey=null;
       setHint(baseHintText(),true,selSet.size===1&&!selE.imp&&selE.t==='text'?{t:'編輯文字',f:()=>openTextEdit(selE)}:null);updSelBar();schedule();return;}
@@ -2287,12 +2288,12 @@ function areaCollect(){/* 讀出區域檢查要用的線和點 */
   // 只寫編號的圖層（97321）借同編號、有名稱的那層（97321_旱作地）來判斷
   const full=new Map();for(const l of impLayers){const m=/^(a?\d+[A-Za-z]*)[_\s]*(\S.*)$/.exec(l.name);if(m&&/[^\x00-\x7f]/.test(m[2]))full.set(m[1].toUpperCase(),l.name);}
   const fullName=n=>/^a?\d+[A-Za-z]*$/.test(n)?(full.get(n.toUpperCase())||n):n;
-  const roles=new Map(),kindOf=new Map(),par=new Map(),withHouse=new Set(),bigKinds=new Set(),veg=[],ditch=[],odd=[];
+  const roles=new Map(),kindOf=new Map(),par=new Map(),withHouse=new Set(),bigKinds=new Set(),entry=new Set(),veg=[],ditch=[],odd=[];
   const fd=x=>{while(par.has(x)&&par.get(x)!==x)x=par.get(x);return x;},un=(a,b)=>{if(!par.has(a))par.set(a,a);if(!par.has(b))par.set(b,b);const A=fd(a),B=fd(b);if(A!==B)par.set(B,A);};
   for(const l of impLayers){const fn=fullName(l.name),r=areaRole(fn);if(!r)continue;roles.set(l.name,r);
     if(r.a){const nm=areaKindName(fn);un('n:'+nm,'c:'+r.a);}}// 新舊圖：同編號或同名稱都算同一種地物
   un('n:圃','n:花圃');un('n:球場','n:體育場');un('n:運動場','n:體育場');// 同義名稱
-  const disp=new Map();for(const l of impLayers){const r=roles.get(l.name);if(!r||!r.a)continue;const nm=areaKindName(fullName(l.name)),root=fd('n:'+nm);if(!disp.has(root))disp.set(root,nm);kindOf.set(l.name,disp.get(root));if(r.withH||r.big)withHouse.add(disp.get(root));if(r.big)bigKinds.add(disp.get(root));}
+  const disp=new Map();for(const l of impLayers){const r=roles.get(l.name);if(!r||!r.a)continue;const nm=areaKindName(fullName(l.name)),root=fd('n:'+nm);if(!disp.has(root))disp.set(root,nm);kindOf.set(l.name,disp.get(root));if(r.withH||r.big)withHouse.add(disp.get(root));if(r.big)bigKinds.add(disp.get(root));if(r.ent)entry.add(disp.get(root));}
   if(!roles.size)return null;
   // 註記、圖例、文字的圖層（不是範圍類）：上面畫的一般線段（不含圖塊、文字）另外收，給區域檢查判斷有沒有拿來圍範圍
   const oddLy=new Set();for(const[n,r]of roles)if(!r.b&&!r.land&&!r.ditch&&!r.gate&&(r.t||r.a||r.fac))oddLy.add(n);
@@ -2337,7 +2338,7 @@ function areaCollect(){/* 讀出區域檢查要用的線和點 */
   }
   const notes=[],rnames=[];for(const e of imp){if(e.t!=='text')continue;if(e.p&&/^a?94[24]|道路|路名/.test(e.ly))rnames.push([e.p[0]-ox,e.p[1]-oy]);// 路名：門裡面有路名＝門內也是道路（2026-11-26）
     const r=roles.get(e.ly);if(r)textPt(e,r);else if(/註記/.test(e.ly)&&e.p)notes.push([e.p[0]-ox,e.p[1]-oy]);}// 中文註記（候車亭、警衛室…）：有寫名稱的房子不算沒有註記
-  return{lines,points,gates,withHouse,bigKinds,veg,ditch,odd,notes,rnames,ox,oy,range:areaPickRange(ranges,lines)};
+  return{lines,points,gates,withHouse,bigKinds,entry,veg,ditch,odd,notes,rnames,ox,oy,range:areaPickRange(ranges,lines)};
 }
 /** 作業範圍：沒有編碼的圖層上最能框住新畫線的封閉線；回傳 {ring, inside:新畫的在裡面還是外面} */
 function areaPickRange(ranges,lines){
@@ -2364,7 +2365,7 @@ function areaHoles(k){if(areaHoleC.has(k))return areaHoleC.get(k);const T=areaTo
   areaHoleC.set(k,H);return H;}
 function areaRun(D){
   const keep=areaKeep(D);
-  const kt={};const R=areaCheck(D.lines,D.points,{keepTopo:kt,tol:areaTolV(),edgeTol:edgeTolV(),gates:D.gates,withHouse:D.withHouse,bigKinds:D.bigKinds,veg:D.veg,ditch:D.ditch,odd:D.odd,notes:D.notes,rnames:D.rnames,keep});
+  const kt={};const R=areaCheck(D.lines,D.points,{keepTopo:kt,tol:areaTolV(),edgeTol:edgeTolV(),gates:D.gates,withHouse:D.withHouse,bigKinds:D.bigKinds,entry:D.entry,veg:D.veg,ditch:D.ditch,odd:D.odd,notes:D.notes,rnames:D.rnames,keep});
   areaTopo=kt.T?{F:kt.T.F,locate:kt.T.locate,ox:D.ox,oy:D.oy}:null;areaFills=new Map();areaHoleC.clear();
   if(keep){const n0=R.marks.length;R.marks=R.marks.filter(m=>keep(m.kx??m.x,m.ky??m.y));/* 接邊屬性問題：圓圈畫在區裡，要不要留看框上的點 */R.st.outRange=n0-R.marks.length;}
   const c={};for(const m of R.marks)c[m.type]=(c[m.type]||0)+1;R.st.cnt=c;return R;
