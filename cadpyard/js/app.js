@@ -2206,7 +2206,7 @@ function updSmallBar(){const b=$('smallBar');if(!smallMarks){b.style.display='no
 /* 已確認：看過的標記點一下變灰色，記在這台裝置上（每張圖分開） */
 const okKey=m=>(m.type||'s')+'|'+m.p[0].toFixed(1)+'|'+m.p[1].toFixed(1);
 function okLoad(){try{return new Set(JSON.parse(localStorage.getItem('markOk:'+impName)||'[]'));}catch(_){return new Set();}}
-function okSave(){if(!smallMarks)return;const S=okLoad();for(const m of smallMarks){const k=okKey(m);if(m.ok)S.add(k);else S.delete(k);}try{localStorage.setItem('markOk:'+impName,JSON.stringify([...S]));}catch(_){}}
+function okSave(){if(!smallMarks)return;const S=okLoad(),Y=new Set();for(const m of smallMarks)if(m.ok)Y.add(okKey(m));for(const m of smallMarks){const k=okKey(m);if(Y.has(k))S.add(k);else S.delete(k);}/* 同一把鑰匙有一個確認就算（以前後面沒確認的會把前面的刪掉） */try{localStorage.setItem('markOk:'+impName,JSON.stringify([...S]));}catch(_){}}
 function okApply(){const S=okLoad();if(smallMarks)for(const m of smallMarks)m.ok=S.has(okKey(m));}
 function okToggle(){const m=smallMarks&&smallMarks[smallIdx];if(!m)return;m.ok=!m.ok;okSave();updSmallBar();schedule();}
 function smallGo(d){const V=smallVis();if(!V.length){toast(smallMode==='area'?'開著的分類裡沒有問題':smallMode==='rname'?'沒有路名問題':'目前開著的圖層沒有小線段');return;}
@@ -2560,6 +2560,10 @@ async function findArea(onlyNoAdd){
   R.marks.sort((a,b)=>(ord[a.type]??99)-(ord[b.type]??99)||b.y-a.y||a.x-b.x);
   smallKey=impName;smallMode='area';setTimeout(()=>{okApply();updSmallBar();schedule();},0);
   smallMarks=R.marks.map(m=>({p:[m.x+D.ox,m.y+D.oy],msg:m.msg,type:m.type,ring:m.ring,gap:m.gap,path:m.path,nd:m.nd,o:[D.ox,D.oy]}));smallIdx=-1;
+  // 2026-11-30：同一點報兩次一樣的問題（例如新舊增建線疊在一起各算一組）合併成一個：種類、訊息一樣、相距 5cm 內。
+  // 不合併的話兩個標記疊成同心雙圈；而且確認狀態是用「種類＋位置」存，一個確認、另一個沒確認，存檔時會互相蓋掉，確認存不住。
+  {const seen=new Map(),U=[];for(const m of smallMarks){const k=(m.type||'')+'|'+(m.msg||'')+'|'+Math.round(m.p[0]/0.05)+'|'+Math.round(m.p[1]/0.05);if(seen.has(k))continue;seen.set(k,1);U.push(m);}
+    if(U.length<smallMarks.length)console.log(`區域檢查：合併重複的問題 ${smallMarks.length-U.length} 個`);smallMarks=U;}
   const c=R.st;
   toast(smallMarks.length?`找到 ${smallMarks.length} 處${D.sheetN?`（只看選的 ${D.sheetN} 幅）`:D.allFr?'（只看有圖框的範圍）':D.range?'（只看作業範圍內）':''}（${(c.ms/1000).toFixed(1)} 秒）`:`沒有找到問題（${c.face} 個區域，${(c.ms/1000).toFixed(1)} 秒）`,3500);
   if(!smallMarks.length)smallMarks=null;updSmallBar();updOldBtn();schedule();
