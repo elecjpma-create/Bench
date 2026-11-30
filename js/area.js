@@ -330,7 +330,7 @@ function areaCheck(lines,points,opt){
     for(let i=Math.floor(b[0]/SG);i<=Math.floor(b[2]/SG);i++)for(let j=Math.floor(b[1]/SG);j<=Math.floor(b[3]/SG);j++){const c=stG.get(i+','+j);if(!c)continue;
       for(let k=0;k<c.length;k+=2){const x=c[k],y=c[k+1];if(x<b[0]||x>b[2]||y<b[1]||y>b[3]||!arInRing(f.ring,x,y))continue;n++;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}}
     return n>=2&&Math.hypot(x1-x0,y1-y0)>=0.3*Math.hypot(b[2]-b[0],b[3]-b[1]);};
-  const cnt={};const put=(m)=>{cnt[m.type]=(cnt[m.type]||0)+1;mark(m);};const noFl=[];
+  const cnt={};const put=(m)=>{cnt[m.type]=(cnt[m.type]||0)+1;mark(m);};const noFl=[],noFlK=new Map();// noFlK：房屋區（TH 面）編號→noFl 項目（2026-11-30：增建問題併進「沒有樓層註記」）
 
   /* ---- 0. 土路路口封口：土路（鬆路面）的線頭接在道路、人行道等線上、路口沒封起來的，和對面土路線的線頭配對（12m 內、互為最近），補一條看不見的封口線（懸空的線頭不補，照樣報懸空） ---- */
   const roadTy=L=>{const n=L.nm||'';return/鬆路面|土路/.test(n)?'鬆路面':/人行道/.test(n)?'人行道':'道路';};
@@ -437,10 +437,13 @@ function areaCheck(lines,points,opt){
     // 房屋線圍出的範圍，裡面沒有房屋（樓層）註記、也沒有其他地物圖例（不是中庭空地）：最後再看有沒有已經報成「沒有屬性」
     for(let k=0;k<TH.F.length;k++){if(hasH.has(k))continue;const f=TH.F[k];if(f.area<2||f.area>opt.maxArea||2*f.area/f.per<0.5)continue;
       const c=arInner(f);if(!inHousePoly(c[0],c[1]))continue;if((opt.notes||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1])))continue;// 只看在某一棟房屋的封閉線裡面的（房子之間圍出的空地、中庭不算）
-      const tk=T.locate(c[0],c[1]);if(tk>=0){const g=T.F[tk];if(g.kinds.size||g.fac.length)continue;}noFl.push({c,f});}
+      const tk=T.locate(c[0],c[1]);if(tk>=0){const g=T.F[tk];if(g.kinds.size||g.fac.length)continue;}const it={c,f,k,sup:[]};noFl.push(it);noFlK.set(k,it);}
     {const out=[];for(const L of lines){if(!(L.r&AR_ADD)||L.k7||(L.r&(AR_HOUSE|AR_TEMP)))continue;const p=L.p;
       for(let i=2;i<p.length;i+=2){const dx=p[i]-p[i-2],dy=p[i+1]-p[i-1],l=Math.hypot(dx,dy);if(l<0.3)continue;const mx=(p[i]+p[i-2])/2,my=(p[i+1]+p[i-1])/2,nx=-dy/l*0.05,ny=dx/l*0.05;
-        if(!hasH.has(TH.locate(mx+nx,my+ny))&&!hasH.has(TH.locate(mx-nx,my-ny)))out.push([mx,my]);}}
+        const ka=TH.locate(mx+nx,my+ny),kb=TH.locate(mx-nx,my-ny);if(hasH.has(ka)||hasH.has(kb))continue;
+        // 2026-11-30：增建線所在的房屋區本身沒有樓層註記（例如新畫的房屋把舊房屋切開，剩下的那塊沒註記）＝根本原因是「沒有樓層註記」，先記在那一區，不另報越出
+        const nf=noFlK.get(ka)||noFlK.get(kb);if(nf){nf.sup.push({x:mx,y:my,type:'addline',msg:'增建線越出永久房屋範圍'});continue;}
+        out.push([mx,my]);}}
       const used=new Set();for(let i=0;i<out.length;i++){if(used.has(i))continue;used.add(i);for(let j=i+1;j<out.length;j++)if(!used.has(j)&&Math.hypot(out[j][0]-out[i][0],out[j][1]-out[i][1])<3)used.add(j);
         put({x:out[i][0],y:out[i][1],type:'addline',msg:'增建線越出永久房屋範圍'});}}
   }
@@ -452,8 +455,10 @@ function areaCheck(lines,points,opt){
       for(const e of c.es){const x0=nX[eU[e]],y0=nY[eU[e]],x1=nX[eV[e]],y1=nY[eV[e]],l=Math.hypot(x1-x0,y1-y0);if(l<1e-6)continue;
         const mx=(x0+x1)/2,my=(y0+y1)/2,nx=-(y1-y0)/l*0.02,ny=(x1-x0)/l*0.02;// 往兩邊各偏 2cm 找區（島狀的增建框外側也找得到）
         for(const k of[locate(mx+nx,my+ny),locate(mx-nx,my-ny)])if(k>=0&&F[k].add.length){ok=true;break;}if(ok)break;}
-      if(ok)continue;const e=c.es[Math.floor(c.es.length/2)];
-      put({x:(nX[eU[e]]+nX[eV[e]])/2,y:(nY[eU[e]]+nY[eV[e]])/2,type:'addside',msg:'增建線找不到增建註記（這組增建線圍到的區域都沒有增建註記）'});}}
+      if(ok)continue;const e=c.es[Math.floor(c.es.length/2)],mk={x:(nX[eU[e]]+nX[eV[e]])/2,y:(nY[eU[e]]+nY[eV[e]])/2,type:'addside',msg:'增建線找不到增建註記（這組增建線圍到的區域都沒有增建註記）'};
+      // 2026-11-30：整組增建線都在「沒有樓層註記」的房屋區裡＝一起報在那一區
+      if(TH&&noFlK.size){let nf=null,all=true;for(const e2 of c.es){const k=TH.locate((nX[eU[e2]]+nX[eV[e2]])/2,(nY[eU[e2]]+nY[eV[e2]])/2),it=noFlK.get(k);if(!it){all=false;break;}nf=nf||it;}if(all&&nf){nf.sup.push(mk);continue;}}
+      put(mk);}}
 
   /* ---- 4. 一區兩種屬性、和道路相通、增建註記位置、空白區 ---- */
   const gapR=opt.gapMax||3;
@@ -739,17 +744,21 @@ function areaCheck(lines,points,opt){
     const onF=(x,y)=>nearFrame(x,y,0.3);
     for(const m of marks){if(!m.gap||m.type==='edge')continue;let all=true;for(let i=0;i<m.gap.length;i+=4)if(!(onF(m.gap[i],m.gap[i+1])&&onF(m.gap[i+2],m.gap[i+3])))all=false;
       if(all){cnt[m.type]--;m.type='edge';m.msg='接邊：圖框處'+(m.msg.startsWith('房屋')?'屋線':'範圍線')+'不接（'+m.msg+'）';cnt.edge=(cnt.edge||0)+1;}}}
-  for(const{c,f}of noFl){if(stairIn(f))continue;if(marks.some(m=>m.type==='empty'&&m.x>=f.bb[0]&&m.x<=f.bb[2]&&m.y>=f.bb[1]&&m.y<=f.bb[3]&&arInRing(f.ring,m.x,m.y)))continue;
-    put({x:c[0],y:c[1],type:'nofloor',msg:`房屋線圍出的範圍沒有房屋（樓層）註記（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`,ring:f.ring});}
+  for(const{c,f,sup}of noFl){
+    // 這一區不報「沒有樓層註記」的話（樓梯間、已經報了沒有屬性），先前併進來的增建問題照原本報，不漏
+    if(stairIn(f)||marks.some(m=>m.type==='empty'&&m.x>=f.bb[0]&&m.x<=f.bb[2]&&m.y>=f.bb[1]&&m.y<=f.bb[3]&&arInRing(f.ring,m.x,m.y))){
+      const ad=[];for(const m of sup){if(m.type==='addline'&&ad.some(q=>Math.hypot(q.x-m.x,q.y-m.y)<3))continue;if(m.type==='addline')ad.push(m);put(m);}continue;}
+    const add=sup.length>0;
+    put({x:c[0],y:c[1],type:'nofloor',msg:`房屋線圍出的範圍沒有房屋（樓層）註記${add?'，裡面的增建也沒有註記':''}（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`,ring:f.ring,nfa:add});}
   for(const v of vegBad){const a=v.p,m=Math.floor(a.length/4)*2;put({x:a[m],y:a[m+1],type:'veg',msg:`範圍線用錯圖層：畫在${v.nm}（植被圖層），應改成地類界等範圍類圖層`});}
   {// 線級接邊（框上屋線、增建線斷開／錯開／中斷）附近 3m 內的區域級接邊（屬性比對）不報：線沒接好，區域本來就會漏開
     const LM=marks.filter(m=>m.type==='edge'&&m.lvl!=='area');
     for(let i=marks.length-1;i>=0;i--){const m=marks[i];if(m.type!=='edge'||m.lvl!=='area')continue;const kx=m.kx??m.x,ky=m.ky??m.y;
       if(LM.some(l=>Math.hypot(l.x-kx,l.y-ky)<3)){marks.splice(i,1);cnt.edge--;}}}
   {// 同一處（1m 內）有好幾種問題：接邊最優先，房屋優先於植被／道路類
-    const rank=t=>t==='edge'?0:['open','floor','floorout','openadd','flooradd','addside','addline','addout'].includes(t)?1:2;
-    const keepM=[];const sorted=marks.slice().sort((a,b)=>rank(a.type)-rank(b.type));
-    for(const m of sorted){if(keepM.some(k=>(rank(k.type)<rank(m.type)&&Math.hypot((k.kx??k.x)-m.x,(k.ky??k.y)-m.y)<1)||(k.type==='edge'&&m.type==='edge'&&Math.hypot((k.kx??k.x)-(m.kx??m.x),(k.ky??k.y)-(m.ky??m.y))<0.5))){cnt[m.type]--;continue;}keepM.push(m);}// 同一點的接邊只留一筆
+    const rank=m=>{const t=m.type;return t==='edge'?0:['open','floor','floorout','openadd','flooradd','addside','addline','addout'].includes(t)||(t==='nofloor'&&m.nfa)?1:2;};// 併了增建問題的 nofloor 跟房屋類同級（2026-11-30：以前被同一處的增建症狀蓋掉）；一般 nofloor 照舊
+    const keepM=[];const sorted=marks.slice().sort((a,b)=>rank(a)-rank(b));
+    for(const m of sorted){if(keepM.some(k=>(rank(k)<rank(m)&&Math.hypot((k.kx??k.x)-m.x,(k.ky??k.y)-m.y)<1)||(k.type==='edge'&&m.type==='edge'&&Math.hypot((k.kx??k.x)-(m.kx??m.x),(k.ky??k.y)-(m.ky??m.y))<0.5))){cnt[m.type]--;continue;}keepM.push(m);}// 同一點的接邊只留一筆
     marks.length=0;marks.push(...keepM);}
   {/* 只看新圖相關：每個標記到最近「新圖」（數字開頭圖層）線或註記的距離 m.nd（公尺，最多算到 ND_MAX；0＝問題本身就用到新圖）
       量的是標記本身的範圍：有區域就用區域外框（新圖在區裡也算 0），有缺口用缺口線段，其他用標記點 */
