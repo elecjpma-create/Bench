@@ -262,20 +262,6 @@ button{font-family:inherit;color:var(--text)}
   <div class="sec"><button class="big" id="parkShow">停車場：關</button>
     <div class="small" style="margin-top:6px">只畫可以臨停的（費率有計時／計次）；只有月租、免費的不畫，沒寫費率的畫灰色。藍底白字 P，放大到畫面寬約 600m 內會顯示名稱；點一下 P 顯示名稱、地址、車位、費率、營業時間。搜尋也找得到停車場名稱。</div></div>
 </div></div>
-<div id="addrSheet" class="sheet"><div class="sh">
-  <div class="shh"><b>門牌</b><button data-close>完成</button></div>
-  <div class="sec"><div class="lab">門牌位置資料（各縣市「門牌位置數值資料」CSV，TWD97；也可以放在 Support 資料夾自動載入）</div>
-    <div class="small" id="addrInfo" style="margin-bottom:8px">還沒載入</div>
-    <div class="row2"><button id="addrLoad">載入門牌 CSV…</button><button id="addrClear" class="danger">全部移除</button></div><input type="file" id="addrFile" accept=".csv,text/csv,text/plain" style="display:none"></div>
-  <div class="sec"><div class="lab">門牌點</div><button class="big" id="addrShow">門牌點：關</button><div class="small" style="margin-top:6px">橘色的點，點一下顯示門牌。放大到畫面寬約 500m 以內才畫。下面選了圖幅就只畫那些圖幅往外 50m 內的門牌；沒選就畫底圖所有圖框（圖幅）裡的；圖上沒有圖框就全部畫</div></div>
-  <div class="sec"><div class="lab">門牌點顯示的圖幅</div>
-    <div class="small" id="addrSheetInfo" style="margin-bottom:8px">沒選：畫底圖所有圖框（圖幅）裡的門牌</div>
-    <div class="row2" style="margin-bottom:6px"><input type="text" id="addrSheetIn" placeholder="輸入圖號，多個用逗號或空白分開"><button id="addrSheetGo" style="flex:none">加入</button></div>
-    <div class="row2 eq"><button id="addrSheetPickBtn">在圖上點選</button><button id="addrSheetClear" class="danger">清除（全部圖幅）</button></div>
-    <div class="small" style="margin-top:6px">和區域檢查的「檢查圖幅」分開選。圖號可以只打尾數（同尾數的整排都加）。每張圖各自記住。</div>
-  </div>
-  <div class="sec"><div class="small">路名檢查：載入門牌資料後，區域檢查會一起把圖上道路路名和附近門牌比對（結果分類「路名和附近門牌對不上」）。路名寫不下省略前段的只比寫出來的部分；沒有門牌的快速道路、河濱、農路不比。</div></div>
-</div></div>
 <div id="findSheet" class="sheet"><div class="sh">
   <div class="shh"><b>搜尋</b><button data-close>完成</button></div>
   <div class="sec"><div class="row2"><input type="text" id="findIn" placeholder="路名、門牌、註記文字…" enterkeyhint="search" autocomplete="off"><button id="findX" style="flex:none" title="清空">✕</button><button id="findGo" style="flex:none" title="搜尋" aria-label="搜尋"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:middle"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button></div>
@@ -290,8 +276,12 @@ button{font-family:inherit;color:var(--text)}
     <div class="row2" style="margin-bottom:6px"><input type="text" id="sheetIn" placeholder="輸入圖號，多個用逗號或空白分開"><button id="sheetGo" style="flex:none">加入</button></div>
     <button id="tickBtn" style="display:none">勾選確認</button><!-- 2026-11-30：勾選確認改從「檢查」分頁開，這顆只留給程式用 -->
     <div class="row2 eq"><button id="sheetPickBtn">在圖上點選</button><button id="sheetClear" class="danger">清除（檢查整張圖）</button></div>
-    <div class="small" style="margin-top:6px">只檢查選的圖幅：圖幅外 150m 的線一起算（接邊另一側才算得出來），結果只留選的圖幅裡的。圖號可以只打尾數（同尾數的整排都加）。每張圖各自記住。門牌點要畫哪些圖幅在「門牌」面板另外選。</div>
+    <div class="small" style="margin-top:6px">只檢查選的圖幅：圖幅外 150m 的線一起算（接邊另一側才算得出來），結果只留選的圖幅裡的。圖號可以只打尾數（同尾數的整排都加）。每張圖各自記住。門牌點也跟著這裡選的圖幅畫（往外 50m）。</div>
   </div>
+  <div class="sec"><div class="lab">門牌</div>
+    <div class="small" id="addrInfo" style="margin-bottom:8px">還沒載入</div>
+    <div class="row2"><button id="addrLoad">載入門牌 CSV…</button><button id="addrClear" class="danger">全部移除</button></div><input type="file" id="addrFile" accept=".csv,text/csv,text/plain" style="display:none">
+    <div class="small" style="margin-top:6px">各縣市「門牌位置數值資料」CSV（TWD97），也可以放在 Support 資料夾自動載入。門牌點從下方「檢查」分頁的「門牌」開關：橘色的點，點一下顯示門牌，放大到畫面寬約 500m 以內才畫；只畫上面選的檢查圖幅往外 50m 內的，沒選就畫所有圖框裡的。載入後區域檢查也會把道路路名和附近門牌比對（「路名和附近門牌對不上」）；路名省略前段的只比寫出來的部分，快速道路、河濱、農路不比。</div></div>
   <div class="sec"><div class="lab">勾選模式</div>
     <select id="tickMode"><option value="">自動判斷</option><option value="multi">多維度</option><option value="rev">修正測繪</option></select>
     <div class="small" style="margin-top:6px">決定哪些東西要勾：自動判斷＝圖裡有舊圖層（a 開頭）當修正測繪，沒有當多維度。勾選確認從下方「檢查」分頁開始。</div>
