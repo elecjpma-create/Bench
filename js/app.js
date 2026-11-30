@@ -1724,11 +1724,11 @@ function onTap(sp){
   // 區域檢查標記優先（30px 內有標記就處理標記），沒有標記才看門牌點
   // 2026-11-30：好幾個問題疊在同一點時，以前每次都選到同一個（確認了再點又取消），另一個點不到。
   // 改成：手指範圍內有還沒確認的，就選還沒確認的（目前選的那個沒確認就留著它）；全部確認過才選最近的（可以取消）。
-  if(!cmd&&smallMarks){const V=smallVis(),H=[];for(const m of V){const q=toS(m.p);const d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<30)H.push([d,smallMarks.indexOf(m)]);}
+  if(!cmd&&smallMarks){const V=smallVis(),H=[];for(const m of V){const q=markQ(m);const d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<30)H.push([d,smallMarks.indexOf(m)]);}
     let bi=-1;if(H.length){const und=H.filter(h=>!smallMarks[h[1]].ok),cur=H.find(h=>h[1]===smallIdx);
       if(cur&&(!smallMarks[smallIdx].ok||!und.length))bi=smallIdx;else{let bd=Infinity;for(const h of(und.length?und:H))if(h[0]<bd){bd=h[0];bi=h[1];}}}
     // 跟選到的那個在畫面上相距 3px 內的＝疊在一起
-    const bq=bi>=0?toS(smallMarks[bi].p):null,O=bq?H.filter(h=>{const q=toS(smallMarks[h[1]].p);return Math.hypot(q[0]-bq[0],q[1]-bq[1])<3;}):[];
+    const bq=bi>=0?markQ(smallMarks[bi]):null,O=bq?H.filter(h=>{const q=markQ(smallMarks[h[1]]);return Math.hypot(q[0]-bq[0],q[1]-bq[1])<3;}):[];
     const oLeft=O.filter(h=>!smallMarks[h[1]].ok&&h[1]!==bi).length,ovTxt=O.length>1?`（這裡疊了 ${O.length} 個問題`+(oLeft?`，還有 ${oLeft} 個沒確認）`:'）'):'';
     if(bi<0&&(parkTap(sp)||addrTap(sp)))return;
     if(bi>=0){if(bi===smallIdx&&!smallHl){smallHl=true;schedule();return;}if(bi===smallIdx){okToggle();const m2=smallMarks[bi];const left=O.filter(h=>!smallMarks[h[1]].ok).length;setHint((m2.ok?'已確認：':'取消確認：')+(m2.msg||'')+(m2.ok&&left?`（這裡還有 ${left} 個沒確認，再點一下）`:''),true);return;}smallIdx=bi;smallHl=true;updSmallBar();const m=smallMarks[bi];setHint((m.msg||`${m.len.toFixed(2)}m　${m.l}`)+ovTxt,true);schedule();return;}}
@@ -2205,6 +2205,19 @@ function updSmallBar(){const b=$('smallBar');if(!smallMarks){b.style.display='no
   const V=smallVis(),m=smallMarks[smallIdx],nok=V.filter(x=>x.ok).length;$('smOk').classList.toggle('on',!!(m&&m.ok));$('smallTxt').textContent=(m&&m.ok?'✓ ':'')+(m&&markVis(m)?(m.msg?`${V.indexOf(m)+1}/${V.length}　${m.msg}`:`${V.indexOf(m)+1}/${V.length}　${m.len.toFixed(2)}m　${m.l}`):(smallMode==='area'?`區域問題 ${V.length} 處`:smallMode==='rname'?`路名問題 ${V.length} 處`:`小線段 ${V.length} 段`)+(nok?`（已確認 ${nok}）`:''));}
 /* 已確認：看過的標記點一下變灰色，記在這台裝置上（每張圖分開） */
 const okKey=m=>(m.type||'s')+'|'+m.p[0].toFixed(1)+'|'+m.p[1].toFixed(1);
+/** 同一點（5cm 內）的問題（2026-11-30）：同種類的合併成一個（訊息 ①②…）；不同種類的畫面上左右錯開（m.cn 個裡第 m.cl 個），
+    細線連回真正的位置。以前疊成同心圓（橘＋黃、紫＋淡紫），點也只點得到一個。 */
+function markCluster(M){const cell=new Map(),key=(x,y)=>Math.floor(x/0.05)+','+Math.floor(y/0.05),grp=[];
+  for(const m of M){const cx=Math.floor(m.p[0]/0.05),cy=Math.floor(m.p[1]/0.05);let g=null;
+    for(let dx=-1;dx<=1&&!g;dx++)for(let dy=-1;dy<=1&&!g;dy++){const a=cell.get((cx+dx)+','+(cy+dy));if(a)for(const gi of a){const h=grp[gi][0];if(Math.hypot(h.p[0]-m.p[0],h.p[1]-m.p[1])<0.05){g=gi;break;}}}
+    if(g==null){g=grp.length;grp.push([]);const k=key(m.p[0],m.p[1]);(cell.get(k)||cell.set(k,[]).get(k)).push(g);}grp[g].push(m);}
+  const C='①②③④⑤⑥⑦⑧⑨',out=[];
+  for(const G of grp){const byT=new Map();for(const m of G){const a=byT.get(m.type);if(a)a.push(m);else byT.set(m.type,[m]);}
+    const R=[];for(const[,a]of byT){const m=a[0];if(a.length>1){const ms=[...new Set(a.map(x=>x.msg||''))];if(ms.length>1)m.msg=ms.map((t,i)=>(C[i]||'・')+t).join('　');}R.push(m);}
+    R.forEach((m,i)=>{m.cn=R.length;m.cl=i;out.push(m);});}
+  return out;}
+/** 標記在畫面上的位置：同一點不同種類的左右錯開 38px */
+function markQ(m){const q=toS(m.p);if(m.cn>1)q[0]+=(m.cl-(m.cn-1)/2)*38;return q;}
 function okLoad(){try{return new Set(JSON.parse(localStorage.getItem('markOk:'+impName)||'[]'));}catch(_){return new Set();}}
 function okSave(){if(!smallMarks)return;const S=okLoad(),Y=new Set();for(const m of smallMarks)if(m.ok)Y.add(okKey(m));for(const m of smallMarks){const k=okKey(m);if(Y.has(k))S.add(k);else S.delete(k);}/* 同一把鑰匙有一個確認就算（以前後面沒確認的會把前面的刪掉） */try{localStorage.setItem('markOk:'+impName,JSON.stringify([...S]));}catch(_){}}
 function okApply(){const S=okLoad();if(smallMarks)for(const m of smallMarks)m.ok=S.has(okKey(m));}
@@ -2213,7 +2226,8 @@ function smallGo(d){const V=smallVis();if(!V.length){toast(smallMode==='area'?'�
   let k=V.indexOf(smallMarks[smallIdx]);k=k<0?(d>=0?0:V.length-1):(k+d+V.length)%V.length;const m=V[k];smallIdx=smallMarks.indexOf(m);smallHl=true;
   const v=st.view;v.s=Math.max(v.s,40);v.ox=W/2-m.p[0]*v.s;v.oy=H/2+m.p[1]*v.s;updSmallBar();schedule();}
 function drawSmall(){updSelBar();if(smallMarks&&smallKey!==impName){smallMarks=null;updSmallBar();}if(!smallMarks)return;const cm=smallHl?smallMarks[smallIdx]:null;ctx.save();
-  for(const m of smallMarks){if(!markVis(m))continue;const q=toS(m.p);if(q[0]<-30||q[1]<-30||q[0]>W+30||q[1]>H+30)continue;const on=m===cm;
+  for(const m of smallMarks){if(!markVis(m))continue;const q=markQ(m);if(q[0]<-60||q[1]<-30||q[0]>W+60||q[1]>H+30)continue;const on=m===cm;
+    if(m.cn>1){const q0=toS(m.p),dx=q[0]-q0[0];ctx.strokeStyle='rgba(200,205,212,.7)';ctx.lineWidth=1;if(Math.abs(dx)>18){ctx.beginPath();ctx.moveTo(q0[0],q0[1]);ctx.lineTo(q[0]-Math.sign(dx)*(on?24:17),q[1]);ctx.stroke();}ctx.fillStyle='#c8cdd4';ctx.beginPath();ctx.arc(q0[0],q0[1],2.5,0,TAU);ctx.fill();}
     // 2026-11-30：選取中的也要看得出確認了沒（以前選取中一律黃圈，確認了看起來沒變）：確認過＝灰圈＋✓，選取中的確認過用虛線大灰圈
     ctx.strokeStyle=m.ok?(on?'#b8bec6':'#6b6f76'):on?'#ffea00':(AREA_COL[m.type]||'#ff2bd6');ctx.lineWidth=on?3.5:m.ok?1.5:2.2;if(on&&m.ok)ctx.setLineDash([6,4]);ctx.beginPath();ctx.arc(q[0],q[1],on?24:17,0,TAU);ctx.stroke();ctx.setLineDash([]);
     if(m.ok){const k=on?1.3:1;ctx.strokeStyle=on?'#b8bec6':'#8a929c';ctx.lineWidth=on?3:2;ctx.beginPath();ctx.moveTo(q[0]-7*k,q[1]);ctx.lineTo(q[0]-2*k,q[1]+5*k);ctx.lineTo(q[0]+8*k,q[1]-6*k);ctx.stroke();}}
@@ -2563,7 +2577,7 @@ async function findArea(onlyNoAdd){
   // 2026-11-30：同一點報兩次一樣的問題（例如新舊增建線疊在一起各算一組）合併成一個：種類、訊息一樣、相距 5cm 內。
   // 不合併的話兩個標記疊成同心雙圈；而且確認狀態是用「種類＋位置」存，一個確認、另一個沒確認，存檔時會互相蓋掉，確認存不住。
   {const seen=new Map(),U=[];for(const m of smallMarks){const k=(m.type||'')+'|'+(m.msg||'')+'|'+Math.round(m.p[0]/0.05)+'|'+Math.round(m.p[1]/0.05);if(seen.has(k))continue;seen.set(k,1);U.push(m);}
-    if(U.length<smallMarks.length)console.log(`區域檢查：合併重複的問題 ${smallMarks.length-U.length} 個`);smallMarks=U;}
+    if(U.length<smallMarks.length)console.log(`區域檢查：合併重複的問題 ${smallMarks.length-U.length} 個`);smallMarks=markCluster(U);}
   const c=R.st;
   toast(smallMarks.length?`找到 ${smallMarks.length} 處${D.sheetN?`（只看選的 ${D.sheetN} 幅）`:D.allFr?'（只看有圖框的範圍）':D.range?'（只看作業範圍內）':''}（${(c.ms/1000).toFixed(1)} 秒）`:`沒有找到問題（${c.face} 個區域，${(c.ms/1000).toFixed(1)} 秒）`,3500);
   if(!smallMarks.length)smallMarks=null;updSmallBar();updOldBtn();schedule();
