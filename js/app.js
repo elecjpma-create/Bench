@@ -2094,13 +2094,18 @@ function tickRegion(B,poly){if(!tickList)return;let R;if(poly){R=[1e18,1e18,-1e1
   if(!C.length){toast('框裡沒有要勾的東西（整個在框裡才算）',2000);return;}
   const all=C.every(it=>tickDone.has(it.k));for(const it of C){if(all)tickDone.delete(it.k);else tickDone.add(it.k);}tickSave();
   toast(all?`取消勾選 ${C.length} 個`:`勾選 ${C.length} 個`,1500);tickHintShow();}
-function tickTap(sp){if(!tickList)return false;const w=toW(sp),r=16/st.view.s,C=tickQuery(w[0]-r,w[1]-r,w[0]+r,w[1]+r);if(!C)return false;let best=null,bd=Infinity;
+/** 點一下勾選（2026-11-30 改：同事回報「有的消不掉」＝兩樣疊在一起時每次都點到同一個、第二下又取消）：
+   附近（判定範圍內）有還沒勾的就勾還沒勾的最近那個，距離差不到 1.5px 的（完全重疊的重複線、同一點的圖例＋文字）一起勾；
+   附近全部勾過了才是取消最近那個（連同跟它重疊的）。 */
+function tickTap(sp){if(!tickList)return false;const w=toW(sp),r=16/st.view.s,C=tickQuery(w[0]-r,w[1]-r,w[0]+r,w[1]+r);if(!C)return false;const H=[];
   for(const i of C){const it=tickList[i];let d;
     if(it.kind==='txt'){const R=tickBox(it.e);if(sp[0]<R[0]-8||sp[0]>R[2]+8||sp[1]<R[1]-8||sp[1]>R[3]+8)continue;d=Math.hypot(sp[0]-(R[0]+R[2])/2,sp[1]-(R[1]+R[3])/2)*0.5;}// 文字、圖例優先於線
     else if(it.kind==='blk'){const q=toS(it.p);d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d>16)continue;d*=0.5;}
     else{d=tickSegD(sp,it.P);if(d>12)continue;}
-    if(d<bd){bd=d;best=it;}}
-  if(!best)return false;if(tickDone.has(best.k))tickDone.delete(best.k);else tickDone.add(best.k);tickSave();
+    H.push([d,it]);}
+  if(!H.length)return false;const und=H.filter(h=>!tickDone.has(h[1].k)),act=und.length?und:H;let bd=Infinity;for(const h of act)if(h[0]<bd)bd=h[0];
+  const sel=act.filter(h=>h[0]<=bd+1.5).map(h=>h[1]);
+  if(und.length){for(const it of sel)tickDone.add(it.k);if(sel.length>1)toast(`重疊的 ${sel.length} 個一起勾`,1200);}else for(const it of sel)tickDone.delete(it.k);tickSave();
   try{navigator.vibrate&&navigator.vibrate(15);}catch(_){}tickHintShow();schedule();return true;}
 function drawTick(){if(!tickOn||!tickList||tickFor!==drawKey)return;const a=toW([-20,H+20]),b=toW([W+20,-20]);const C=tickQuery(a[0],a[1],b[0],b[1]);
   if(!C||C.length>6000){ctx.save();ctx.font='13px sans-serif';ctx.fillStyle='#ffd21f';ctx.fillText('勾選確認：放大才顯示',12,90);ctx.restore();return;}
