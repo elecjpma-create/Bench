@@ -1722,9 +1722,16 @@ function onTap(sp){
     const f=T.F[k];setHint(`區域面積 ${f.area<10?f.area.toFixed(2):f.area.toFixed(1)} m²　地物：${[...f.kinds.keys()].map(x=>x==='H'?'房屋':x).join('、')||'（無）'}`,true);schedule();return;}
   if(!cmd&&tickOn&&tickTap(sp))return;// 勾選確認：點到註記就勾／取消
   // 區域檢查標記優先（30px 內有標記就處理標記），沒有標記才看門牌點
-  if(!cmd&&smallMarks){const V=smallVis();let bi=-1,bd=30;for(const m of V){const q=toS(m.p);const d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<bd){bd=d;bi=smallMarks.indexOf(m);}}
+  // 2026-11-30：好幾個問題疊在同一點時，以前每次都選到同一個（確認了再點又取消），另一個點不到。
+  // 改成：手指範圍內有還沒確認的，就選還沒確認的（目前選的那個沒確認就留著它）；全部確認過才選最近的（可以取消）。
+  if(!cmd&&smallMarks){const V=smallVis(),H=[];for(const m of V){const q=toS(m.p);const d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<30)H.push([d,smallMarks.indexOf(m)]);}
+    let bi=-1;if(H.length){const und=H.filter(h=>!smallMarks[h[1]].ok),cur=H.find(h=>h[1]===smallIdx);
+      if(cur&&(!smallMarks[smallIdx].ok||!und.length))bi=smallIdx;else{let bd=Infinity;for(const h of(und.length?und:H))if(h[0]<bd){bd=h[0];bi=h[1];}}}
+    // 跟選到的那個在畫面上相距 3px 內的＝疊在一起
+    const bq=bi>=0?toS(smallMarks[bi].p):null,O=bq?H.filter(h=>{const q=toS(smallMarks[h[1]].p);return Math.hypot(q[0]-bq[0],q[1]-bq[1])<3;}):[];
+    const oLeft=O.filter(h=>!smallMarks[h[1]].ok&&h[1]!==bi).length,ovTxt=O.length>1?`（這裡疊了 ${O.length} 個問題`+(oLeft?`，還有 ${oLeft} 個沒確認）`:'）'):'';
     if(bi<0&&(parkTap(sp)||addrTap(sp)))return;
-    if(bi>=0){if(bi===smallIdx&&!smallHl){smallHl=true;schedule();return;}if(bi===smallIdx){okToggle();const m2=smallMarks[bi];setHint((m2.ok?'已確認：':'取消確認：')+(m2.msg||''),true);return;}smallIdx=bi;smallHl=true;updSmallBar();const m=smallMarks[bi];setHint(m.msg||`${m.len.toFixed(2)}m　${m.l}`,true);schedule();return;}}
+    if(bi>=0){if(bi===smallIdx&&!smallHl){smallHl=true;schedule();return;}if(bi===smallIdx){okToggle();const m2=smallMarks[bi];const left=O.filter(h=>!smallMarks[h[1]].ok).length;setHint((m2.ok?'已確認：':'取消確認：')+(m2.msg||'')+(m2.ok&&left?`（這裡還有 ${left} 個沒確認，再點一下）`:''),true);return;}smallIdx=bi;smallHl=true;updSmallBar();const m=smallMarks[bi];setHint((m.msg||`${m.len.toFixed(2)}m　${m.l}`)+ovTxt,true);schedule();return;}}
   if(!cmd&&!smallMarks&&(parkTap(sp)||addrTap(sp)))return;
   if(!cmd&&smallMarks&&smallHl&&smallIdx>=0){smallHl=false;schedule();setHint(baseHintText(),false);return;}// 點旁邊空白處：收起目前這筆的範圍標示
   if(!cmd&&tickOn){tickHintShow();return;}// 勾選確認中：沒點到要勾的東西就什麼都不做，不要選到底圖的線（例：多維度的房屋線）
