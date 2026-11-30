@@ -2214,7 +2214,9 @@ function smallGo(d){const V=smallVis();if(!V.length){toast(smallMode==='area'?'�
   const v=st.view;v.s=Math.max(v.s,40);v.ox=W/2-m.p[0]*v.s;v.oy=H/2+m.p[1]*v.s;updSmallBar();schedule();}
 function drawSmall(){updSelBar();if(smallMarks&&smallKey!==impName){smallMarks=null;updSmallBar();}if(!smallMarks)return;const cm=smallHl?smallMarks[smallIdx]:null;ctx.save();
   for(const m of smallMarks){if(!markVis(m))continue;const q=toS(m.p);if(q[0]<-30||q[1]<-30||q[0]>W+30||q[1]>H+30)continue;const on=m===cm;
-    ctx.strokeStyle=on?'#ffea00':m.ok?'#6b6f76':(AREA_COL[m.type]||'#ff2bd6');ctx.lineWidth=on?3.5:m.ok?1.5:2.2;ctx.beginPath();ctx.arc(q[0],q[1],on?24:17,0,TAU);ctx.stroke();}
+    // 2026-11-30：選取中的也要看得出確認了沒（以前選取中一律黃圈，確認了看起來沒變）：確認過＝灰圈＋✓，選取中的確認過用虛線大灰圈
+    ctx.strokeStyle=m.ok?(on?'#b8bec6':'#6b6f76'):on?'#ffea00':(AREA_COL[m.type]||'#ff2bd6');ctx.lineWidth=on?3.5:m.ok?1.5:2.2;if(on&&m.ok)ctx.setLineDash([6,4]);ctx.beginPath();ctx.arc(q[0],q[1],on?24:17,0,TAU);ctx.stroke();ctx.setLineDash([]);
+    if(m.ok){const k=on?1.3:1;ctx.strokeStyle=on?'#b8bec6':'#8a929c';ctx.lineWidth=on?3:2;ctx.beginPath();ctx.moveTo(q[0]-7*k,q[1]);ctx.lineTo(q[0]-2*k,q[1]+5*k);ctx.lineTo(q[0]+8*k,q[1]-6*k);ctx.stroke();}}
   if(cm&&cm.path){const o=cm.o,P=cm.path;ctx.strokeStyle='#2f6bff';ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
     for(let i=0;i<P.length;i+=2){const q=toS([o[0]+P[i],o[1]+P[i+1]]);if(i)ctx.lineTo(q[0],q[1]);else ctx.moveTo(q[0],q[1]);}ctx.stroke();
     const a=toS([o[0]+P[P.length-4],o[1]+P[P.length-3]]),b=toS([o[0]+P[P.length-2],o[1]+P[P.length-1]]),an=Math.atan2(b[1]-a[1],b[0]-a[0]);ctx.fillStyle='#2f6bff';ctx.beginPath();ctx.moveTo(b[0],b[1]);ctx.lineTo(b[0]-14*Math.cos(an-0.45),b[1]-14*Math.sin(an-0.45));ctx.lineTo(b[0]-14*Math.cos(an+0.45),b[1]-14*Math.sin(an+0.45));ctx.closePath();ctx.fill();}
