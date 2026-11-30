@@ -227,6 +227,20 @@ export function convertDb(db) {
         if (pts) pline(pts.map(p => ap(M, ...p)), (e.flag & 1) === 1, pr, []);
         break;
       }
+      case 'MLINE': {
+        // 多線（2026-11-30：115-11-16 的鋼筋混凝土橋本體、水閘、高鐵、捷運）：每條平行線＝頂點＋斜接方向×該線第一個參數；頂點是 WCS。
+        // 拆成一般聚合線；頭尾封口和線上的斷開參數不畫（樣式資料讀不到）。
+        const vs = e.vertices || [], n = e.numberOfLines || (vs[0] && vs[0].numberOfLines) || 0, closed = (e.flags & 2) !== 0;
+        for (let j = 0; j < n; j++) {
+          const pts = [];
+          for (const v of vs) {
+            const ln = v.lines && v.lines[j], d = ln && ln.segmentParams && ln.segmentParams.length ? ln.segmentParams[0] : 0, md = v.miterDirection || { x: 0, y: 0 };
+            pts.push(ap(M, v.vertex.x + md.x * d, v.vertex.y + md.y * d));
+          }
+          pline(pts, closed, pr, pts.map((_, i) => i));
+        }
+        break;
+      }
       case 'LEADER': if (e.vertices) pline(e.vertices.map(v => ap(M, ...P(v))), false, pr); break;
       case 'SOLID': case 'TRACE': case '3DFACE': {
         const m = e.type === '3DFACE' ? M : ocs(e, M);

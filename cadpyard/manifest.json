@@ -1,15 +1,15 @@
 {
-"ver": "1.0.33",
-"code": 154,
+"ver": "1.0.34",
+"code": 155,
 "minApk": 75,
 "files": {
 "dwg.js": {
-"s": 18229,
-"h": "d735a66a5899143a6ac50e074aabbacb4c5d23c67efb578f64926880752cf8b8"
+"s": 19111,
+"h": "7298b1bb48fed0e742daed9a6a50cf2cf8c8df25fb8033272d3fdb6f6699dda6"
 },
 "dxf.js": {
-"s": 11359,
-"h": "0e28ed62c06a6d5b4ec910e1838f236f6ead3c5cc2d2b7a1eb68a6d0daecd827"
+"s": 12147,
+"h": "a549116be70ecfe345139ab92e92d332622de445b8bbdac96691c912631acc4a"
 },
 "index.html": {
 "s": 32801,

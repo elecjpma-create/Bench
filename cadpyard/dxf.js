@@ -56,6 +56,19 @@ function entityFrom(type, g) {
       }
       break;
     }
+    case 'MLINE': {
+      // 11 頂點、13 斜接方向、74 參數個數、41 參數（第一個＝沿斜接方向的距離）；跟 dwg 讀出來的結構一樣給 dwg.js 用
+      e.flags = fn(71); e.numberOfLines = fn(73); e.vertices = []; let v = null, ln = null;
+      for (const [k, val] of g) {
+        if (k === 11) { v = { vertex: { x: num(val), y: 0 }, miterDirection: { x: 0, y: 0 }, lines: [] }; e.vertices.push(v); }
+        else if (v && k === 21) v.vertex.y = num(val);
+        else if (v && k === 13) v.miterDirection.x = num(val);
+        else if (v && k === 23) v.miterDirection.y = num(val);
+        else if (v && k === 74) { ln = { segmentParams: [] }; v.lines.push(ln); }
+        else if (ln && k === 41) ln.segmentParams.push(num(val));
+      }
+      break;
+    }
     case 'SPLINE': {
       e.flag = fn(70); e.degree = fn(71, 3); e.knots = []; e.controlPoints = []; e.fitPoints = []; const w = [];
       let cp = null, fp = null;
