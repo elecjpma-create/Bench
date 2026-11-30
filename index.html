@@ -287,9 +287,13 @@ button{font-family:inherit;color:var(--text)}
   <div class="sec"><div class="lab">檢查圖幅</div>
     <div class="small" id="sheetInfo" style="margin-bottom:8px">沒選：檢查整張圖</div>
     <div class="row2" style="margin-bottom:6px"><input type="text" id="sheetIn" placeholder="輸入圖號，多個用逗號或空白分開"><button id="sheetGo" style="flex:none">加入</button></div>
-    <div class="row2" style="margin-bottom:6px"><button id="tickBtn">勾選確認</button><select id="tickMode" style="flex:none"><option value="">自動判斷</option><option value="multi">多維度</option><option value="rev">修正測繪</option></select></div>
+    <button id="tickBtn" style="display:none">勾選確認</button><!-- 2026-11-30：勾選確認改從「檢查」分頁開，這顆只留給程式用 -->
     <div class="row2 eq"><button id="sheetPickBtn">在圖上點選</button><button id="sheetClear" class="danger">清除（檢查整張圖）</button></div>
     <div class="small" style="margin-top:6px">只檢查選的圖幅：圖幅外 150m 的線一起算（接邊另一側才算得出來），結果只留選的圖幅裡的。圖號可以只打尾數（同尾數的整排都加）。每張圖各自記住。門牌點要畫哪些圖幅在「門牌」面板另外選。</div>
+  </div>
+  <div class="sec"><div class="lab">勾選模式</div>
+    <select id="tickMode"><option value="">自動判斷</option><option value="multi">多維度</option><option value="rev">修正測繪</option></select>
+    <div class="small" style="margin-top:6px">決定哪些東西要勾：自動判斷＝圖裡有舊圖層（a 開頭）當修正測繪，沒有當多維度。勾選確認從下方「檢查」分頁開始。</div>
   </div>
   <div class="sec"><div class="lab">區域檢查</div>
     <div class="row2" style="margin-bottom:6px;align-items:center"><span class="small" style="flex:none">線頭差距小於</span><input type="number" id="areaTol" step="0.01" min="0.001" max="1" value="0.05" inputmode="decimal" style="width:80px;flex:none"><span class="small" style="flex:none">公尺就接上</span></div>
