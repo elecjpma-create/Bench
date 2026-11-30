@@ -2244,7 +2244,7 @@ $('areaTol').onchange=()=>{const v=parseFloat($('areaTol').value);if(v>0&&v<=1){
 function updChk(){const b=$('newOnly');if(b){b.textContent='只看新圖相關：'+(st.newOnly?'開':'關');b.classList.toggle('on',!!st.newOnly);}
   if(document.activeElement!==$('newDist'))$('newDist').value=newDistV();}
 function chkApply(){if(smallMarks&&smallMarks[smallIdx]&&!markVis(smallMarks[smallIdx]))smallIdx=-1;if(smallMode==='area'){updSmallBar();schedule();}}
-$('chkBtn').onclick=()=>{updOldBtn();updChk();updSheetInfo();openSheet('chkSheet');};
+$('chkBtn').onclick=()=>{updOldBtn();updChk();updSheetInfo();updAddrInfo();openSheet('chkSheet');};
 $('newOnly').onclick=()=>{st.newOnly=!st.newOnly;saveSettings();updChk();chkApply();
   if(smallMode==='area'&&smallMarks){const h=smallMarks.filter(newHid).length;toast(st.newOnly?`藏了 ${h} 處離新圖超過 ${newDistV()}m 的舊圖問題`:'全部顯示',2000);}};
 $('newDist').onchange=()=>{const v=parseFloat($('newDist').value);if(v>=0&&v<=100){st.newDist=v;saveSettings();chkApply();}else $('newDist').value=newDistV();};
@@ -2369,12 +2369,10 @@ function areaRun(D){
 }
 /* ---------- 檢查圖幅：圖框圖層（每幅一個外框）＋圖號圖層（框中央的圖號文字）；選了就只檢查這些圖幅 ---------- */
 const ADDR_PAD=50;// 門牌點：選的圖幅往外多畫 50m
-/* 兩組各自的圖幅選擇：area＝區域檢查只查這些圖幅（⚙ 檢查設定）、addr＝門牌點只畫這些圖幅往外 50m（門牌面板）；每張圖各自記住 */
+/* 圖幅選擇：area＝區域檢查只查這些圖幅（⚙ 檢查設定），門牌點、方格線也跟著（2026-11-30 門牌不再另外選）；每張圖各自記住 */
 const SG={
   area:{key:'sheets',set:new Set(),for:'',info:'sheetInfo',clear:'sheetClear',inp:'sheetIn',sheet:'chkSheet',none:'沒選：檢查全部圖框（沒有圖框的圖才查整張）',has:n=>`只檢查 ${n} 幅`,
-    end:n=>n?`只檢查 ${n} 幅，重跑區域檢查才會套用`:'沒選圖幅：檢查全部圖框',cleared:'已清除：檢查全部圖框'},
-  addr:{key:'addrSheets',set:new Set(),for:'',info:'addrSheetInfo',clear:'addrSheetClear',inp:'addrSheetIn',sheet:'addrSheet',none:'沒選：畫底圖所有圖框（圖幅）裡的門牌',has:n=>`只畫 ${n} 幅（往外 50m）的門牌`,
-    end:n=>n?`門牌點只畫選的 ${n} 幅`:'沒選圖幅：畫所有圖框裡的門牌',cleared:'已清除：畫所有圖框裡的門牌'}};
+    end:n=>n?`只檢查 ${n} 幅，重跑區域檢查才會套用`:'沒選圖幅：檢查全部圖框',cleared:'已清除：檢查全部圖框'}};
 const sheetSel=SG.area.set;let sheetPick=null,sheetFr=null;
 const SHEET_PAD=150;// 選定圖幅外多拿 150m 的線一起算，接邊另一側的區域才算得出來
 function sheetFrames(){const key=impName+'|'+imp.length+'|'+nativeOn+'|'+impLayers.length;if(sheetFr&&sheetFr.key===key)return sheetFr.list;
@@ -2415,7 +2413,7 @@ function sgInfo(g){const el=$(g.info);if(!el)return;sgLoad(g);const S=sgBoxes(g)
   const b=$(g.clear);if(b)b.disabled=!g.set.size;}
 function sheetLoad(){sgLoad(SG.area);}
 function sheetBoxes(){return sgBoxes(SG.area);}
-function updSheetInfo(){sgInfo(SG.area);sgInfo(SG.addr);}
+function updSheetInfo(){sgInfo(SG.area);}
 function sheetPickHint(){setHint(`點圖框裡面選／取消圖幅（已選 ${sheetPick.set.size} 幅）`,true,{t:'完成',f:sheetPickEnd});}
 function sheetPickStart(g){if(!sheetFrames().length){toast('這張圖沒有圖框圖層');return;}sgLoad(g);closeSheet(g.sheet);closeSheet('layerSheet');sheetPick=g;sheetPickHint();schedule();}
 function sheetPickEnd(){const g=sheetPick;sheetPick=null;setHint(baseHintText(),false);schedule();if(g){sgInfo(g);toast(g.end(g.set.size),2500);}}
@@ -2429,7 +2427,7 @@ function sgGo(g){sgLoad(g);const F=sheetFrames();if(!F.length){toast('這張圖�
   const want=$(g.inp).value.split(/[\s,，、;；]+/).map(x=>x.trim()).filter(Boolean);if(!want.length)return;const miss=[];
   let add=0;for(const w of want){const ex=F.filter(f=>f.num===w),M=ex.length?ex:F.filter(f=>f.num&&f.num.endsWith(w));if(!M.length){miss.push(w);continue;}for(const f of M)if(!g.set.has(f.id)){g.set.add(f.id);add++;}}// 只打尾數：同尾數的都加（例：41＝那一排）
   sgSave(g);$(g.inp).value='';schedule();toast((miss.length?`找不到圖號：${miss.join('、')}。`:'')+`加入 ${add} 幅，共 ${g.set.size} 幅`,2500);}
-for(const g of Object.values(SG)){const pre=g===SG.area?'sheet':'addrSheet';
+for(const g of Object.values(SG)){const pre='sheet';
   $(pre+'PickBtn').onclick=()=>sheetPickStart(g);
   $(pre+'Clear').onclick=()=>{sgLoad(g);g.set.clear();sgSave(g);schedule();toast(g.cleared,2000);};
   $(pre+'Go').onclick=()=>sgGo(g);}
@@ -2448,7 +2446,6 @@ function addrLn(s){return s.replace(/[一二三四五六七八九十]+/g,c=>{con
   if(i<0)return String(c.length===1?d:c);const a=i===0?1:'一二三四五六七八九'.indexOf(c[i-1])+1,b=i<c.length-1?'一二三四五六七八九'.indexOf(c[i+1])+1:0;return String(a*10+b);});}
 const addrFit=(l,d)=>['rd','sec','ln','al'].every(k=>l[k]===undefined||l[k]===d[k]);
 function updAddrInfo(){const el=$('addrInfo');if(el)el.textContent=addrRaw?`已載入：${addrName}（區域檢查時一起比對路名）`:'還沒載入';$('addrClear').disabled=!addrRaw;
-  const b=$('addrShow');b.disabled=!addrRaw;b.textContent=addrShow?'門牌點：開':'門牌點：關';b.classList.toggle('on',addrShow&&!!addrRaw);
   const t=$('addrBtn');if(t)t.classList.toggle('on',!!(addrRaw&&addrShow));}
 function addrJoin(save){addrIdx=null;addrDot=null;const b=[...addrFiles.values()].filter(Boolean);addrRaw=b.length?b:null;addrName=[...addrFiles.keys()].join('、');
   if(save)idbFile('addr',addrFiles.size?{ver:2,files:Object.fromEntries(addrFiles)}:null);updAddrInfo();schedule();}
@@ -2458,7 +2455,10 @@ function addrAdd(name,txt){const h=txt.slice(0,600);if(!/x_3826|橫坐標|橫座
 (async()=>{const v=await idbFileGet('addr');
   if(v&&v.files)for(const k in v.files)addrFiles.set(k,v.ver===2?v.files[k]:'street,area,lane,alley,x_3826,y_3826\n'+v.files[k]);// 舊版存的沒有表頭、沒有門牌號
   else if(v&&v.text)addrFiles.set(v.name||'門牌資料',v.text);addrJoin(false);})();
-$('addrBtn').onclick=()=>{closeSheet('layerSheet');updAddrInfo();sgInfo(SG.addr);openSheet('addrSheet');};
+// 檢查分頁的「門牌」＝門牌點開關（2026-11-30）；資料載入、移除在 ⚙ 檢查設定，顯示的圖幅跟檢查圖幅
+$('addrBtn').onclick=()=>{if(!addrRaw){toast('還沒載入門牌資料：在「檢查設定」載入門牌 CSV',3500);updAddrInfo();sgInfo(SG.area);openSheet('chkSheet');return;}
+  addrShow=!addrShow;localStorage.setItem('addrShow',addrShow?'1':'0');updAddrInfo();schedule();
+  toast(addrShow?'門牌點：開（點橘色的點顯示門牌，放大到街道才會畫'+(sheetBoxes().length?'；只畫檢查圖幅':'')+'）':'門牌點：關',addrShow?3500:1500);};
 /** 已瘦身的門牌文字（原生那邊瘦好的）直接放進來 */
 function addrPut(name,sl){if(!sl)return null;addrFiles.set(name,sl);addrJoin(true);return{n:sl.split('\n').length-1};}
 $('addrLoad').onclick=async()=>{
@@ -2467,7 +2467,6 @@ $('addrLoad').onclick=async()=>{
     const a=addrPut(r.name,r.text);toast(a?`門牌資料已載入：${a.n} 筆（瘦身後）`:'這份 CSV 看不到 TWD97 坐標欄（x_3826／橫坐標）',4000);return;}
   $('addrFile').value='';$('addrFile').click();};
 $('addrClear').onclick=()=>{if(addrRaw&&confirm(`要移除「${addrName}」嗎？`)){addrFiles.clear();addrJoin(true);}};
-$('addrShow').onclick=()=>{addrShow=!addrShow;localStorage.setItem('addrShow',addrShow?'1':'0');updAddrInfo();schedule();if(addrShow)toast('門牌點：點一下橘色的點會顯示門牌（要放大到街道才會畫）',3500);};
 $('addrFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy(true,'讀取門牌資料…');try{const r=addrAdd(f.name,addrText(new Uint8Array(await f.arrayBuffer())));
   if(!r){toast('這份 CSV 看不到 TWD97 坐標欄（x_3826／橫坐標）',5000);return;}
   toast(`門牌資料已載入（瘦身 ${(r.from/1e6).toFixed(1)}→${(r.to/1e6).toFixed(1)} M 字）`,3000);}finally{busy(false);}};
@@ -2504,8 +2503,8 @@ function addrDotsIn(x0,y0,x1,y1,max){const D=addrDots(),o=[];for(let i=Math.floo
     for(const k of D.G.get(i*1e6+j)||[]){const x=D.X[k],y=D.Y[k];if(x>=x0&&x<=x1&&y>=y0&&y<=y1){o.push(k);if(o.length>max)return null;}}}return o;}
 /** 門牌只顯示在底圖的圖框（圖幅）範圍內：圖框圖層每條線的外框（>50m）聯集；圖上沒有圖框就回傳 null（全部顯示） */
 let addrFr=null;
-function addrFrames(){const D=addrDots(),SB=sgBoxes(SG.addr),key=impName+'|'+imp.length+'|'+nativeOn+'|'+impLayers.length+'|'+SB.map(f=>f.id).join(',');if(addrFr&&addrFr.key===key&&addrFr.D===D)return addrFr.list;
-  if(SB.length){// 門牌面板選了圖幅：只畫選的圖幅往外 50m 內的門牌
+function addrFrames(){const D=addrDots(),SB=sgBoxes(SG.area),key=impName+'|'+imp.length+'|'+nativeOn+'|'+impLayers.length+'|'+SB.map(f=>f.id).join(',');if(addrFr&&addrFr.key===key&&addrFr.D===D)return addrFr.list;
+  if(SB.length){// 檢查設定選了圖幅：只畫選的圖幅往外 50m 內的門牌
     const m=new Uint8Array(D.X.length);for(const f of SB){const K=addrDotsIn(f.b[0]-ADDR_PAD,f.b[1]-ADDR_PAD,f.b[2]+ADDR_PAD,f.b[3]+ADDR_PAD,Infinity);for(const k of K)m[k]=1;}
     const list=[];for(let k=0;k<m.length;k++)if(m[k])list.push(k);addrFr={key,D,list};return list;}
   const fly=impLayers.map(l=>l.name).filter(n=>FRAME_RE.test(n));const FB=[];
