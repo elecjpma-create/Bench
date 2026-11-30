@@ -69,6 +69,7 @@ const IC={
   tick:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
   addr:'<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 12h3M13 10.5h4M13 13.5h4"/>',
   park:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7h3a3 3 0 010 6h-3"/>',
+  wc:'<circle cx="8" cy="5" r="1.8"/><circle cx="16" cy="5" r="1.8"/><path d="M6 9h4l-1 6v5M8 15v5M14 9h4l2 7h-8l2-7M15 16v4M17 16v4"/>',
   grid:'<path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/>',
   chkset:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
   ldr:'<path d="M4 20l7-8h9"/><path d="M13 8h7M13 5h5"/>',
@@ -1595,7 +1596,7 @@ function render(){
   drawBase();
   for(const e of st.ents)if(ownShown(e)&&visible(e))drawEnt(e,ownColor(e),undefined,false,ownLt(e));
   drawSmall();drawTick();
-  drawAddr();drawPark();drawSheets();drawEf();
+  drawAddr();drawPark();drawWc();drawSheets();drawEf();
   drawLoc();drawFind();
   if(cmd&&cmd.preview)cmd.preview();
   if(ink&&ink.pts.length>1)drawInk({pts:ink.pts,w:st.inkW/st.view.s,sharp:!!ink.shape},colorFor(aciHex(st.penCi)));
@@ -1732,7 +1733,7 @@ function onTap(sp){
     const oLeft=O.filter(h=>!smallMarks[h[1]].ok&&h[1]!==bi).length,ovTxt=O.length>1?`（這裡疊了 ${O.length} 個問題`+(oLeft?`，還有 ${oLeft} 個沒確認）`:'）'):'';
     if(bi<0&&(parkTap(sp)||addrTap(sp)))return;
     if(bi>=0){if(bi===smallIdx&&!smallHl){smallHl=true;schedule();return;}if(bi===smallIdx){okToggle();const m2=smallMarks[bi];const left=O.filter(h=>!smallMarks[h[1]].ok).length;setHint((m2.ok?'已確認：':'取消確認：')+(m2.msg||'')+(m2.ok&&left?`（這裡還有 ${left} 個沒確認，再點一下）`:''),true);return;}smallIdx=bi;smallHl=true;updSmallBar();const m=smallMarks[bi];setHint((m.msg||`${m.len.toFixed(2)}m　${m.l}`)+ovTxt,true);schedule();return;}}
-  if(!cmd&&!smallMarks&&(parkTap(sp)||addrTap(sp)))return;
+  if(!cmd&&!smallMarks&&(parkTap(sp)||wcTap(sp)||addrTap(sp)))return;
   if(!cmd&&smallMarks&&smallHl&&smallIdx>=0){smallHl=false;schedule();setHint(baseHintText(),false);return;}// 點旁邊空白處：收起目前這筆的範圍標示
   // 勾選確認中：附近沒有要勾的（或都勾過）就照一般選取，可以點底圖的線看圖層（2026-11-30 使用者；以前一律不選）；點到空白清掉選取、顯示勾選進度
   if(!cmd&&tickOn&&!pickEnt(w,st.lockBase?ownOnly:null)){if(selSet.size){selSet.clear();selE=null;updSelBar();schedule();}tickHintShow();return;}
@@ -1766,7 +1767,7 @@ const TABS=[
   ['meas','測量',[['len','量長度',cmdMeasure],['xy','點坐標',()=>cmdCoord(false)],['ll','經緯度',()=>cmdCoord(true)],['stake','放樣',cmdStake],['area','測面積',cmdArea],['polar','光線法',cmdPolar]]],
   // 檢查（2026-11-30）：原本散在圖層表單、檢查設定、設定裡，交件前每份圖都要跑，獨立一個分頁；按鈕照舊叫原本的處理
   ['chk','檢查',[['rchk','區域檢查',()=>{$('lyArea').click();}],['tick','勾選確認',()=>{$('tickBtn').click();}],['addr','門牌',()=>{$('addrBtn').click();}],
-    ['park','停車場',()=>{$('parkBtn').click();}],['grid','方格線',()=>{gridCycle();}],['chkset','檢查設定',()=>{$('chkBtn').click();}]]],
+    ['park','停車場',()=>{$('parkBtn').click();}],['wc','公廁',()=>{$('wcBtn').click();}],['grid','方格線',()=>{gridCycle();}],['chkset','檢查設定',()=>{$('chkBtn').click();}]]],
   ['layers','圖層',()=>{closePanel();fillLayerSheet();openSheet('layerSheet');}]
 ];
 /** 方格線：關 → 100×100 → 1/4 圖幅線 → 關（設定裡的下拉選單也跟著變） */
@@ -1850,6 +1851,50 @@ function drawPark(){if(!parkShow||!park)return;const a=toW([0,H]),b=toW([W,0]),m
   ctx.restore();}
 function parkTap(sp){if(!parkShow||!park)return false;let bp=null,bd=22;for(const p of park){if(p.free)continue;const q=toS([p.x,p.y]),d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<bd){bd=d;bp=p;}}
   if(!bp)return false;const v=[bp.n,bp.ad,bp.ty,(bp.car&&bp.car!=='0'?`汽車 ${bp.car} 格`:'')+(bp.mo&&bp.mo!=='0'?`${bp.car&&bp.car!=='0'?'、':''}機車 ${bp.mo} 格`:''),bp.fee||'費率未提供',bp.tm].filter(Boolean);setHint(v.join('｜'),true);return true;}
+/* ---------- 公廁（2026-12-01，找廁所用）：環境部「全國公廁建檔資料」CSV（latitude／longitude，或 TWD97 X／Y）；同一點的合成一個，點一下列出全部 ---------- */
+let wc=null,wcName='',wcShow=localStorage.getItem('wcShow')!=='0';
+const WC_MAXW=3000;// 畫面寬 3km 內才畫
+function wcParse(txt){txt=txt.replace(/^﻿/,'');const R=[];let row=[],c='',q=false;
+  for(let i=0;i<txt.length;i++){const ch=txt[i];if(q){if(ch==='"'){if(txt[i+1]==='"'){c+='"';i++;}else q=false;}else c+=ch;}
+    else if(ch==='"')q=true;else if(ch===','){row.push(c);c='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&txt[i+1]==='\n')i++;row.push(c);c='';R.push(row);row=[];}else c+=ch;}
+  row.push(c);R.push(row);const H=R[0].map(h=>h.trim()),col=re=>H.findIndex(h=>re.test(h));
+  const iLa=col(/^(latitude|lat|緯度)$/i),iLo=col(/^(longitude|lon|lng|經度)$/i),iX=col(/^(tw97x|x_?3826|x)$/i),iY=col(/^(tw97y|y_?3826|y)$/i),iN=col(/^name$|名稱/i),iA=col(/^address$|地址|地點/i),iT=col(/^type$|^公廁類型$|廁所類型/i),iP=col(/^type2$|^公廁類別$|場所/i);
+  if(iN<0||(iLa<0||iLo<0)&&(iX<0||iY<0))return null;
+  const by=new Map();
+  for(let i=1;i<R.length;i++){const r=R[i];if(r.length<2)continue;let x,y;
+    if(iLa>=0&&iLo>=0){let la=parseFloat(r[iLa]),lo=parseFloat(r[iLo]);if(la>100&&lo<30)[la,lo]=[lo,la];// 原始資料有幾筆經緯度填反
+      if(!(la>21&&la<27&&lo>118&&lo<123))continue;[x,y]=ll2tm(la,lo,121);}
+    else{x=parseFloat(r[iX]);y=parseFloat(r[iY]);if(!(x>100000&&x<500000&&y>2000000))continue;}
+    const k=Math.round(x)+','+Math.round(y);let p=by.get(k);if(!p){p={x:Math.round(x*10)/10,y:Math.round(y*10)/10,ad:(r[iA]||'').trim(),pl:iP>=0?(r[iP]||'').trim():'',L:[]};by.set(k,p);}
+    p.L.push([(r[iN]||'').trim(),iT>=0?(r[iT]||'').trim():'']);}
+  return[...by.values()];}
+function wcCount(){return wc?wc.reduce((n,p)=>n+p.L.length,0):0;}
+function wcUpd(){$('wcInfo').textContent=wc?`${wcName}：${wcCount()} 間廁所、${wc.length} 個地點`:'還沒載入';$('wcShow').textContent='公廁：'+(wcShow?'開':'關');findIdx=null;}
+(async()=>{const v=await idbFileGet('wc');if(v&&v.rows){wc=v.rows;wcName=v.name||'公廁資料';}wcUpd();schedule();})();
+$('wcBtn').onclick=()=>{closeSheet('layerSheet');wcUpd();openSheet('wcSheet');};
+$('wcLoad').onclick=()=>{$('wcFile').value='';$('wcFile').click();};
+function wcSet(name,r){wc=r;wcName=name;idbFile('wc',{name,rows:r});wcUpd();schedule();}
+$('wcFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy(true,'讀取公廁資料…');
+  try{const r=wcParse(addrText(new Uint8Array(await f.arrayBuffer())));if(!r||!r.length){toast('這份資料看不到公廁的坐標（latitude／longitude 或經度／緯度）',5000);return;}
+    wcShow=true;localStorage.setItem('wcShow','1');wcSet(f.name,r);toast(`公廁資料已載入：${wcCount()} 間、${r.length} 個地點（放大到畫面寬 3km 內才畫）`,4000);}
+  catch(err){toast('讀不懂這份資料：'+(err.message||err),5000);}finally{busy(false);}};
+// Support 資料夾的 CSV：有公廁欄位（名稱＋經緯度，表頭有 diaper／公廁）才收
+function wcTry(name,txt){if(!/diaper|公廁|廁所/i.test(txt.slice(0,3000)))return 0;let r;try{r=wcParse(txt);}catch(_){return 0;}if(!r||!r.length)return 0;wcSet(name,r);return wcCount();}
+$('wcClear').onclick=()=>{if(wc&&confirm(`要移除「${wcName}」嗎？`)){wc=null;wcName='';idbFile('wc',null);wcUpd();schedule();}};
+$('wcShow').onclick=()=>{wcShow=!wcShow;localStorage.setItem('wcShow',wcShow?'1':'0');wcUpd();schedule();};
+function drawWc(){if(!wcShow||!wc||W/st.view.s>WC_MAXW)return;const a=toW([0,H]),b=toW([W,0]),m=40/st.view.s,sz=Math.max(8,Math.min(14,st.view.s*4));ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+  const lab=W/st.view.s<400;for(const p of wc){if(p.x<a[0]-m||p.x>b[0]+m||p.y<a[1]-m||p.y>b[1]+m)continue;const q=toS([p.x,p.y]);
+    ctx.fillStyle='#14a37f';ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(q[0],q[1],sz,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#fff';ctx.font=`bold ${Math.round(sz*1.05)}px sans-serif`;ctx.fillText('廁',q[0],q[1]+1);
+    if(lab){const nm=wcPlace(p);if(nm){ctx.font='12px sans-serif';ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.strokeText(nm,q[0],q[1]+sz+10);ctx.fillStyle='#8ff0cf';ctx.fillText(nm,q[0],q[1]+sz+10);}}}
+  ctx.restore();}
+// 地點名稱：同一點的廁所名稱去掉「-男廁」「3F」這類尾巴，取共同的部分
+function wcPlace(p){const cut=t=>{for(let i=0;i<4;i++){const u=t.replace(/[-－_\s(（]*([BＢ]\d+|\d+[FＦ樓])[)）]?$/i,'').replace(/[-－_\s(（]*(男|女|混合|無障礙|親子|性別友善|友善)?(廁所?|廁)[)）]?$/,'');if(u===t)break;t=u;}return t.replace(/[-－_\s(（]+$/,'');};
+  const n=p.L.map(l=>cut(l[0])).filter(Boolean);if(!n.length)return p.L.length?p.L[0][0]:'';
+  let c=n[0];for(const t of n){let i=0;while(i<c.length&&i<t.length&&c[i]===t[i])i++;c=c.slice(0,i);}c=c.replace(/[-－_\s(（]+$/,'');return c.length>=2?c:n[0];}
+function wcTap(sp){if(!wcShow||!wc||W/st.view.s>WC_MAXW)return false;let bp=null,bd=22;for(const p of wc){const q=toS([p.x,p.y]),d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<bd){bd=d;bp=p;}}
+  if(!bp)return false;const T=new Map();for(const[n,t]of bp.L)T.set(t||'廁所',(T.get(t||'廁所')||0)+1);
+  const v=[wcPlace(bp),bp.ad,bp.pl,[...T].map(([t,k])=>k>1?`${t}×${k}`:t).join('、')].filter(Boolean);setHint(v.join('｜'),true);return true;}
 /* ---------- 搜尋（2026-11-20）：圖上的文字（底圖＋自己寫的）、門牌資料；結果依離畫面中心的距離排，點一筆跳過去 ---------- */
 const findNorm=s=>String(s||'').replace(/[０-９Ａ-Ｚａ-ｚ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\s|\\P/g,'').replace(/臺/g,'台').toUpperCase();
 let findIdx=null,findMark=null;
@@ -1878,6 +1923,7 @@ function findRun(){const q=findNorm($('findIn').value);const list=$('findList'),
   const I=findTexts();let R=[];
   for(const o of I.T)if(o.n.includes(q))R.push({raw:o.raw,x:o.x,y:o.y,ly:o.ly,e:o.e,kind:o.e.imp?'':'我寫的',ex:o.n===q?1:0});
   R=R.concat(findChain(q,I),findAddr(q));for(const p of parkPaid()){const n=findNorm(p.n+p.ad);if(n.includes(q))R.push({raw:p.n+(p.ad?'（'+p.ad+'）':''),x:p.x,y:p.y,ly:'',kind:'收費停車場',ex:findNorm(p.n)===q?1:0});}
+  if(wc)for(const p of wc){const pl=wcPlace(p),n=findNorm(pl+p.ad+p.L.map(l=>l[0]).join(''));if(n.includes(q))R.push({raw:pl+(p.ad?'（'+p.ad+'）':''),x:p.x,y:p.y,ly:'',kind:'公廁',ex:findNorm(pl)===q?1:0});}
   const c=toW([W/2,H/2]);for(const r of R)r.d=Math.hypot(r.x-c[0],r.y-c[1]);
   R.sort((a,b)=>(b.ex-a.ex)||(a.d-b.d));const N=R.length,MAX=300;R=R.slice(0,MAX);
   $('findInfo').textContent=N?`找到 ${N} 筆`+(N>MAX?`（只列最近的 ${MAX} 筆）`:'')+'，依離畫面中心近到遠排（完全相同的排前面）':'找不到'+(addrRaw?'':'（門牌要先在「圖層 → 門牌」載入資料才找得到）');
@@ -2639,7 +2685,7 @@ function supportStatus(){const n=Object.keys(shxFiles),uri=localStorage.getItem(
 function processSupport(name,bytes){
   const ext=(name.split('.').pop()||'').toLowerCase();
   if(ext==='shx'){const r=addShx(bytes,name);return`${name}：`+(r.type==='bigfont'?`大字體 ${r.idx.size} 字`:r.type==='unifont'?`Unicode 字型 ${Object.keys(r.byNum).length} 字`:r.isFont?`字型 ${Object.keys(r.byNum).length} 字`:`${Object.keys(r.byNum).length} 個形狀`);}
-  if(ext==='csv'){const t=addrText(bytes),r=addrAdd(name,t);if(r)return`${name}：門牌 ${r.n} 筆（瘦身後）`;const k=parkTry(name,t);return k?`${name}：停車場 ${k} 個`:`${name}：不是門牌或停車場資料，略過`;}
+  if(ext==='csv'){const t=addrText(bytes),r=addrAdd(name,t);if(r)return`${name}：門牌 ${r.n} 筆（瘦身後）`;const k=parkTry(name,t);if(k)return`${name}：停車場 ${k} 個`;const w=wcTry(name,t);return w?`${name}：公廁 ${w} 間`:`${name}：不是門牌、停車場或公廁資料，略過`;}
   if(ext!=='lin')return`${name}：略過（只吃 .lin、.shx、門牌 .csv`+(/^(rar|zip|7z)$/.test(ext)?'，壓縮檔請先解壓縮':'')+'）';
   let txt;try{txt=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){txt=new TextDecoder('big5').decode(bytes);}
   const list=parseLin(txt);if(!list.length)return`${name}：找不到線型定義`;
@@ -2660,7 +2706,7 @@ async function scanSupport(show){
     if(show)busy(true,`載入 Support：${todo.length} 個檔案…`);else toast(`更新 Support：${todo.length} 個檔案…`);
     let i=0;for(const f of todo){i++;if(show)busy(true,`載入 Support（${i}/${todo.length}）：${f.name}`);
       try{if(/\.csv$/i.test(f.name)&&NATIVE){const{text}=await SF.slimCsv({uri:f.uri});// 門牌 CSV：原生瘦身後才送過來
-          if(text)addrPut(f.name,text);else if(f.size<20e6){const{data}=await SF.read({uri:f.uri});parkTry(f.name,addrText(unb64(data)));}}// 不是門牌：看是不是停車場（小檔才整個讀）
+          if(text)addrPut(f.name,text);else if(f.size<20e6){const{data}=await SF.read({uri:f.uri}),t=addrText(unb64(data));if(!parkTry(f.name,t))wcTry(f.name,t);}}// 不是門牌：看是不是停車場（小檔才整個讀）
         else{const{data}=await SF.read({uri:f.uri});processSupport(f.name,unb64(data));}man[f.name]=f.size+':'+f.modified;}catch(err){console.warn(f.name,err);}}
     localStorage.setItem('simplecad.supMan',JSON.stringify(man));afterSupport();toast(`Support 已更新 ${todo.length} 個檔案`);
   }catch(err){toast('讀取 Support 資料夾失敗：'+(err.message||err));}

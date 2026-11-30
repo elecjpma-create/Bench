@@ -247,9 +247,18 @@ button{font-family:inherit;color:var(--text)}
     <div class="row2 eq" style="margin-bottom:6px"><button id="lyPCat" style="display:none" title="依七碼類別上色：房屋白、增建橘、道路黃、水藍、植被綠…">依類別上色</button><button id="lyPStd" title="七碼、五碼作業圖的標準顏色（自動判斷），找不到的白色">標準色</button><button id="lyPOrig" title="照圖檔原本的顏色">原圖顏色</button></div>
     <div class="row2 eq" style="margin-bottom:6px"><button id="lyAll">全開</button><button id="lyNone">全關</button><button id="lyOld" title="a 開頭的舊圖層">關舊圖</button></div>
     <div class="row2 eq" style="display:none"><button id="lyArea">區域檢查</button><button id="chkBtn">⚙ 檢查設定</button></div>
-    <div class="row2 eq" style="display:none"><button id="addrBtn">門牌</button><button id="parkBtn">停車場</button></div>
+    <div class="row2 eq" style="display:none"><button id="addrBtn">門牌</button><button id="parkBtn">停車場</button><button id="wcBtn">公廁</button></div>
     <div id="baseLayers"></div>
   </div>
+</div></div>
+
+<div id="wcSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>公廁</b><button data-close>完成</button></div>
+  <div class="sec"><div class="lab">公廁資料（政府資料開放平台「全國公廁建檔資料」CSV，有 latitude／longitude；也可以放在 Support 資料夾自動載入）</div>
+    <div class="small" id="wcInfo" style="margin-bottom:8px">還沒載入</div>
+    <div class="row2"><button id="wcLoad">載入公廁資料…</button><button id="wcClear" class="danger">移除</button></div><input type="file" id="wcFile" accept=".csv,text/csv,text/plain" style="display:none"></div>
+  <div class="sec"><button class="big" id="wcShow">公廁：關</button>
+    <div class="small" style="margin-top:6px">綠底白字「廁」，放大到畫面寬約 3km 內才畫，400m 內顯示地點名稱。同一個地點的廁所合成一個點，點一下顯示地點、地址、場所類別和有哪幾種廁所（男、女、無障礙、親子…）。搜尋也找得到公廁。</div></div>
 </div></div>
 
 <div id="parkSheet" class="sheet"><div class="sh">
