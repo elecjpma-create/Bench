@@ -2617,9 +2617,10 @@ function addrCheck(){if(!addrRaw)return[];const R=[];const txt=[];let x0=1e18,y0
   for(const g of grp.values()){const P=g.P,seen=new Uint8Array(P.length);
     for(let i=0;i<P.length;i++){if(seen[i])continue;const C=[i];seen[i]=1;
       for(let q=0;q<C.length;q++){const a=P[C[q]];for(let j=0;j<P.length;j++)if(!seen[j]&&Math.abs(P[j].x-a.x)<40&&Math.abs(P[j].y-a.y)<40&&Math.hypot(P[j].x-a.x,P[j].y-a.y)<40){seen[j]=1;C.push(j);}}
-      if(C.length<3)continue;if(C.some(c=>txtNear(P[c].x,P[c].y,80).some(t=>fitFull(t.tk,g.d))))continue;
+      // 不到 3 間（短街，例：長壽一街只有 2 間；有的路只剩 1 間門牌）：只看路、街這層（巷、弄常常不寫），整張圖都沒寫過這個路名才報（2026-12-01）
+      if(C.length<3&&(g.d.ln!==undefined||g.d.al!==undefined||txt.some(t=>fitFull(t.tk,g.d))))continue;if(C.some(c=>txtNear(P[c].x,P[c].y,80).some(t=>fitFull(t.tk,g.d))))continue;
       let cx=0,cy=0;for(const c of C){cx+=P[c].x;cy+=P[c].y;}cx/=C.length;cy/=C.length;let m=P[C[0]],md=1e18;for(const c of C){const dd=Math.hypot(P[c].x-cx,P[c].y-cy);if(dd<md){md=dd;m=P[c];}}
-      const nm=P[C[0]].full+(g.d.al?g.d.al+'弄':'');R.push({x:m.x,y:m.y,miss:1,msg:`門牌是「${nm}」（${C.length} 間），附近 80m 圖上沒寫這個路名`});}}
+      const nm=P[C[0]].full+(g.d.al?g.d.al+'弄':'');R.push({x:m.x,y:m.y,miss:1,msg:C.length<3?`門牌是「${nm}」（${C.length} 間），整張圖都沒寫這個路名`:`門牌是「${nm}」（${C.length} 間），附近 80m 圖上沒寫這個路名`});}}
   return R;}
 async function findArea(onlyNoAdd){
   const D=areaCollect();
