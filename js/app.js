@@ -2370,8 +2370,8 @@ function areaCollect(){/* 讀出區域檢查要用的線和點 */
   const lnmC=new Map(),lnm=ly=>{let v=lnmC.get(ly);if(v==null)lnmC.set(ly,v=areaSyn(areaKindName(fullName(ly))));return v;};
   const textPt=(e,r)=>{const s=e.lines.join('').replace(/\s/g,'');if(!s)return;const x=e.p[0]-ox,y=e.p[1]-oy,b=e.bb||entBox(e),n0=points.length;// 以插入點為準
     if(r.t==='temp')points.push({nw:/^\d/.test(e.ly),x,y,k:'H'});// 位置用插入點
-    else if(r.t==='house'){if(/^\d/.test(s))points.push({nw:/^\d/.test(e.ly),x,y,k:'H',fl:s.toUpperCase()});else if(/^[A-Za-z]/.test(s))points.push({nw:/^\d/.test(e.ly),x,y,add:true,tx:s.toUpperCase()});else if(/^[(（]?[中危廢]/.test(s))points.push({nw:/^\d/.test(e.ly),x,y,k:'H'});}// 中（建築中）、危、廢這類房屋註記
-    else if(r.t==='add')points.push({nw:/^\d/.test(e.ly),x,y,add:true,tx:s.toUpperCase()});
+    else if(r.t==='house'){if(/^\d/.test(s))points.push({nw:/^\d/.test(e.ly),x,y,k:'H',fl:s.toUpperCase()});else if(/^[A-Za-z]/.test(s))points.push({nw:/^\d/.test(e.ly),x,y,add:true,tx:s.toUpperCase(),t0:s,tl:/^a?(93120|93130|9310200|9310300)/i.test(e.ly)});else if(/^[(（]?[中危廢]/.test(s))points.push({nw:/^\d/.test(e.ly),x,y,k:'H'});}// 中（建築中）、危、廢這類房屋註記
+    else if(r.t==='add')points.push({nw:/^\d/.test(e.ly),x,y,add:true,tx:s.toUpperCase(),t0:s});
     else if(r.a)points.push({nw:/^\d/.test(e.ly),x,y,k:kind(e.ly)});
     else if(r.fac)points.push({x,y,fac:true});// 候車亭這類附屬設施寫成文字的
     for(let i=n0;i<points.length;i++)if(b&&isFinite(b[0])){points[i].cx=(b[0]+b[2])/2-ox;points[i].cy=(b[1]+b[3])/2-oy;}};// 插入點剛好壓在線上時，往文字中心偏一點判斷

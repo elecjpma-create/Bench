@@ -456,9 +456,12 @@ function areaCheck(lines,points,opt){
     const HP=lines.filter(L=>(L.r&(AR_HOUSE|AR_TEMP))&&L.p.length>=8&&Math.hypot(L.p[0]-L.p[L.p.length-2],L.p[1]-L.p[L.p.length-1])<=Math.max(tol,0.001)).map(L=>{const p=L.p;let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(let i=0;i<p.length;i+=2){x0=Math.min(x0,p[i]);x1=Math.max(x1,p[i]);y0=Math.min(y0,p[i+1]);y1=Math.max(y1,p[i+1]);}return{p,bb:[x0,y0,x1,y1]};});
     const inHousePoly=(x,y)=>HP.some(h=>x>=h.bb[0]&&x<=h.bb[2]&&y>=h.bb[1]&&y<=h.bb[3]&&arInRing(h.p,x,y));
     const hasH=new Set(),realH=new Set(),addIn=new Map();for(const p of points)if(p.k==='H'||p.add){const k=TH.locate(p.x,p.y);if(k<0)continue;hasH.add(k);
-      if(p.k==='H'||/^(B\d|T$)/.test(p.tx||''))realH.add(k);else{let a=addIn.get(k);if(!a)addIn.set(k,a=new Set());a.add(p.tx||'增建');}}// B1＝地下室、T（單獨一棟只寫 T 很常見）都算建物屬性
+      if(p.k==='H'||p.tl||/^B\d/.test(p.tx||''))realH.add(k);else{let a=addIn.get(k);if(!a)addIn.set(k,a=new Set());a.add(p.t0||p.tx||'增建');}}// B1＝地下室；臨時性房屋圖層（93120、93130 TXT，白色 T）上的字＝房屋註記，都算建物屬性（藍色 a增建 的 T 是增建）
     // 2026-12-01 使用者：房屋線圍出的範圍只有增建註記（M1…）沒有樓層註記也要報（例：新畫的樓梯間把一排 M1 切成好幾格）
-    for(const[k,a]of addIn){if(realH.has(k))continue;const f=TH.F[k];if(f.area<2||f.area>opt.maxArea||2*f.area/f.per<0.5)continue;const c=arInner(f);if(!inHousePoly(c[0],c[1]))continue;noFl.push({c,f,k,sup:[],ad:[...a]});}
+    for(const[k,a]of addIn){if(realH.has(k))continue;const f=TH.F[k];if(f.area<2||f.area>opt.maxArea||2*f.area/f.per<0.5)continue;const c=arInner(f);if(!inHousePoly(c[0],c[1]))continue;
+      if((opt.notes||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1])))continue;
+      if(points.some(q=>(q.fac||q.k&&q.k!=='H')&&q.x>=f.bb[0]&&q.x<=f.bb[2]&&q.y>=f.bb[1]&&q.y<=f.bb[3]&&TH.locate(q.x,q.y)===k))continue;/* 有其他圖例（立體停車場、設施…）＝那就是它的屬性 */
+      noFl.push({c,f,k,sup:[],ad:[...a]});}
     // 房屋線圍出的範圍，裡面沒有房屋（樓層）註記、也沒有其他地物圖例（不是中庭空地）：最後再看有沒有已經報成「沒有屬性」
     for(let k=0;k<TH.F.length;k++){if(hasH.has(k))continue;const f=TH.F[k];if(f.area<2||f.area>opt.maxArea||2*f.area/f.per<0.5)continue;
       const c=arInner(f);if(!inHousePoly(c[0],c[1]))continue;if((opt.notes||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1])))continue;// 只看在某一棟房屋的封閉線裡面的（房子之間圍出的空地、中庭不算）
