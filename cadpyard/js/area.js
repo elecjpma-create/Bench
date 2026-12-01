@@ -434,6 +434,21 @@ function areaCheck(lines,points,opt){
       const sep=TA&&TA.locate(p.x,p.y)!==TA.locate(o.x,o.y);
       const ty=sep?'flooradd':'floor',msg=sep?`關掉增建線後樓層衝突：${[...s.keys()].join('＋')}（不同樓層要用永久房屋線分開，增建線不能代替）`:`永久樓層衝突：${[...s.keys()].join('＋')} 在同一個房屋封閉區（分棟線不算分界）`;
       const d=Math.hypot(o.x-p.x,o.y-p.y);put({x:p.x,y:p.y,type:ty,msg,ring:TH.F[k].ring,path:d<=60?[p.x,p.y,o.x,o.y]:null});}
+    // 樓梯間、水塔間（2026-12-01 使用者）：屋頂的 6R 只靠增建線和 5R 分開（關增建後 5R＋6R 衝突），外業會把它兩側的增建線改成永久房屋線；
+    // 改了以後，旁邊被這幾條線切出來的區如果只有增建註記（M1、T…）沒有樓層註記＝問題，先列出來。只看小的（≤ 60 m²）、樓層是那一區最高的
+    if(TA){const RT=60,seen=new Set();
+      for(const[k,a0]of byF){const a=a0.filter(flR);if(new Set(a.map(flR)).size<2)continue;const mx=Math.max(...a.map(p=>parseInt(flR(p))));
+        for(const p of a){if(parseInt(flR(p))!==mx)continue;const ka=TA.locate(p.x,p.y);if(ka<0||TH.locate(p.x,p.y)!==k)continue;const f=TA.F[ka];if(f.area>RT||seen.has(ka))continue;
+          if(a.every(q=>q===p||TA.locate(q.x,q.y)===ka))continue;// 同一區（增建線也沒分開）＝永久樓層衝突，不是這種
+          const segs=[];for(const h of f.hs){const e=h>>1;if(GA.eR[e]===AR_ADD)segs.push({p:[GA.nX[GA.eU[e]],GA.nY[GA.eU[e]],GA.nX[GA.eV[e]],GA.nY[GA.eV[e]]],r:AR_HOUSE});}
+          if(!segs.length)continue;seen.add(ka);
+          const B=[f.bb[0]-40,f.bb[1]-40,f.bb[2]+40,f.bb[3]+40],near=L=>{const q=L.p;for(let i=0;i<q.length;i+=2)if(q[i]>=B[0]&&q[i]<=B[2]&&q[i+1]>=B[1]&&q[i+1]<=B[3])return true;return false;};
+          const G2=arGraph(hLines.filter(near).concat(segs),tol,opt.edgeTol);if(!G2.ns)continue;const P2=arPrune(G2),T2=arFaces(G2,P2.alive),own=T2.locate(p.x,p.y),hit=new Set();
+          for(const sg of segs){const q=sg.p,l=Math.hypot(q[2]-q[0],q[3]-q[1]);if(l<1e-6)continue;const mx2=(q[0]+q[2])/2,my2=(q[1]+q[3])/2,nx=-(q[3]-q[1])/l*0.05,ny=(q[2]-q[0])/l*0.05;
+            for(const kk of[T2.locate(mx2+nx,my2+ny),T2.locate(mx2-nx,my2-ny)])if(kk>=0&&kk!==own)hit.add(kk);}
+          for(const kk of hit){const g=T2.F[kk];if(g.area<0.5)continue;const inG=q=>q.x>=g.bb[0]&&q.x<=g.bb[2]&&q.y>=g.bb[1]&&q.y<=g.bb[3]&&T2.locate(q.x,q.y)===kk;
+            const isB=q=>q.add&&/^B\d/.test(q.tx||''),ad=points.filter(q=>q.add&&!isB(q)&&inG(q)),fl=points.filter(q=>(q.fl||isB(q))&&inG(q));/* B1＝地下室，算建物屬性 */if(!ad.length||fl.length)continue;
+            const c=arInner(g);put({x:c[0],y:c[1],type:'roofsplit',msg:`樓梯間／水塔間（${p.fl}）旁的增建線改成永久房屋線後，這一區只剩增建註記（${[...new Set(ad.map(q=>q.tx))].join('、')}）沒有樓層註記`,ring:g.ring,path:[c[0],c[1],p.x,p.y]});}}}}
     // 增建線越出永久房屋（B02，五碼）：房屋區＝房屋線圍出、裡面有房屋註記的區（被一圈房屋圍起來的空地不算）
     const HP=lines.filter(L=>(L.r&(AR_HOUSE|AR_TEMP))&&L.p.length>=8&&Math.hypot(L.p[0]-L.p[L.p.length-2],L.p[1]-L.p[L.p.length-1])<=Math.max(tol,0.001)).map(L=>{const p=L.p;let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(let i=0;i<p.length;i+=2){x0=Math.min(x0,p[i]);x1=Math.max(x1,p[i]);y0=Math.min(y0,p[i+1]);y1=Math.max(y1,p[i+1]);}return{p,bb:[x0,y0,x1,y1]};});
     const inHousePoly=(x,y)=>HP.some(h=>x>=h.bb[0]&&x<=h.bb[2]&&y>=h.bb[1]&&y<=h.bb[3]&&arInRing(h.p,x,y));
