@@ -56,8 +56,12 @@ button{font-family:inherit;color:var(--text)}
 #hintT.big{font-size:calc(var(--hfs,13px)*1.55);font-weight:600;line-height:1.3;white-space:pre-line;font-variant-numeric:tabular-nums;letter-spacing:.3px}
 #hintC{font-size:calc(var(--hfs,13px)*.85);font-variant-numeric:tabular-nums;white-space:pre;text-align:right;color:var(--muted)}
 #hintBtn{display:none;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:4px 10px;font-size:13px}
-#tabs{display:flex}
-#tabs button{flex:1;border:0;background:none;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--muted)}
+#tabs{display:flex;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:none}
+#tabs::-webkit-scrollbar{display:none}
+#tabs.mr{-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
+#tabs.ml{-webkit-mask-image:linear-gradient(90deg,transparent,#000 15%);mask-image:linear-gradient(90deg,transparent,#000 15%)}
+#tabs.ml.mr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent);mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent)}
+#tabs button{flex:1 0 60px;min-width:60px;white-space:nowrap;border:0;background:none;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--muted)}
 #tabs button svg{width:24px;height:24px}
 #tabs button.on{color:var(--acc)}
 #panel{display:none;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px;border-bottom:1px solid var(--line)}
@@ -247,27 +251,24 @@ button{font-family:inherit;color:var(--text)}
     <div class="row2 eq" style="margin-bottom:6px"><button id="lyPCat" style="display:none" title="依七碼類別上色：房屋白、增建橘、道路黃、水藍、植被綠…">依類別上色</button><button id="lyPStd" title="七碼、五碼作業圖的標準顏色（自動判斷），找不到的白色">標準色</button><button id="lyPOrig" title="照圖檔原本的顏色">原圖顏色</button></div>
     <div class="row2 eq" style="margin-bottom:6px"><button id="lyAll">全開</button><button id="lyNone">全關</button><button id="lyOld" title="a 開頭的舊圖層">關舊圖</button></div>
     <div class="row2 eq" style="display:none"><button id="lyArea">區域檢查</button><button id="chkBtn">⚙ 檢查設定</button></div>
-    <div class="row2 eq" style="display:none"><button id="addrBtn">門牌</button><button id="parkBtn">停車場</button><button id="wcBtn">公廁</button></div>
+    <div class="row2 eq" style="display:none"><button id="addrBtn">門牌</button></div>
     <div id="baseLayers"></div>
   </div>
 </div></div>
 
-<div id="wcSheet" class="sheet"><div class="sh">
-  <div class="shh"><b>公廁</b><button data-close>完成</button></div>
-  <div class="sec"><div class="lab">公廁資料（政府資料開放平台「全國公廁建檔資料」CSV，有 latitude／longitude；也可以放在 Support 資料夾自動載入）</div>
+<div id="lifeSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>匯入資料（生活資訊）</b><button data-close>完成</button></div>
+  <div class="sec"><div class="lab">廁所（政府資料開放平台「全國公廁建檔資料」CSV，有 latitude／longitude）</div>
     <div class="small" id="wcInfo" style="margin-bottom:8px">還沒載入</div>
-    <div class="row2"><button id="wcLoad">載入公廁資料…</button><button id="wcClear" class="danger">移除</button></div><input type="file" id="wcFile" accept=".csv,text/csv,text/plain" style="display:none"></div>
-  <div class="sec"><button class="big" id="wcShow">公廁：關</button>
-    <div class="small" style="margin-top:6px">綠底白字「廁」，放大到畫面寬約 3km 內才畫，400m 內顯示地點名稱。同一個地點的廁所合成一個點，點一下顯示地點、地址、場所類別和有哪幾種廁所（男、女、無障礙、親子…）。搜尋也找得到公廁。</div></div>
+    <div class="row2"><button id="wcLoad">載入公廁資料…</button><button id="wcClear" class="danger">移除</button></div><input type="file" id="wcFile" accept=".csv,text/csv,text/plain" style="display:none">
+    <div class="small" style="margin-top:6px">綠底白字「廁」；同一個地點的廁所合成一個點，點一下顯示地點、地址、場所類別和有哪幾種廁所。</div></div>
+  <div class="sec"><div class="lab">停車場（政府資料開放平台「新北市路外公共停車場資訊」，CSV 或 JSON，TWD97 坐標）</div>
+    <div class="small" id="parkInfo" style="margin-bottom:8px">還沒載入</div>
+    <div class="row2"><button id="parkLoad">載入停車場資料…</button><button id="parkClear" class="danger">移除</button></div><input type="file" id="parkFile" accept=".csv,.json,text/csv,application/json,text/plain" style="display:none">
+    <div class="small" style="margin-top:6px">只畫可以臨停的（費率有計時／計次）；只有月租、免費的不畫，沒寫費率的畫灰色。藍底白字 P，點一下顯示名稱、地址、車位、費率、營業時間。</div></div>
+  <div class="sec"><div class="small">下方「生活資訊」的廁所、停車場是顯示開關。只顯示開著的圖的範圍內（底圖外框往外 50m）；沒開圖時廁所要放大到畫面寬 3km 內才畫。放大到街道會標名稱。搜尋也找得到。這兩種 CSV 也可以放在 Support 資料夾自動載入。</div></div>
 </div></div>
 
-<div id="parkSheet" class="sheet"><div class="sh">
-  <div class="shh"><b>收費停車場</b><button data-close>完成</button></div>
-  <div class="sec"><div class="lab">停車場資料（政府資料開放平台「新北市路外公共停車場資訊」，CSV 或 JSON，TWD97 坐標；CSV 也可以放在 Support 資料夾自動載入）</div>
-    <div class="small" id="parkInfo" style="margin-bottom:8px">還沒載入</div>
-    <div class="row2"><button id="parkLoad">載入停車場資料…</button><button id="parkClear" class="danger">移除</button></div><input type="file" id="parkFile" accept=".csv,.json,text/csv,application/json,text/plain" style="display:none"></div>
-  <div class="sec"><button class="big" id="parkShow">停車場：關</button>
-    <div class="small" style="margin-top:6px">只畫可以臨停的（費率有計時／計次）；只有月租、免費的不畫，沒寫費率的畫灰色。藍底白字 P，放大到畫面寬約 600m 內會顯示名稱；點一下 P 顯示名稱、地址、車位、費率、營業時間。搜尋也找得到停車場名稱。</div></div>
 </div></div>
 <div id="findSheet" class="sheet"><div class="sh">
   <div class="shh"><b>搜尋</b><button data-close>完成</button></div>

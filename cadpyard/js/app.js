@@ -69,6 +69,8 @@ const IC={
   tick:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
   addr:'<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 12h3M13 10.5h4M13 13.5h4"/>',
   park:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7h3a3 3 0 010 6h-3"/>',
+  life:'<path d="M12 21s-7-6.2-7-11.5A7 7 0 0112 2.5a7 7 0 017 7C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  imp:'<path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/>',
   wc:'<circle cx="8" cy="5" r="1.8"/><circle cx="16" cy="5" r="1.8"/><path d="M6 9h4l-1 6v5M8 15v5M14 9h4l2 7h-8l2-7M15 16v4M17 16v4"/>',
   grid:'<path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/>',
   chkset:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
@@ -1767,8 +1769,10 @@ const TABS=[
   ['meas','測量',[['len','量長度',cmdMeasure],['xy','點坐標',()=>cmdCoord(false)],['ll','經緯度',()=>cmdCoord(true)],['stake','放樣',cmdStake],['area','測面積',cmdArea],['polar','光線法',cmdPolar]]],
   // 檢查（2026-11-30）：原本散在圖層表單、檢查設定、設定裡，交件前每份圖都要跑，獨立一個分頁；按鈕照舊叫原本的處理
   ['chk','檢查',[['rchk','區域檢查',()=>{$('lyArea').click();}],['tick','勾選確認',()=>{$('tickBtn').click();}],['addr','門牌',()=>{$('addrBtn').click();}],
-    ['park','停車場',()=>{$('parkBtn').click();}],['wc','公廁',()=>{$('wcBtn').click();}],['grid','方格線',()=>{gridCycle();}],['chkset','檢查設定',()=>{$('chkBtn').click();}]]],
-  ['layers','圖層',()=>{closePanel();fillLayerSheet();openSheet('layerSheet');}]
+    ['grid','方格線',()=>{gridCycle();}],['chkset','檢查設定',()=>{$('chkBtn').click();}]]],
+  ['layers','圖層',()=>{closePanel();fillLayerSheet();openSheet('layerSheet');}],
+  // 生活資訊（2026-12-01）：外業找廁所、停車場；廁所、停車場＝顯示開關，資料在「匯入資料」
+  ['life','生活資訊',[['wc','廁所',()=>{lifeToggle('wc');}],['park','停車場',()=>{lifeToggle('park');}],['imp','匯入資料',()=>{lifeOpen();}]]]
 ];
 /** 方格線：關 → 100×100 → 1/4 圖幅線 → 關（設定裡的下拉選單也跟著變） */
 function gridCycle(){const M=['','100','q'],N={'':'關','100':'100×100 方格','q':'1/4 圖幅線'};st.gridMode=M[(M.indexOf(st.gridMode||'')+1)%3];
@@ -1777,13 +1781,17 @@ function gridCycle(){const M=['','100','q'],N={'':'關','100':'100×100 方格',
 function buildTabs(){
   const t=$('tabs');t.innerHTML='';
   for(const[k,n,act]of TABS){const b=document.createElement('button');b.dataset.k=k;b.innerHTML=svg(k)+`<span>${n}</span>`;
-    b.onclick=()=>{if(Array.isArray(act)){if(tab===k){closePanel();return;}openPanel(k,act);}else act();updateUI();};t.appendChild(b);}
+    b.onclick=()=>{if(Array.isArray(act)){if(tab===k){closePanel();return;}openPanel(k,act);b.scrollIntoView({inline:'nearest',block:'nearest'});}else act();updateUI();};t.appendChild(b);}
+  tabsFade();t.onscroll=tabsFade;
 }
 function openPanel(k,items){
   tab=k;const p=$('panel');p.innerHTML='';
   for(const[ik,n,f]of items){const b=document.createElement('button');b.innerHTML=svg(ik)+`<span>${n}</span>`;b.onclick=()=>{closePanel();const c=f();if(c)startCmd(c);};p.appendChild(b);}
   p.style.display='grid';kp.hide();updateUI();
 }
+// 分頁列：小手機排不下時可以左右滑，右邊（或左邊）還有分頁就在邊緣淡出提示
+function tabsFade(){const t=$('tabs');if(!t)return;const r=t.scrollWidth-t.clientWidth-t.scrollLeft>2,l=t.scrollLeft>2;t.classList.toggle('mr',r);t.classList.toggle('ml',l);}
+addEventListener('resize',()=>tabsFade());
 function closePanel(){tab=null;$('panel').style.display='none';if(cmd&&cmd.keypad&&!kp.hidden)kp.show();updateUI();}
 function updateUI(){
   const active=cmd?{pline:'draw',line:'draw',circle:'draw',arc:'draw',spline:'draw',polygon:'draw',text:'draw',textalign:'draw',leader:'draw',marea:'meas',polar:'meas',stake:'meas',move:'edit',copy:'edit',rot:'edit',offset:'edit',dim:'draw',trim:'edit',extend:'edit',join:'edit',brk:'edit',copyclip:'edit',grip:'sel',del:'edit',chly:'edit',mlen:'meas',xy:'meas',ll:'meas',pen:'draw'}[cmd.name]:'sel';
@@ -1829,28 +1837,37 @@ function parkParse(txt){txt=txt.replace(/^﻿/,'').trim();let rows=[];
     out.push({x,y,n:g(o,/^name$|名稱/i),ad:g(o,/^address$|地址/i),fee,tm:g(o,/^servicetime$|時間/i),car:g(o,/^totalcar$|汽車/i),mo:g(o,/^totalmotor$|機車/i),ty:g(o,/^summary$/i).replace(/\s+/g,''),kind,free:kind==='free'||kind==='month'});}
   return out;}
 const parkPaid=()=>park?park.filter(p=>!p.free):[];
-function parkUpd(){const P=parkPaid();const c=k=>park.filter(p=>p.kind===k).length;$('parkInfo').textContent=park?`${parkName}：${park.length} 個停車場；畫出可以臨停（計時／計次）的 ${c('paid')} 個、沒寫費率的 ${c('unk')} 個（灰色）；不畫只有月租的 ${c('month')} 個、免費的 ${c('free')} 個`:'還沒載入';$('parkShow').textContent='停車場：'+(parkShow?'開':'關');
-  $('parkBtn').classList.toggle('on',!!(park&&parkShow));findIdx=null;}
+function parkUpd(){const P=parkPaid();const c=k=>park.filter(p=>p.kind===k).length;$('parkInfo').textContent=park?`${parkName}：${park.length} 個停車場；畫出可以臨停（計時／計次）的 ${c('paid')} 個、沒寫費率的 ${c('unk')} 個（灰色）；不畫只有月租的 ${c('month')} 個、免費的 ${c('free')} 個`:'還沒載入';findIdx=null;}
 (async()=>{const v=await idbFileGet('park');if(v&&v.rows){park=v.rows;parkName=v.name||'停車場資料';}parkUpd();schedule();})();
-$('parkBtn').onclick=()=>{closeSheet('layerSheet');parkUpd();openSheet('parkSheet');};
 $('parkLoad').onclick=()=>{$('parkFile').value='';$('parkFile').click();};
 $('parkFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy(true,'讀取停車場資料…');
   try{const r=parkParse(addrText(new Uint8Array(await f.arrayBuffer())));if(!r.length){toast('這份資料看不到停車場的 TWD97 坐標（TW97X／TW97Y）',5000);return;}
-    park=r;parkName=f.name;parkShow=true;localStorage.setItem('parkShow','1');idbFile('park',{name:f.name,rows:r});parkUpd();schedule();toast(`停車場資料已載入：${r.length} 個，圖上畫 ${parkPaid().length} 個（只有月租、免費的不畫）`,4000);}
+    park=r;parkName=f.name;parkShow=true;localStorage.setItem('parkShow','1');idbFile('park',{name:f.name,rows:r});parkUpd();schedule();toast(`停車場資料已載入：${r.length} 個，可以臨停的 ${parkPaid().length} 個（只有月租、免費的不畫；只顯示圖的範圍內的）`,4000);}
   catch(err){toast('讀不懂這份資料：'+(err.message||err),5000);}finally{busy(false);}};
 // Support 資料夾或其他地方讀到的停車場 CSV（2026-11-23）：認得出停車場坐標欄才收，回傳筆數
 function parkTry(name,txt){let r;try{r=parkParse(txt);}catch(_){return 0;}if(!r.length||!r.some(p=>p.n&&p.fee!==undefined))return 0;
   park=r;parkName=name;idbFile('park',{name,rows:r});parkUpd();schedule();return r.length;}
 $('parkClear').onclick=()=>{if(park&&confirm(`要移除「${parkName}」嗎？`)){park=null;parkName='';idbFile('park',null);parkUpd();schedule();}};
-$('parkShow').onclick=()=>{parkShow=!parkShow;localStorage.setItem('parkShow',parkShow?'1':'0');parkUpd();schedule();};
 function drawPark(){if(!parkShow||!park)return;const a=toW([0,H]),b=toW([W,0]),m=40/st.view.s,sz=Math.max(9,Math.min(16,st.view.s*4));ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
-  const lab=W/st.view.s<600;for(const p of park){if(p.free||p.x<a[0]-m||p.x>b[0]+m||p.y<a[1]-m||p.y>b[1]+m)continue;const q=toS([p.x,p.y]);
+  const lab=W/st.view.s<600;for(const p of park){if(p.free||!lifeIn(p)||p.x<a[0]-m||p.x>b[0]+m||p.y<a[1]-m||p.y>b[1]+m)continue;const q=toS([p.x,p.y]);
     ctx.fillStyle=p.kind==='unk'?'#7a8591':'#1e6fd9';ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.rect(q[0]-sz,q[1]-sz,sz*2,sz*2);ctx.fill();ctx.stroke();
     ctx.fillStyle='#fff';ctx.font=`bold ${Math.round(sz*1.4)}px sans-serif`;ctx.fillText('P',q[0],q[1]+1);
     if(lab&&p.n){ctx.font='12px sans-serif';ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.strokeText(p.n,q[0],q[1]+sz+10);ctx.fillStyle='#8cc4ff';ctx.fillText(p.n,q[0],q[1]+sz+10);}}
   ctx.restore();}
-function parkTap(sp){if(!parkShow||!park)return false;let bp=null,bd=22;for(const p of park){if(p.free)continue;const q=toS([p.x,p.y]),d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<bd){bd=d;bp=p;}}
+function parkTap(sp){if(!parkShow||!park)return false;let bp=null,bd=22;for(const p of park){if(p.free||!lifeIn(p))continue;const q=toS([p.x,p.y]),d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<bd){bd=d;bp=p;}}
   if(!bp)return false;const v=[bp.n,bp.ad,bp.ty,(bp.car&&bp.car!=='0'?`汽車 ${bp.car} 格`:'')+(bp.mo&&bp.mo!=='0'?`${bp.car&&bp.car!=='0'?'、':''}機車 ${bp.mo} 格`:''),bp.fee||'費率未提供',bp.tm].filter(Boolean);setHint(v.join('｜'),true);return true;}
+/* ---------- 生活資訊（2026-12-01）：廁所、停車場只顯示圖的實際範圍內的（底圖外框往外 50m）；沒開圖就照縮放顯示 ---------- */
+let lifeBBc=null,lifeKey=null;
+function lifeBox(){const k=nativeOn?'n'+(nFit?nFit.join(','):''):imp;const n=nativeOn?0:imp.length;if(lifeKey===k&&lifeBBc&&lifeBBc.n===n)return lifeBBc.b;
+  let b=null;if(nativeOn&&nFit)b=nFit.slice();else if(imp.length){b=[Infinity,Infinity,-Infinity,-Infinity];for(const e of imp){const q=e.bb||entBox(e);if(!q||!q.every(isFinite))continue;if(q[0]<b[0])b[0]=q[0];if(q[1]<b[1])b[1]=q[1];if(q[2]>b[2])b[2]=q[2];if(q[3]>b[3])b[3]=q[3];}if(!isFinite(b[0]))b=null;}
+  if(b){b[0]-=50;b[1]-=50;b[2]+=50;b[3]+=50;}lifeKey=k;lifeBBc={b,n};return b;}
+const lifeIn=p=>{const b=lifeBox();return!b||p.x>=b[0]&&p.x<=b[2]&&p.y>=b[1]&&p.y<=b[3];};
+function lifeToggle(k){const has=k==='wc'?wc:park,nm=k==='wc'?'廁所':'停車場';
+  if(!has){toast(`還沒載入${nm}資料：在「匯入資料」載入`,3000);lifeOpen();return;}
+  const on=k==='wc'?(wcShow=!wcShow):(parkShow=!parkShow);localStorage.setItem(k==='wc'?'wcShow':'parkShow',on?'1':'0');schedule();
+  const P=k==='wc'?wc:parkPaid(),n=P.filter(lifeIn).length;
+  toast(on?`${nm}：開（${lifeBox()?`圖的範圍內 ${n} 個`:`共 ${P.length} 個，沒開圖`}；點一下顯示資訊）`:`${nm}：關`,on?3000:1500);}
+function lifeOpen(){closeSheet('layerSheet');parkUpd();wcUpd();openSheet('lifeSheet');}
 /* ---------- 公廁（2026-12-01，找廁所用）：環境部「全國公廁建檔資料」CSV（latitude／longitude，或 TWD97 X／Y）；同一點的合成一個，點一下列出全部 ---------- */
 let wc=null,wcName='',wcShow=localStorage.getItem('wcShow')!=='0';
 const WC_MAXW=3000;// 畫面寬 3km 內才畫
@@ -1869,21 +1886,19 @@ function wcParse(txt){txt=txt.replace(/^﻿/,'');const R=[];let row=[],c='',q=fa
     p.L.push([(r[iN]||'').trim(),iT>=0?(r[iT]||'').trim():'']);}
   return[...by.values()];}
 function wcCount(){return wc?wc.reduce((n,p)=>n+p.L.length,0):0;}
-function wcUpd(){$('wcInfo').textContent=wc?`${wcName}：${wcCount()} 間廁所、${wc.length} 個地點`:'還沒載入';$('wcShow').textContent='公廁：'+(wcShow?'開':'關');findIdx=null;}
+function wcUpd(){$('wcInfo').textContent=wc?`${wcName}：${wcCount()} 間廁所、${wc.length} 個地點`:'還沒載入';findIdx=null;}
 (async()=>{const v=await idbFileGet('wc');if(v&&v.rows){wc=v.rows;wcName=v.name||'公廁資料';}wcUpd();schedule();})();
-$('wcBtn').onclick=()=>{closeSheet('layerSheet');wcUpd();openSheet('wcSheet');};
 $('wcLoad').onclick=()=>{$('wcFile').value='';$('wcFile').click();};
 function wcSet(name,r){wc=r;wcName=name;idbFile('wc',{name,rows:r});wcUpd();schedule();}
 $('wcFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy(true,'讀取公廁資料…');
   try{const r=wcParse(addrText(new Uint8Array(await f.arrayBuffer())));if(!r||!r.length){toast('這份資料看不到公廁的坐標（latitude／longitude 或經度／緯度）',5000);return;}
-    wcShow=true;localStorage.setItem('wcShow','1');wcSet(f.name,r);toast(`公廁資料已載入：${wcCount()} 間、${r.length} 個地點（放大到畫面寬 3km 內才畫）`,4000);}
+    wcShow=true;localStorage.setItem('wcShow','1');wcSet(f.name,r);toast(`公廁資料已載入：${wcCount()} 間、${r.length} 個地點（只顯示圖的範圍內的）`,4000);}
   catch(err){toast('讀不懂這份資料：'+(err.message||err),5000);}finally{busy(false);}};
 // Support 資料夾的 CSV：有公廁欄位（名稱＋經緯度，表頭有 diaper／公廁）才收
 function wcTry(name,txt){if(!/diaper|公廁|廁所/i.test(txt.slice(0,3000)))return 0;let r;try{r=wcParse(txt);}catch(_){return 0;}if(!r||!r.length)return 0;wcSet(name,r);return wcCount();}
 $('wcClear').onclick=()=>{if(wc&&confirm(`要移除「${wcName}」嗎？`)){wc=null;wcName='';idbFile('wc',null);wcUpd();schedule();}};
-$('wcShow').onclick=()=>{wcShow=!wcShow;localStorage.setItem('wcShow',wcShow?'1':'0');wcUpd();schedule();};
-function drawWc(){if(!wcShow||!wc||W/st.view.s>WC_MAXW)return;const a=toW([0,H]),b=toW([W,0]),m=40/st.view.s,sz=Math.max(8,Math.min(14,st.view.s*4));ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
-  const lab=W/st.view.s<400;for(const p of wc){if(p.x<a[0]-m||p.x>b[0]+m||p.y<a[1]-m||p.y>b[1]+m)continue;const q=toS([p.x,p.y]);
+function drawWc(){if(!wcShow||!wc||!lifeBox()&&W/st.view.s>WC_MAXW)return;const a=toW([0,H]),b=toW([W,0]),m=40/st.view.s,sz=Math.max(8,Math.min(14,st.view.s*4));ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+  const lab=W/st.view.s<400;for(const p of wc){if(!lifeIn(p)||p.x<a[0]-m||p.x>b[0]+m||p.y<a[1]-m||p.y>b[1]+m)continue;const q=toS([p.x,p.y]);
     ctx.fillStyle='#14a37f';ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(q[0],q[1],sz,0,Math.PI*2);ctx.fill();ctx.stroke();
     ctx.fillStyle='#fff';ctx.font=`bold ${Math.round(sz*1.05)}px sans-serif`;ctx.fillText('廁',q[0],q[1]+1);
     if(lab){const nm=wcPlace(p);if(nm){ctx.font='12px sans-serif';ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.strokeText(nm,q[0],q[1]+sz+10);ctx.fillStyle='#8ff0cf';ctx.fillText(nm,q[0],q[1]+sz+10);}}}
@@ -1892,7 +1907,7 @@ function drawWc(){if(!wcShow||!wc||W/st.view.s>WC_MAXW)return;const a=toW([0,H])
 function wcPlace(p){const cut=t=>{for(let i=0;i<4;i++){const u=t.replace(/[-－_\s(（]*([BＢ]\d+|\d+[FＦ樓])[)）]?$/i,'').replace(/[-－_\s(（]*(男|女|混合|無障礙|親子|性別友善|友善)?(廁所?|廁)[)）]?$/,'');if(u===t)break;t=u;}return t.replace(/[-－_\s(（]+$/,'');};
   const n=p.L.map(l=>cut(l[0])).filter(Boolean);if(!n.length)return p.L.length?p.L[0][0]:'';
   let c=n[0];for(const t of n){let i=0;while(i<c.length&&i<t.length&&c[i]===t[i])i++;c=c.slice(0,i);}c=c.replace(/[-－_\s(（]+$/,'');return c.length>=2?c:n[0];}
-function wcTap(sp){if(!wcShow||!wc||W/st.view.s>WC_MAXW)return false;let bp=null,bd=22;for(const p of wc){const q=toS([p.x,p.y]),d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<bd){bd=d;bp=p;}}
+function wcTap(sp){if(!wcShow||!wc||!lifeBox()&&W/st.view.s>WC_MAXW)return false;let bp=null,bd=22;for(const p of wc){if(!lifeIn(p))continue;const q=toS([p.x,p.y]),d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<bd){bd=d;bp=p;}}
   if(!bp)return false;const T=new Map();for(const[n,t]of bp.L)T.set(t||'廁所',(T.get(t||'廁所')||0)+1);
   const v=[wcPlace(bp),bp.ad,bp.pl,[...T].map(([t,k])=>k>1?`${t}×${k}`:t).join('、')].filter(Boolean);setHint(v.join('｜'),true);return true;}
 /* ---------- 搜尋（2026-11-20）：圖上的文字（底圖＋自己寫的）、門牌資料；結果依離畫面中心的距離排，點一筆跳過去 ---------- */
@@ -1922,8 +1937,8 @@ function findRun(){const q=findNorm($('findIn').value);const list=$('findList'),
   if(!q){box.style.display='none';$('findInfo').textContent='請輸入要找的字';return;}
   const I=findTexts();let R=[];
   for(const o of I.T)if(o.n.includes(q))R.push({raw:o.raw,x:o.x,y:o.y,ly:o.ly,e:o.e,kind:o.e.imp?'':'我寫的',ex:o.n===q?1:0});
-  R=R.concat(findChain(q,I),findAddr(q));for(const p of parkPaid()){const n=findNorm(p.n+p.ad);if(n.includes(q))R.push({raw:p.n+(p.ad?'（'+p.ad+'）':''),x:p.x,y:p.y,ly:'',kind:'收費停車場',ex:findNorm(p.n)===q?1:0});}
-  if(wc)for(const p of wc){const pl=wcPlace(p),n=findNorm(pl+p.ad+p.L.map(l=>l[0]).join(''));if(n.includes(q))R.push({raw:pl+(p.ad?'（'+p.ad+'）':''),x:p.x,y:p.y,ly:'',kind:'公廁',ex:findNorm(pl)===q?1:0});}
+  R=R.concat(findChain(q,I),findAddr(q));for(const p of parkPaid()){if(!lifeIn(p))continue;const n=findNorm(p.n+p.ad);if(n.includes(q))R.push({raw:p.n+(p.ad?'（'+p.ad+'）':''),x:p.x,y:p.y,ly:'',kind:'收費停車場',ex:findNorm(p.n)===q?1:0});}
+  if(wc)for(const p of wc){if(!lifeIn(p))continue;const pl=wcPlace(p),n=findNorm(pl+p.ad+p.L.map(l=>l[0]).join(''));if(n.includes(q))R.push({raw:pl+(p.ad?'（'+p.ad+'）':''),x:p.x,y:p.y,ly:'',kind:'公廁',ex:findNorm(pl)===q?1:0});}
   const c=toW([W/2,H/2]);for(const r of R)r.d=Math.hypot(r.x-c[0],r.y-c[1]);
   R.sort((a,b)=>(b.ex-a.ex)||(a.d-b.d));const N=R.length,MAX=300;R=R.slice(0,MAX);
   $('findInfo').textContent=N?`找到 ${N} 筆`+(N>MAX?`（只列最近的 ${MAX} 筆）`:'')+'，依離畫面中心近到遠排（完全相同的排前面）':'找不到'+(addrRaw?'':'（門牌要先在「圖層 → 門牌」載入資料才找得到）');
