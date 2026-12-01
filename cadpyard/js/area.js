@@ -447,8 +447,11 @@ function areaCheck(lines,points,opt){
           for(const sg of segs){const q=sg.p,l=Math.hypot(q[2]-q[0],q[3]-q[1]);if(l<1e-6)continue;const mx2=(q[0]+q[2])/2,my2=(q[1]+q[3])/2,nx=-(q[3]-q[1])/l*0.05,ny=(q[2]-q[0])/l*0.05;
             for(const kk of[T2.locate(mx2+nx,my2+ny),T2.locate(mx2-nx,my2-ny)])if(kk>=0&&kk!==own)hit.add(kk);}
           for(const kk of hit){const g=T2.F[kk];if(g.area<0.5)continue;const inG=q=>q.x>=g.bb[0]&&q.x<=g.bb[2]&&q.y>=g.bb[1]&&q.y<=g.bb[3]&&T2.locate(q.x,q.y)===kk;
-            const isB=q=>q.add&&/^B\d/.test(q.tx||''),ad=points.filter(q=>q.add&&!isB(q)&&inG(q)),fl=points.filter(q=>(q.fl||isB(q))&&inG(q));/* B1＝地下室，算建物屬性 */if(!ad.length||fl.length)continue;
-            const c=arInner(g);put({x:c[0],y:c[1],type:'roofsplit',msg:`樓梯間／水塔間（${p.fl}）旁的增建線改成永久房屋線後，這一區只剩增建註記（${[...new Set(ad.map(q=>q.tx))].join('、')}）沒有樓層註記`,ring:g.ring,path:[c[0],c[1],p.x,p.y]});}}}}
+            const isB=q=>q.add&&/^B\d/.test(q.tx||''),ad=points.filter(q=>q.add&&!isB(q)&&inG(q)),fl=points.filter(q=>(q.fl||isB(q))&&inG(q));/* B1＝地下室，算建物屬性 */if(fl.length)continue;
+            const c=arInner(g);if(TH.locate(c[0],c[1])!==k)continue;/* 原本就在同一棟房屋裡的才算（房子外、中庭不算） */
+            if(!ad.length){if(2*g.area/g.per<0.3||points.some(q=>!q.add&&!q.fl&&inG(q)))continue;/* 太細的縫、有其他圖例的不算 */
+              put({x:c[0],y:c[1],type:'roofsplit',msg:`樓梯間／水塔間（${p.fl}）旁的增建線改成永久房屋線後，這一區沒有增建註記也沒有樓層註記`,ring:g.ring,path:[c[0],c[1],p.x,p.y]});continue;}
+            put({x:c[0],y:c[1],type:'roofsplit',msg:`樓梯間／水塔間（${p.fl}）旁的增建線改成永久房屋線後，這一區只剩增建註記（${[...new Set(ad.map(q=>q.tx))].join('、')}）沒有樓層註記`,ring:g.ring,path:[c[0],c[1],p.x,p.y]});}}}}
     // 增建線越出永久房屋（B02，五碼）：房屋區＝房屋線圍出、裡面有房屋註記的區（被一圈房屋圍起來的空地不算）
     const HP=lines.filter(L=>(L.r&(AR_HOUSE|AR_TEMP))&&L.p.length>=8&&Math.hypot(L.p[0]-L.p[L.p.length-2],L.p[1]-L.p[L.p.length-1])<=Math.max(tol,0.001)).map(L=>{const p=L.p;let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(let i=0;i<p.length;i+=2){x0=Math.min(x0,p[i]);x1=Math.max(x1,p[i]);y0=Math.min(y0,p[i+1]);y1=Math.max(y1,p[i+1]);}return{p,bb:[x0,y0,x1,y1]};});
     const inHousePoly=(x,y)=>HP.some(h=>x>=h.bb[0]&&x<=h.bb[2]&&y>=h.bb[1]&&y<=h.bb[3]&&arInRing(h.p,x,y));
