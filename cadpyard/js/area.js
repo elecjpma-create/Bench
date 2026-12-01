@@ -455,7 +455,10 @@ function areaCheck(lines,points,opt){
     // 增建線越出永久房屋（B02，五碼）：房屋區＝房屋線圍出、裡面有房屋註記的區（被一圈房屋圍起來的空地不算）
     const HP=lines.filter(L=>(L.r&(AR_HOUSE|AR_TEMP))&&L.p.length>=8&&Math.hypot(L.p[0]-L.p[L.p.length-2],L.p[1]-L.p[L.p.length-1])<=Math.max(tol,0.001)).map(L=>{const p=L.p;let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(let i=0;i<p.length;i+=2){x0=Math.min(x0,p[i]);x1=Math.max(x1,p[i]);y0=Math.min(y0,p[i+1]);y1=Math.max(y1,p[i+1]);}return{p,bb:[x0,y0,x1,y1]};});
     const inHousePoly=(x,y)=>HP.some(h=>x>=h.bb[0]&&x<=h.bb[2]&&y>=h.bb[1]&&y<=h.bb[3]&&arInRing(h.p,x,y));
-    const hasH=new Set();for(const p of points)if(p.k==='H'||p.add){const k=TH.locate(p.x,p.y);if(k>=0)hasH.add(k);}
+    const hasH=new Set(),realH=new Set(),addIn=new Map();for(const p of points)if(p.k==='H'||p.add){const k=TH.locate(p.x,p.y);if(k<0)continue;hasH.add(k);
+      if(p.k==='H'||/^(B\d|T$)/.test(p.tx||''))realH.add(k);else{let a=addIn.get(k);if(!a)addIn.set(k,a=new Set());a.add(p.tx||'增建');}}// B1＝地下室、T（單獨一棟只寫 T 很常見）都算建物屬性
+    // 2026-12-01 使用者：房屋線圍出的範圍只有增建註記（M1…）沒有樓層註記也要報（例：新畫的樓梯間把一排 M1 切成好幾格）
+    for(const[k,a]of addIn){if(realH.has(k))continue;const f=TH.F[k];if(f.area<2||f.area>opt.maxArea||2*f.area/f.per<0.5)continue;const c=arInner(f);if(!inHousePoly(c[0],c[1]))continue;noFl.push({c,f,k,sup:[],ad:[...a]});}
     // 房屋線圍出的範圍，裡面沒有房屋（樓層）註記、也沒有其他地物圖例（不是中庭空地）：最後再看有沒有已經報成「沒有屬性」
     for(let k=0;k<TH.F.length;k++){if(hasH.has(k))continue;const f=TH.F[k];if(f.area<2||f.area>opt.maxArea||2*f.area/f.per<0.5)continue;
       const c=arInner(f);if(!inHousePoly(c[0],c[1]))continue;if((opt.notes||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1])))continue;// 只看在某一棟房屋的封閉線裡面的（房子之間圍出的空地、中庭不算）
@@ -769,7 +772,8 @@ function areaCheck(lines,points,opt){
     const onF=(x,y)=>nearFrame(x,y,0.3);
     for(const m of marks){if(!m.gap||m.type==='edge')continue;let all=true;for(let i=0;i<m.gap.length;i+=4)if(!(onF(m.gap[i],m.gap[i+1])&&onF(m.gap[i+2],m.gap[i+3])))all=false;
       if(all){cnt[m.type]--;m.type='edge';m.msg='接邊：圖框處'+(m.msg.startsWith('房屋')?'屋線':'範圍線')+'不接（'+m.msg+'）';cnt.edge=(cnt.edge||0)+1;}}}
-  for(const{c,f,sup}of noFl){
+  for(const{c,f,sup,ad:only}of noFl){
+    if(only){put({x:c[0],y:c[1],type:'nofloor',msg:`房屋線圍出的範圍只有增建註記（${only.join('、')}），沒有樓層註記（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`,ring:f.ring});continue;}
     // 這一區不報「沒有樓層註記」的話（樓梯間、已經報了沒有屬性），先前併進來的增建問題照原本報，不漏
     if(stairIn(f)||marks.some(m=>m.type==='empty'&&m.x>=f.bb[0]&&m.x<=f.bb[2]&&m.y>=f.bb[1]&&m.y<=f.bb[3]&&arInRing(f.ring,m.x,m.y))){
       const ad=[];for(const m of sup){if(m.type==='addline'&&ad.some(q=>Math.hypot(q.x-m.x,q.y-m.y)<3))continue;if(m.type==='addline')ad.push(m);put(m);}continue;}
