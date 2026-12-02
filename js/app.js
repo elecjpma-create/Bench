@@ -56,6 +56,7 @@ const IC={
   move:'<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
   copy:'<rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V4h12"/>',
   rot:'<path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/>',
+  mirror:'<path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7L3 17h6zM15 7l6 10h-6z"/>',
   scale:'<rect x="3" y="11" width="10" height="10" rx="1"/><path d="M13 11l8-8M15 3h6v6"/>',
   ins:'<rect x="3" y="3" width="9" height="9" rx="1"/><path d="M16 12v8M12 16h8"/>',
   offset:'<path d="M4 19c3-7 8-10 16-10"/><path d="M4 13c3-5 7-8 14-8" stroke-dasharray="3 2"/>',
@@ -899,6 +900,28 @@ function cmdRotate(){return selectStage({title:'旋轉',verb:'旋轉',next(){
       const a=angAt(b,cur.p);ctx.globalAlpha=.6;sel.forEach(e=>{const c=JSON.parse(JSON.stringify(e));rotEnt(c,b,a);drawTemp(c);});ctx.globalAlpha=1;previewPath([b],cur.p,false,true);}
   }));
 },extra:{name:'rot',filter:ownOnly}});}
+/* 鏡射（2026-12-02）：點鏡射線的兩點；預設保留原物件（同 AutoCAD），「刪除原物件」可切換。文字照樣正著讀（同 MIRRTEXT＝0） */
+function mirEnt(e,p1,p2){const dx=p2[0]-p1[0],dy=p2[1]-p1[1],L=dx*dx+dy*dy;if(L<1e-12)return;const th=Math.atan2(dy,dx);
+  const f=q=>{const t=((q[0]-p1[0])*dx+(q[1]-p1[1])*dy)/L,fx=p1[0]+t*dx,fy=p1[1]+t*dy;return[2*fx-q[0],2*fy-q[1]];};
+  const a0=e.a0,a1=e.a1,r0=e.rot||0;xform(e,f,0);
+  if(e.t==='arc'){e.a0=2*th-a1;e.a1=2*th-a0;}// 反射後方向相反：起訖對調保持逆時針
+  if(e.bu)e.bu=e.bu.map(b=>-(b||0));// 聚合線的弧：凸度反號
+  if(e.t==='dim'&&e.off)e.off=-e.off;
+  if(e.t==='text'){let r=2*th-r0;r=Math.atan2(Math.sin(r),Math.cos(r));if(Math.cos(r)<-1e-9)r=Math.atan2(-Math.sin(r),-Math.cos(r));e.rot=Math.abs(r)<1e-12?0:r;}// 字不反過來：倒著的轉 180°
+  if(e.gb){const ez=e.gb.ez<0?-1:1;e.gb.r=ez*(2*th)-e.gb.r;e.gb.sy=-(e.gb.sy||1);}}
+function cmdMirror(){return selectStage({title:'鏡射',verb:'鏡射',next(){
+  const sel=[...selSet];let del=localStorage.getItem('mirDel')==='1';
+  startCmdKeep(pointsCmd({name:'mirror',init(){kp.setMode('la');},
+    hint(){return this.pts.length?['鏡射：點鏡射線的第二點，或輸入距離、角度'+(del?'（會刪除原物件）':'（保留原物件）'),true]:[cur?'鏡射：拖曳微調，再點一下或按 ＋ 確定鏡射線第一點':'鏡射：點鏡射線的第一點',!!cur];},
+    extraBtns(){return[{t:del?'刪除原物件':'保留原物件',c:'mode'+(del?' on':''),f:()=>{del=!del;localStorage.setItem('mirDel',del?'1':'0');refreshCmd();}}];},
+    onPoint(p){if(!this.pts.length){this.pts.push(p);return;}const a=this.pts[0];if(dist(a,p)<1e-6){toast('兩點太近');return;}
+      snapshot();const gm=new Map();for(const e of sel){if(del){mirEnt(e,a,p);}else{const c=ownCopy(e,gm);mirEnt(c,a,p);st.ents.push(c);}}
+      saveDraw();endCmd();toast(del?`已鏡射 ${sel.length} 個（原物件刪除）`:`已鏡射 ${sel.length} 個`);},
+    base(){return this.pts.length?this.pts[0]:null;},
+    preview(){if(!this.pts.length||!cur)return;const a=this.pts[0];if(dist(a,cur.p)<1e-6)return;
+      ctx.globalAlpha=.6;sel.forEach(e=>{const c=JSON.parse(JSON.stringify(e));mirEnt(c,a,cur.p);drawTemp(c);});ctx.globalAlpha=1;previewPath([a],cur.p,false,true);}
+  }));
+},extra:{name:'mirror',filter:ownOnly}});}
 /* 縮放：點基準點（不動的點），輸入比例；「參考」＝點兩點量出原長度，再點（或輸入）新長度 */
 function scaleEnt(e,b,k){xform(e,q=>[b[0]+(q[0]-b[0])*k,b[1]+(q[1]-b[1])*k],0);if(e.r)e.r*=k;if(e.h)e.h*=k;if(e.ls)e.ls*=k;if(e.gb){e.gb.sx*=k;e.gb.sy*=k;}}
 function cmdScale(){return selectStage({title:'縮放',verb:'縮放',next(){
@@ -1765,7 +1788,7 @@ function onTap(sp){
 const TABS=[
   ['sel','選取',()=>{endCmd();closePanel();}],
   ['draw','繪製',[['pen','手寫',cmdPen],['pline','多段線',cmdPline],['line','直線',cmdLine],['circle','圓',cmdCircle],['arc','弧',cmdArc],['spline','雲形線',cmdSpline],['polygon','多邊形',cmdPolygon],['text','文字',cmdText],['ldr','引線註記',()=>cmdLeader()],['dim','標註',cmdDim],['ins','插入圖塊',cmdInsert]]],
-  ['edit','編輯',[['move','移動',()=>cmdMove(false)],['copy','複製',()=>cmdMove(true)],['rot','旋轉',cmdRotate],['scale','縮放',cmdScale],['offset','偏移',cmdOffset],['trim','修剪',()=>cmdTrimExt(false)],['extend','延伸',()=>cmdTrimExt(true)],['join','接合',cmdJoin],['brk','打斷',cmdBreak],['del','刪除',cmdDelete],['chly','改圖層',cmdChLayer],['cclip','複製到剪貼簿',cmdCopyClip],['pclip','原座標貼上',cmdPasteOrig]]],
+  ['edit','編輯',[['move','移動',()=>cmdMove(false)],['copy','複製',()=>cmdMove(true)],['rot','旋轉',cmdRotate],['mirror','鏡射',cmdMirror],['scale','縮放',cmdScale],['offset','偏移',cmdOffset],['trim','修剪',()=>cmdTrimExt(false)],['extend','延伸',()=>cmdTrimExt(true)],['join','接合',cmdJoin],['brk','打斷',cmdBreak],['del','刪除',cmdDelete],['chly','改圖層',cmdChLayer],['cclip','複製到剪貼簿',cmdCopyClip],['pclip','原座標貼上',cmdPasteOrig]]],
   ['meas','測量',[['len','量長度',cmdMeasure],['xy','點坐標',()=>cmdCoord(false)],['ll','經緯度',()=>cmdCoord(true)],['stake','放樣',cmdStake],['area','測面積',cmdArea],['polar','光線法',cmdPolar]]],
   // 檢查（2026-11-30）：原本散在圖層表單、檢查設定、設定裡，交件前每份圖都要跑，獨立一個分頁；按鈕照舊叫原本的處理
   ['chk','檢查',[['rchk','區域檢查',()=>{$('lyArea').click();}],['tick','勾選確認',()=>{$('tickBtn').click();}],['addr','門牌',()=>{$('addrBtn').click();}],
