@@ -1,6 +1,6 @@
 {
-"ver": "1.0.44",
-"code": 165,
+"ver": "1.0.45",
+"code": 166,
 "minApk": 75,
 "files": {
 "dwg.js": {
@@ -12,12 +12,12 @@
 "h": "a549116be70ecfe345139ab92e92d332622de445b8bbdac96691c912631acc4a"
 },
 "index.html": {
-"s": 32959,
-"h": "4ea8b6e76d1dcd7df451a9786b72f4cbdcc75afeac553e3f13f2cb03cfe3c09e"
+"s": 33022,
+"h": "6de36d4aa9cfdc5c8ff3bddf17c777c6340557b0fd6e824788a731145c4a9fe6"
 },
 "js/app.js": {
-"s": 324992,
-"h": "833dc56247fe7a93cc68c528ce7a6af463066abaa12b2cd8e2b4209d1913963b"
+"s": 329712,
+"h": "5d98a34a83346324ff6e35ad0acd3cb9b0c65157d3a63dd0b79f945543139f40"
 },
 "js/area.js": {
 "s": 97210,

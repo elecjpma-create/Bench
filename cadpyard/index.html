@@ -286,7 +286,7 @@ button{font-family:inherit;color:var(--text)}
     <div class="row2 eq"><button id="sheetPickBtn">在圖上點選</button><button id="sheetClear" class="danger">清除（檢查整張圖）</button></div>
     <div class="small" style="margin-top:6px">只檢查選的圖幅：圖幅外 150m 的線一起算（接邊另一側才算得出來），結果只留選的圖幅裡的。圖號可以只打尾數（同尾數的整排都加）。每張圖各自記住。門牌點也跟著這裡選的圖幅畫（往外 50m）。</div>
   </div>
-  <div class="sec"><div class="lab">門牌</div>
+  <div class="sec"><div class="lab" id="addrLab" style="user-select:none;-webkit-user-select:none">門牌</div>
     <div class="small" id="addrInfo" style="margin-bottom:8px">還沒載入</div>
     <div class="row2"><button id="addrLoad">載入門牌 CSV…</button><button id="addrClear" class="danger">全部移除</button></div><input type="file" id="addrFile" accept=".csv,text/csv,text/plain" style="display:none">
     <div class="small" style="margin-top:6px">各縣市「門牌位置數值資料」CSV（TWD97），也可以放在 Support 資料夾自動載入。門牌點從下方「檢查」分頁的「門牌」開關：橘色的點，點一下顯示門牌，放大到畫面寬約 500m 以內才畫；只畫上面選的檢查圖幅往外 50m 內的，沒選就畫所有圖框裡的。載入後區域檢查也會把道路路名和附近門牌比對（「路名和附近門牌對不上」）；路名省略前段的只比寫出來的部分，快速道路、河濱、農路不比。</div></div>

@@ -2496,7 +2496,9 @@ for(const g of Object.values(SG)){const pre='sheet';
   $(pre+'Clear').onclick=()=>{sgLoad(g);g.set.clear();sgSave(g);schedule();toast(g.cleared,2000);};
   $(pre+'Go').onclick=()=>sgGo(g);}
 /* ---------- 路名對門牌：門牌位置數值資料（CSV，TWD97），比對圖上路名附近的門牌；也可以把門牌點顯示在圖上 ---------- */
-let addrRaw=null,addrName='',addrIdx=null,addrDot=null;const addrFiles=new Map();// 檔名→瘦身後的 CSV（含表頭）；多個縣市可以同時放
+let addrRaw=null,addrName='',addrIdx=null,addrDot=null;const addrFiles=new Map();// 檔名→瘦身後的 CSV（含表頭）：只放「這張圖用得到」的（2026-12-02）
+// 門牌每份各存一個 IndexedDB key（'addr:'+檔名），addrMeta 記每份的範圍；開圖時只讀跟圖重疊的那幾份進記憶體，其他不讀
+const addrMeta=new Map();let addrWantKey='',addrLoading=null;
 let addrShow=localStorage.getItem('addrShow')==='1';
 const addrFw=s=>(s||'').replace(/^"|"$/g,'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\s/g,'').replace(/臺/g,'台');
 // 拆成：路名（不含段）、段、巷、弄。圖上路名太長時常省略前段（只寫「33巷2弄」），比對時只比有寫出來的部分
@@ -2509,28 +2511,61 @@ function addrTok(s){const t={};let m;
 function addrLn(s){return s.replace(/[一二三四五六七八九十]+/g,c=>{const d='一二三四五六七八九'.indexOf(c[0])+1,i=c.indexOf('十');
   if(i<0)return String(c.length===1?d:c);const a=i===0?1:'一二三四五六七八九'.indexOf(c[i-1])+1,b=i<c.length-1?'一二三四五六七八九'.indexOf(c[i+1])+1:0;return String(a*10+b);});}
 const addrFit=(l,d)=>['rd','sec','ln','al'].every(k=>l[k]===undefined||l[k]===d[k]);
-function updAddrInfo(){const el=$('addrInfo');if(el)el.textContent=addrRaw?`已載入：${addrName}（區域檢查時一起比對路名）`:'還沒載入';$('addrClear').disabled=!addrRaw;
-  const t=$('addrBtn');if(t)t.classList.toggle('on',!!(addrRaw&&addrShow));}
-function addrJoin(save){addrIdx=null;addrDot=null;const b=[...addrFiles.values()].filter(Boolean);addrRaw=b.length?b:null;addrName=[...addrFiles.keys()].join('、');
-  if(save)idbFile('addr',addrFiles.size?{ver:2,files:Object.fromEntries(addrFiles)}:null);updAddrInfo();schedule();}
+function updAddrInfo(){const el=$('addrInfo');const all=[...addrMeta.keys()];
+  if(el)el.textContent=all.length?`已載入 ${all.length} 份：${all.join('、')}（區域檢查時一起比對路名）`+(all.length>1?`；這張圖用：${addrName||'（不在任何一份的範圍內）'}`:''):'還沒載入';$('addrClear').disabled=!all.length;
+  const t=$('addrBtn');if(t)t.classList.toggle('on',!!(all.length&&addrShow));}
+function addrJoin(){addrIdx=null;addrDot=null;const b=[...addrFiles.values()].filter(Boolean);addrRaw=b.length?b:null;addrName=[...addrFiles.keys()].join('、');updAddrInfo();schedule();}
+// 一份門牌的範圍：外框＋有門牌的 2km 方格（外框太粗：桃園的外框會蓋到板橋）
+const ADDR_CELL=2000;
+function addrBox(sl){let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;const C=new Set();addrEach(sl,(a,c)=>{const x=+a[c.X],y=+a[c.Y];if(!x||!y)return;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;C.add(Math.floor(x/ADDR_CELL)+','+Math.floor(y/ADDR_CELL));});
+  return x0<=x1?{box:[x0,y0,x1,y1],cells:[...C]}:{box:null,cells:[]};}
+function addrMetaSave(){const o={};for(const[k,v]of addrMeta)o[k]={box:v.box,cells:v.cells,n:v.n};idbFile('addrMeta',{ver:3,list:o});}
+// 要用哪幾份：開著的圖（底圖外框）；沒開圖就看畫面範圍。外擴 1km
+function addrWant(){let b=lifeBox();if(!b){const a=toW([0,H]),c=toW([W,0]);b=[a[0],a[1],c[0],c[1]];}const m=1000;
+  return[...addrMeta].filter(([,v])=>{if(!v.box||v.box[0]>b[2]+m||v.box[2]<b[0]-m||v.box[1]>b[3]+m||v.box[3]<b[1]-m)return false;if(!v.cells)return true;
+    const S=v.cs||(v.cs=new Set(v.cells));for(let i=Math.floor((b[0]-m)/ADDR_CELL);i<=Math.floor((b[2]+m)/ADDR_CELL);i++)for(let j=Math.floor((b[1]-m)/ADDR_CELL);j<=Math.floor((b[3]+m)/ADDR_CELL);j++)if(S.has(i+','+j))return true;return false;}).map(([k])=>k).sort();}
+// 把要用的讀進來、用不到的放掉；回傳讀完的 Promise
+function addrEnsure(){const want=addrWant(),key=want.join('|');if(key===addrWantKey&&!addrLoading)return Promise.resolve();
+  if(addrLoading&&addrLoading.key===key)return addrLoading.p;
+  const p=(async()=>{for(const k of[...addrFiles.keys()])if(!want.includes(k))addrFiles.delete(k);
+    for(const k of want)if(!addrFiles.has(k)){const t=await idbFileGet('addr:'+k);if(t)addrFiles.set(k,t);}
+    if(addrLoading&&addrLoading.key===key){addrWantKey=key;addrLoading=null;addrJoin();}})();
+  addrLoading={key,p};return p;}
+// 新加一份（已瘦身）：存檔、記範圍，再看這張圖要不要用
+function addrStore(name,sl){addrMeta.set(name,{...addrBox(sl),n:sl.split('\n').length-1});idbFile('addr:'+name,sl);addrMetaSave();
+  addrFiles.delete(name);addrWantKey='';addrLoading=null;addrEnsure();updAddrInfo();}
 /** 加一份門牌 CSV（原始或瘦身過的都行）；不是門牌資料回傳 null */
 function addrAdd(name,txt){const h=txt.slice(0,600);if(!/x_3826|橫坐標|橫座標/i.test(h))return null;const sl=addrSlim(txt);
-  addrFiles.set(name,sl);addrJoin(true);return{from:txt.length,to:sl.length,n:sl.split('\n').length-1};}
-(async()=>{const v=await idbFileGet('addr');
-  if(v&&v.files)for(const k in v.files)addrFiles.set(k,v.ver===2?v.files[k]:'street,area,lane,alley,x_3826,y_3826\n'+v.files[k]);// 舊版存的沒有表頭、沒有門牌號
-  else if(v&&v.text)addrFiles.set(v.name||'門牌資料',v.text);addrJoin(false);})();
+  addrStore(name,sl);return{from:txt.length,to:sl.length,n:sl.split('\n').length-1};}
+(async()=>{const m=await idbFileGet('addrMeta');
+  if(m&&m.list)for(const k in m.list)addrMeta.set(k,m.list[k]);
+  else{const v=await idbFileGet('addr');// 舊版（1.0.44 以前）全部存在一個 key：拆開存、記範圍（只做一次）
+    const F={};if(v&&v.files)for(const k in v.files)F[k]=v.ver===2?v.files[k]:'street,area,lane,alley,x_3826,y_3826\n'+v.files[k];// 更舊的沒有表頭、沒有門牌號
+    else if(v&&v.text)F[v.name||'門牌資料']=v.text;
+    for(const k in F){addrMeta.set(k,{...addrBox(F[k]),n:F[k].split('\n').length-1});await idbFile('addr:'+k,F[k]);}
+    if(v){addrMetaSave();idbFile('addr',null);}}
+  updAddrInfo();addrEnsure();})();
 // 檢查分頁的「門牌」＝門牌點開關（2026-11-30）；資料載入、移除在 ⚙ 檢查設定，顯示的圖幅跟檢查圖幅
-$('addrBtn').onclick=()=>{if(!addrRaw){toast('還沒載入門牌資料：在「檢查設定」載入門牌 CSV',3500);updAddrInfo();sgInfo(SG.area);openSheet('chkSheet');return;}
+$('addrBtn').onclick=()=>{if(!addrMeta.size){toast('還沒載入門牌資料：在「檢查設定」載入門牌 CSV',3500);updAddrInfo();sgInfo(SG.area);openSheet('chkSheet');return;}
   addrShow=!addrShow;localStorage.setItem('addrShow',addrShow?'1':'0');updAddrInfo();schedule();
   toast(addrShow?'門牌點：開（點橘色的點顯示門牌，放大到街道才會畫'+(sheetBoxes().length?'；只畫檢查圖幅':'')+'）':'門牌點：關',addrShow?3500:1500);};
 /** 已瘦身的門牌文字（原生那邊瘦好的）直接放進來 */
-function addrPut(name,sl){if(!sl)return null;addrFiles.set(name,sl);addrJoin(true);return{n:sl.split('\n').length-1};}
+function addrPut(name,sl){if(!sl)return null;addrStore(name,sl);return{n:sl.split('\n').length-1};}
 $('addrLoad').onclick=async()=>{
   if(NATIVE){// 原始檔可能好幾百 MB：交給原生邊讀邊瘦身
     let r;try{busy(true,'讀取門牌資料（邊讀邊瘦身）…');r=await CadCall('Cad','addrPick',{});}catch(err){if(!/cancel/i.test(err.message||''))toast(err.message||String(err),5000);return;}finally{busy(false);}
     const a=addrPut(r.name,r.text);toast(a?`門牌資料已載入：${a.n} 筆（瘦身後）`:'這份 CSV 看不到 TWD97 坐標欄（x_3826／橫坐標）',4000);return;}
   $('addrFile').value='';$('addrFile').click();};
-$('addrClear').onclick=()=>{if(addrRaw&&confirm(`要移除「${addrName}」嗎？`)){addrFiles.clear();addrJoin(true);}};
+$('addrClear').onclick=()=>{if(addrMeta.size&&confirm(`要移除「${[...addrMeta.keys()].join('、')}」嗎？`)){for(const k of addrMeta.keys())idbFile('addr:'+k,null);addrMeta.clear();addrMetaSave();addrFiles.clear();addrWantKey='';addrJoin();}};
+// 匯出精簡門牌 CSV（隱藏：長按「門牌」標題 1 秒；2026-12-02 使用者自己用）：每份各存一個「檔名_精簡.csv」
+{const L=$('addrLab');let tm=0;const go=async()=>{if(!addrMeta.size){toast('還沒載入門牌資料');return;}const te=new TextEncoder(),files=[];
+    for(const k of addrMeta.keys()){const t=addrFiles.get(k)||await idbFileGet('addr:'+k);if(t)files.push({name:k.replace(/\.csv$/i,'')+'_精簡.csv',data:te.encode('\uFEFF'+t)});}
+    if(!files.length)return;let name,bytes,mime;if(files.length===1){name=files[0].name;bytes=files[0].data;mime='text/csv';}else{name=`門牌_精簡_${files.length}份.zip`;bytes=zipStore(files);mime='application/zip';}
+    const data=b64(bytes),P=NP(),msg=files.map(f=>f.name+`（${(f.data.length/1e6).toFixed(1)} MB）`).join('、');
+    try{if(P.SupportFolder&&P.SupportFolder.saveAs){await P.SupportFolder.saveAs({name,data,mime});toast('已存檔：'+msg,5000);return;}
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:mime}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast('已下載：'+msg,5000);}
+    catch(err){if(!/cancel/i.test(err.message||''))toast('匯出失敗：'+(err.message||err),4000);}};
+  if(L){L.addEventListener('pointerdown',()=>{clearTimeout(tm);tm=setTimeout(go,1000);});for(const ev of['pointerup','pointerleave','pointercancel'])L.addEventListener(ev,()=>clearTimeout(tm));L.addEventListener('contextmenu',e=>e.preventDefault());}}
 $('addrFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy(true,'讀取門牌資料…');try{const r=addrAdd(f.name,addrText(new Uint8Array(await f.arrayBuffer())));
   if(!r){toast('這份 CSV 看不到 TWD97 坐標欄（x_3826／橫坐標）',5000);return;}
   toast(`門牌資料已載入（瘦身 ${(r.from/1e6).toFixed(1)}→${(r.to/1e6).toFixed(1)} M 字）`,3000);}finally{busy(false);}};
@@ -2558,11 +2593,12 @@ function addrBuild(x0,y0,x1,y1){const key=[x0,y0,x1,y1].map(v=>Math.round(v)).jo
     const full=(st||ar)+(la?la+(/\d$/.test(la)?'巷':''):'');const g=Math.floor(x/C)+','+Math.floor(y/C);let l=G.get(g);if(!l)G.set(g,l=[]);l.push({x,y,T,full});});
   return addrIdx={key,G,C,all};}
 /** 門牌點（顯示用）：全部門牌的格網，50m 一格 */
-function addrDots(){if(addrDot)return addrDot;const G=new Map(),C=50,X=[],Y=[],L=[];
-  for(const raw of addrRaw)addrEach(raw,(a,c)=>{const x=+a[c.X],y=+a[c.Y];if(!x||!y)return;
+function addrDots(){const lb=lifeBox(),bk=lb?lb.join(','):'';if(addrDot&&addrDot.bk===bk)return addrDot;const G=new Map(),C=50,X=[],Y=[],L=[];
+  const B=lb?[lb[0]-300,lb[1]-300,lb[2]+300,lb[3]+300]:null;// 有開圖：只建圖附近的門牌（2026-12-02 省記憶體）
+  if(addrRaw)for(const raw of addrRaw)addrEach(raw,(a,c)=>{const x=+a[c.X],y=+a[c.Y];if(!x||!y)return;if(B&&(x<B[0]||x>B[2]||y<B[1]||y>B[3]))return;
     const s=addrFw(a[c.S]),ar=c.A>=0?addrFw(a[c.A]):'',la=c.L>=0?addrFw(a[c.L]):'',al=c.B>=0?addrFw(a[c.B]):'',no=c.N>=0?addrFw(a[c.N]):'';
     const k=X.length;X.push(x);Y.push(y);L.push(s+(ar&&ar!==s?ar:'')+la+al+no);const g=Math.floor(x/C)*1e6+Math.floor(y/C);let l=G.get(g);if(!l)G.set(g,l=[]);l.push(k);});
-  return addrDot={G,C,X,Y,L};}
+  return addrDot={G,C,X,Y,L,bk};}
 function addrDotsIn(x0,y0,x1,y1,max){const D=addrDots(),o=[];for(let i=Math.floor(x0/D.C);i<=Math.floor(x1/D.C);i++)for(let j=Math.floor(y0/D.C);j<=Math.floor(y1/D.C);j++){
     for(const k of D.G.get(i*1e6+j)||[]){const x=D.X[k],y=D.Y[k];if(x>=x0&&x<=x1&&y>=y0&&y<=y1){o.push(k);if(o.length>max)return null;}}}return o;}
 /** 門牌只顯示在底圖的圖框（圖幅）範圍內：圖框圖層每條線的外框（>50m）聯集；圖上沒有圖框就回傳 null（全部顯示） */
@@ -2584,7 +2620,7 @@ function addrFrames(){const D=addrDots(),SB=sgBoxes(SG.area),key=impName+'|'+imp
     list=[];for(let k=0;k<m.length;k++)if(m[k])list.push(k);}
   addrFr={key,D,list};return list;}
 const ADDR_MIN_S=0.8;// 門牌點：放大到每公尺 0.8 像素以上（畫面寬約 500m 以內）才畫、才點得到
-function drawAddr(){if(!addrShow||!addrRaw||st.view.s<ADDR_MIN_S)return;const a=toW([0,H]),b=toW([W,0]),F=addrFrames(),D=addrDots();let K;
+function drawAddr(){if(addrShow&&addrMeta.size)addrEnsure();if(!addrShow||!addrRaw||st.view.s<ADDR_MIN_S)return;const a=toW([0,H]),b=toW([W,0]),F=addrFrames(),D=addrDots();let K;
   if(F){K=[];for(const k of F){const x=D.X[k],y=D.Y[k];if(x>=a[0]&&x<=b[0]&&y>=a[1]&&y<=b[1]){K.push(k);if(K.length>30000)return;}}}// 有圖框：只畫圖框裡的，拉遠也畫
   else{if((b[0]-a[0])*(b[1]-a[1])>4e6)return;K=addrDotsIn(a[0],a[1],b[0],b[1],30000);if(!K)return;}// 沒有圖框：拉太遠（超過約 2km×2km）不畫
   ctx.save();ctx.fillStyle='#ff9f1c';ctx.strokeStyle=st.bg==='white'?'#7a4300':'#1a1206';ctx.lineWidth=1;
@@ -2632,7 +2668,7 @@ async function findArea(onlyNoAdd){
     if(only.length){try{L=nativeOn?await CadCall('Cad','small',{max:smallMaxV(),only,q}):findSmallJS(new Set(only),smallMaxV(),new Set(nw),new Set(q));}catch(_){L=[];}}
     const keep=areaKeep(D);
     for(const m of L){const x=m.x-D.ox,y=m.y-D.oy;if(keep&&!keep(x,y))continue;R.marks.push({x,y,type:'small',msg:`新圖小線段 ${m.len<0.1?m.len.toFixed(3):m.len.toFixed(2)}m（${m.l}，沒有接到同圖層的線）`});}}
-  {const keep=areaKeep(D);let A=[];try{A=addrCheck();}catch(err){console.error(err);}// 路名對門牌（有載入門牌資料才比）
+  {const keep=areaKeep(D);let A=[];try{if(addrMeta.size)await addrEnsure();A=addrCheck();}catch(err){console.error(err);}// 路名對門牌（有載入門牌資料才比）
     for(const m of A){const x=m.x-D.ox,y=m.y-D.oy;if(keep&&!keep(x,y))continue;R.marks.push({x,y,type:m.miss?'rmiss':'rname',msg:m.msg});}}
   const ord={};AREA_CAT.forEach(([t],i)=>ord[t]=i);
   R.marks.sort((a,b)=>(ord[a.type]??99)-(ord[b.type]??99)||b.y-a.y||a.x-b.x);
