@@ -2881,8 +2881,15 @@ function buildDXF(only){
   const o=[];const w=(c,v)=>{o.push(String(c).padStart(3,' '));o.push(String(v));};
   const ents=(only||st.ents).filter(e=>['line','pline','ink','circle','arc','text','dim','point','fill'].includes(e.t));
   const used=new Set(['CONTINUOUS']);for(const L of st.layers)used.add((L.lt||'CONTINUOUS').toUpperCase());for(const e of ents)if(e.lt)used.add(e.lt.toUpperCase());
-  w(0,'SECTION');w(2,'HEADER');w(9,'$ACADVER');w(1,'AC1009');w(9,'$DWGCODEPAGE');w(3,'ANSI_950');w(9,'$LTSCALE');w(40,nf(st.ltscale));w(0,'ENDSEC');
+  // 2026-12-02：存檔的範圍寫進檔頭和 *ACTIVE 視窗，電腦用 CAD 打開就直接看到畫的東西（不用再 ZOOM E）
+  let X0=Infinity,Y0=Infinity,X1=-Infinity,Y1=-Infinity;for(const e of ents){let b=null;try{b=entBox(e);}catch(_){}if(!b||!b.every(isFinite))continue;if(b[0]<X0)X0=b[0];if(b[1]<Y0)Y0=b[1];if(b[2]>X1)X1=b[2];if(b[3]>Y1)Y1=b[3];}
+  const hasX=X0<=X1;if(!hasX){X0=Y0=0;X1=Y1=1;}
+  w(0,'SECTION');w(2,'HEADER');w(9,'$ACADVER');w(1,'AC1009');w(9,'$DWGCODEPAGE');w(3,'ANSI_950');w(9,'$LTSCALE');w(40,nf(st.ltscale));
+  w(9,'$EXTMIN');w(10,nf(X0));w(20,nf(Y0));w(30,0);w(9,'$EXTMAX');w(10,nf(X1));w(20,nf(Y1));w(30,0);w(0,'ENDSEC');
   w(0,'SECTION');w(2,'TABLES');
+  if(hasX){const AR=1.6,cx=(X0+X1)/2,cy=(Y0+Y1)/2,hh=Math.max(Y1-Y0,(X1-X0)/AR,1)*1.05;
+    w(0,'TABLE');w(2,'VPORT');w(70,1);w(0,'VPORT');w(2,'*ACTIVE');w(70,0);w(10,0);w(20,0);w(11,1);w(21,1);w(12,nf(cx));w(22,nf(cy));w(13,0);w(23,0);w(14,1);w(24,1);w(15,0);w(25,0);
+    w(16,0);w(26,0);w(36,1);w(17,0);w(27,0);w(37,0);w(40,nf(hh));w(41,AR);w(42,50);w(43,0);w(44,0);w(50,0);w(51,0);w(71,0);w(72,100);w(73,1);w(74,1);w(75,0);w(76,0);w(77,0);w(78,0);w(0,'ENDTAB');}
   w(0,'TABLE');w(2,'LTYPE');w(70,used.size);
   for(const n of used){const lt=getLT(n);const els=(lt&&lt.name===n&&lt.els||[]).filter(e=>e.k==='len');const tot=els.reduce((a,e)=>a+Math.abs(e.v),0);
     w(0,'LTYPE');w(2,encDxf(n));w(70,0);w(3,encDxf((lt&&lt.desc)||''));w(72,65);w(73,tot>0?els.length:0);w(40,nf(tot));if(tot>0)for(const e of els)w(49,nf(e.v));}
