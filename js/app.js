@@ -381,16 +381,24 @@ function cmdLine(){return pointsCmd(perMix({name:'line',
   ok(){startCmd(cmdLine());},
   preview(){this.perDraw();if(this.pts.length&&cur)previewPath([this.pts[this.pts.length-1]],cur.p);}
 }));}
-/* ---------- 標註（對齊標註）：點兩點，再點標註線位置；字高用「文字高度」設定 ---------- */
+/* ---------- 標註（對齊標註）：點兩點，再點標註線位置（C 單箭頭：兩點就好）。字高、小數、樣式在指令列切換，記住上次的（2026-12-02） ---------- */
 function dimOff(a,b,p){const L=dist(a,b);if(!L)return 0;const ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L;return ux*(p[1]-a[1])-uy*(p[0]-a[0]);}
+const DIM_STY={D:'斜線',A:'箭頭',B:'字在中間',C:'單箭頭'};
+const dimSet=()=>({sty:st.dimSty||'D',pr:st.dimPr!=null?st.dimPr:2,h:st.dimH||st.textH||2});
 function cmdDim(){return pointsCmd({name:'dim',
   init(){kp.setMode('la');},
-  hint(){const n=this.pts.length;return[n===0?(cur?'拖曳微調，再點一下確定第一點':'標註：點第一點（可鎖點）'):n===1?'標註：點第二點（可鎖點）':'標註：點標註線要放的位置（拉離兩點連線）',!!cur];},
-  onPoint(p){if(this.pts.length<2){if(this.pts.length===1&&dist(this.pts[0],p)<1e-9)return;this.pts.push(p);return;}
-    const[a,b]=this.pts;snapshot();addEnt({t:'dim',a:a.slice(),b:b.slice(),off:dimOff(a,b,p),h:st.textH||2});saveDraw();startCmd(cmdDim());},
+  hint(){const n=this.pts.length,C=dimSet().sty==='C';return[n===0?(cur?'拖曳微調，再點一下確定第一點':C?'單箭頭：點已知點（屋角等，可鎖點）':'標註：點第一點（可鎖點）'):n===1?(C?'單箭頭：點目標（箭頭那端），或輸入量到的距離、角度':'標註：點第二點（可鎖點），或輸入長度、角度'):'標註：點標註線要放的位置（拉離兩點連線）',!!cur];},
+  extraBtns(){const d=dimSet();return[
+    {t:`樣式：${DIM_STY[d.sty]}`,c:'mode',f:()=>{const k=Object.keys(DIM_STY);st.dimSty=k[(k.indexOf(d.sty)+1)%k.length];saveSettings();if(this.pts.length>1)this.pts.length=1;refreshCmd();schedule();}},
+    {t:`小數 ${d.pr} 位`,c:'mode',f:()=>{st.dimPr=d.pr===2?1:2;saveSettings();refreshCmd();schedule();}},
+    {t:`字高 ${+(+d.h).toFixed(3)}`,c:'mode',f:()=>{const v=prompt('標註字高',String(d.h));if(v!=null&&isFinite(+v)&&+v>0){st.dimH=+v;saveSettings();refreshCmd();schedule();}}}];},
+  onPoint(p){const d=dimSet();if(this.pts.length<2){if(this.pts.length===1&&dist(this.pts[0],p)<1e-9)return;this.pts.push(p);
+      if(d.sty==='C'&&this.pts.length===2){const[a,b]=this.pts;snapshot();addEnt({t:'dim',a:a.slice(),b:b.slice(),off:0,h:d.h,pr:d.pr,sty:'C'});saveDraw();startCmd(cmdDim());}return;}
+    const[a,b]=this.pts;snapshot();addEnt({t:'dim',a:a.slice(),b:b.slice(),off:dimOff(a,b,p),h:d.h,pr:d.pr,sty:d.sty});saveDraw();startCmd(cmdDim());},
+  base(){return this.pts.length===1?this.pts[0]:null;},
   ok(){endCmd();},
-  preview(){const P=this.pts;if(P.length===1&&cur)previewPath([P[0]],cur.p);
-    if(P.length===2){const off=cur?dimOff(P[0],P[1],cur.p):0;drawTemp({t:'dim',a:P[0],b:P[1],off,h:st.textH||2});}}
+  preview(){const P=this.pts,d=dimSet();if(P.length===1&&cur){if(d.sty==='C'&&dist(P[0],cur.p)>1e-9)drawTemp({t:'dim',a:P[0],b:cur.p,off:0,h:d.h,pr:d.pr,sty:'C'});else previewPath([P[0]],cur.p);}
+    if(P.length===2){const off=cur?dimOff(P[0],P[1],cur.p):0;drawTemp({t:'dim',a:P[0],b:P[1],off,h:d.h,pr:d.pr,sty:d.sty});}}
 });}
 /* ---------- 幾何：三點圓、雲形線、多邊形 ---------- */
 function circ3(a,b,c){const d=2*(a[0]*(b[1]-c[1])+b[0]*(c[1]-a[1])+c[0]*(a[1]-b[1]));if(Math.abs(d)<1e-12)return null;
@@ -488,27 +496,33 @@ function cmdPolygon(){const M=st.polyM||'i',N=st.polyN||4;return pointsCmd({name
 /* 文字 */
 let textCtx=null;
 function cmdText(){return pointsCmd({name:'text',keypad:'xy',
-  hint(){return[cur?'拖曳微調位置，再點一下或按 ✓ 放文字':'文字：點文字的位置（左下角）',!!cur];},
+  hint(){return[cur?'拖曳微調位置，再點一下或按 ✓ 放文字':`文字：點文字的位置（${st.textAl==='MC'?'中央':'左下角'}）`,!!cur];},
   onPoint(p){openTextDlg(p);},
   ok(){}
 });}
 function openTextDlg(p,keep){
-  if(!keep){textCtx={p:p.slice()};$('txtVal').value='';$('txtH').value=st.textH;$('txtA').value=textCtx.ang!=null?textCtx.ang:0;}
+  if(!keep){textCtx={p:p.slice(),al:st.textAl==='MC'?'MC':'BL'};$('txtVal').value='';$('txtH').value=st.textH;$('txtA').value=textCtx.ang!=null?textCtx.ang:0;}
+  txtAlShow();
   $('txtOk').textContent=textCtx&&textCtx.edit?'更新':'放上去';openSheet('textSheet');setTimeout(()=>{try{$('txtVal').focus();}catch(_){}},150);
 }
 /** 編輯現有文字（自己寫的；底圖的不改）：內容、字高、角度 */
-function openTextEdit(e){if(!e||e.t!=='text'||e.imp)return;textCtx={p:e.p.slice(),edit:e};
+// 對齊點（2026-12-02）：左下（預設）或中央；中央＝水平置中、整塊字的上下中間在點上
+function txtAlShow(){const b=$('txtAl');if(!b||!textCtx)return;b.textContent='對齊：'+(textCtx.al==='MC'?'中央':textCtx.al==='BL'?'左下':'原本的');}
+function txtAlApply(e,al){if(al==='MC'){const n=e.lines.length;e.ha=1;e.va='M';e.y0=(e.h-(n-1)*e.ls)/2;}else if(al==='BL'){e.ha=0;delete e.va;e.y0=0;}delete e.rc;delete e._sg;delete e.bb;}
+function openTextEdit(e){if(!e||e.t!=='text'||e.imp)return;textCtx={p:e.p.slice(),edit:e,al:e.va==='M'?'MC':!e.ha&&!e.y0?'BL':null};
   $('txtVal').value=(e.lines||[]).join('\n');$('txtH').value=+(+e.h).toFixed(4);$('txtA').value=+normA(deg(e.rot||0)).toFixed(2);openTextDlg(null,true);}
 $('txtOk').onclick=()=>{
   const v=$('txtVal').value.trim();if(!v||!textCtx){closeSheet('textSheet');return;}
   if(textCtx.edit){const e=textCtx.edit;if(!st.ents.includes(e)){closeSheet('textSheet');textCtx=null;return;}
     const h=parseFloat($('txtH').value)||e.h,a=parseFloat($('txtA').value)||0;snapshot();
-    e.ls=e.ls?e.ls*h/(e.h||h):h*1.667;e.h=h;e.rot=rad(a);e.lines=v.split('\n');delete e._sg;delete e.rc;delete e.bb;
+    e.ls=e.ls?e.ls*h/(e.h||h):h*1.667;e.h=h;e.rot=rad(a);e.lines=v.split('\n');delete e._sg;delete e.rc;delete e.bb;if(textCtx.al)txtAlApply(e,textCtx.al);
     saveDraw();closeSheet('textSheet');textCtx=null;setHint(baseHintText(),true,{t:'編輯文字',f:()=>openTextEdit(e)});schedule();toast('已更新文字');return;}
   const h=parseFloat($('txtH').value)||st.textH,a=parseFloat($('txtA').value)||0;st.textH=h;saveSettings();
-  snapshot();addEnt({t:'text',p:textCtx.p,h,rot:rad(a),lines:v.split('\n'),ha:0,y0:0,ls:h*1.667,wf:1,font:'txt',big:'chineset'});saveDraw();
+  const ne={t:'text',p:textCtx.p,h,rot:rad(a),lines:v.split('\n'),ha:0,y0:0,ls:h*1.667,wf:1,font:'txt',big:'chineset'};txtAlApply(ne,textCtx.al||'BL');
+  snapshot();addEnt(ne);saveDraw();
   const af=textCtx.after;closeSheet('textSheet');textCtx=null;if(af)af();else startCmd(cmdText());
 };
+$('txtAl').onclick=()=>{if(!textCtx)return;textCtx.al=textCtx.al==='MC'?'BL':'MC';if(!textCtx.edit){st.textAl=textCtx.al;saveSettings();}txtAlShow();};
 $('txtAlign').onclick=()=>{
   closeSheet('textSheet');const saved=textCtx;
   startCmd({kind:'pickObj',name:'textalign',hint:()=>['點一條線，文字會順著它的方向',false],
@@ -2230,12 +2244,17 @@ $('lyNone').onclick=()=>{impLayers.forEach(l=>offLy.add(l.name));syncHid();fillL
 function updSelBar(){const b=$('selBar');if(!b)return;const show=!cmd;b.style.display=show?'flex':'none';if(!show)return;
   $('selLasso').style.display=boxArm?'':'none';$('selLasso').textContent=st.boxLasso?'套索':'矩形';$('selLasso').classList.toggle('on',!!st.boxLasso);
   $('selBox').textContent=boxArm?(st.boxLasso?'框選：拖曳圈範圍':'框選：拖曳畫框'):'框選';$('selBox').classList.toggle('on',boxArm);$('selLock').textContent=st.lockBase?'底圖已鎖':'鎖定底圖';$('selLock').classList.toggle('on',!!st.lockBase);
-  $('selClr').style.display=selSet.size?'':'none';$('selClr').textContent=`清除（${selCount()}）`;$('selOff').style.display=$('selList').style.display=selE?'':'none';}
+  $('selClr').style.display=selSet.size?'':'none';$('selClr').textContent=`清除（${selCount()}）`;$('selTh').style.display=[...selSet].some(e=>!e.imp&&(e.t==='text'||e.t==='dim'))?'':'none';$('selOff').style.display=$('selList').style.display=selE?'':'none';}
 function lockBaseToggle(){st.lockBase=!st.lockBase;saveSettings();if(st.lockBase){let n=0;for(const e of [...selSet])if(e.imp){selSet.delete(e);n++;}if(selE&&selE.imp)selE=[...selSet].pop()||null;}
   toast(st.lockBase?'底圖已鎖定：選取、框選只會選到自己畫的':'底圖解鎖：可以選到底圖',2200);updSelBar();schedule();}
 $('selLock').onclick=lockBaseToggle;
 $('selBox').onclick=()=>{boxArm=!boxArm;updSelBar();if(boxArm)toast(tickOn?'拖曳框起來：框裡的一次勾選（全部勾過的話整批取消）':st.boxLasso?'套索：按住拖出範圍，放開自動封口，選整個在裡面的（累加）':'拖曳畫框：往右拉選框內的、往左拉碰到就選（累加）',2500);};
 $('selLasso').onclick=()=>{st.boxLasso=!st.boxLasso;saveSettings();updSelBar();toast(st.boxLasso?'套索：按住拖出任意形狀':'矩形框選',1500);};
+// 改字高（2026-12-02）：選到的自己的文字、標註一起改；文字對齊點不動，標註的線不動
+$('selTh').onclick=()=>{const E=[...selSet].filter(e=>!e.imp&&(e.t==='text'||e.t==='dim'));if(!E.length)return;
+  const v=prompt(`字高（選到 ${E.length} 個文字／標註）`,String(+(+E[0].h||st.textH).toFixed(3)));if(v==null||!isFinite(+v)||+v<=0)return;const h=+v;snapshot();
+  for(const e of E){if(e.t==='text'){const k=h/(e.h||h);e.ls=(e.ls||e.h*1.667)*k;e.y0=(e.y0||0)*k;e.h=h;delete e.rc;delete e._sg;delete e.bb;}else{e.h=h;delete e.bb;}}
+  saveDraw();schedule();toast(`已改字高 ${h}：${E.length} 個`);};
 $('selClr').onclick=()=>{selSet.clear();selE=null;boxArm=false;setHint(baseHintText(),false);updSelBar();schedule();};
 function closeSelLayer(){if(!selE)return;const n=selE.ly||'0';
   if(selE.imp){offLy.add(n);syncHid();}else{const L=st.layers.find(l=>l.name===n);if(L){L.on=false;saveSettings();}}
@@ -2926,12 +2945,8 @@ function buildDXF(only){
   function wEnt(e){
     switch(e.t){
       case'line':head('LINE',e);pt(10,e.a);pt(11,e.b);break;
-      case'dim':{const L=dist(e.a,e.b);if(!L)break;const h=e.h||st.textH||2,ux=(e.b[0]-e.a[0])/L,uy=(e.b[1]-e.a[1])/L,nx=-uy,ny=ux,off=e.off||0,sg=Math.sign(off)||1;
-        const A2=[e.a[0]+nx*off,e.a[1]+ny*off],B2=[e.b[0]+nx*off,e.b[1]+ny*off],ln=(p,q)=>{head('LINE',e);pt(10,p);pt(11,q);};
-        if(Math.abs(off)>h*0.3)for(const[P,Q]of[[e.a,A2],[e.b,B2]])ln([P[0]+nx*sg*h*0.25,P[1]+ny*sg*h*0.25],[Q[0]+nx*sg*h*0.5,Q[1]+ny*sg*h*0.5]);
-        ln(A2,B2);const tx=(ux+nx)/Math.SQRT2*h*0.5,ty=(uy+ny)/Math.SQRT2*h*0.5;for(const P of[A2,B2])ln([P[0]-tx,P[1]-ty],[P[0]+tx,P[1]+ty]);
-        let ang=Math.atan2(uy,ux);if(Math.cos(ang)<-1e-6)ang+=Math.PI;const m=midp(A2,B2),tp=[m[0]-Math.sin(ang)*h*0.4,m[1]+Math.cos(ang)*h*0.4];
-        head('TEXT',e);pt(10,tp);w(40,nf(h));w(1,fmt(L));w(50,nf(normA(deg(ang))));w(7,'STANDARD');w(72,1);pt(11,tp);break;}
+      case'dim':{const g=dimPrims(e);if(!g)break;for(const[p,q]of g.S){head('LINE',e);pt(10,p);pt(11,q);}
+        head('TEXT',e);pt(10,g.tp);w(40,nf(g.h));w(1,g.txt);w(50,nf(normA(deg(g.ang))));w(7,'STANDARD');w(72,1);pt(11,g.tp);break;}
       case'pline':case'ink':head('POLYLINE',e);w(66,1);pt(10,[OX,OY]);w(70,(e.closed?1:0)|128);// 128＝線型連續產生（同 PLINEGEN＝1；2026-12-02 使用者：不然 CAD 每個頂點線型重新起頭）
         if(e.av)e.av.forEach((p,i)=>{w(0,'VERTEX');w(8,lyN(e));pt(10,p);if(e.bu&&e.bu[i])w(42,nf(e.bu[i]));w(70,0);});
         else for(const p of e.pts){w(0,'VERTEX');w(8,lyN(e));pt(10,p);w(70,0);}w(0,'SEQEND');w(8,lyN(e));break;

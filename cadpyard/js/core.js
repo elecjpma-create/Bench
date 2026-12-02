@@ -377,22 +377,29 @@ function dimGeom(e){
   const ux=dx/L,uy=dy/L,nx=uy,ny=-ux,off=e.off*st.view.s;
   return{A,B,ux,uy,nx,ny,off,A2:[A[0]+nx*off,A[1]+ny*off],B2:[B[0]+nx*off,B[1]+ny*off]};
 }
+/* 標註的線段和字（世界座標；畫面和 DXF 共用，2026-12-02）
+   樣式 sty：D＝尺寸界線＋45° 斜線（預設，以前的樣子）；A＝尺寸界線＋兩端箭頭；B＝兩端箭頭、字放在線中間斷開；C＝單箭頭（已知點 a → 目標 b，支距、交會用）
+   小數位數 pr（沒有＝跟全域精度）；字高 h */
+function dimPrims(e){const L=dist(e.a,e.b);if(!(L>1e-9))return null;const h=e.h||2,ux=(e.b[0]-e.a[0])/L,uy=(e.b[1]-e.a[1])/L,nx=-uy,ny=ux,sty=e.sty||'D';
+  const off=sty==='C'?0:(e.off||0),sg=Math.sign(off)||1,A2=[e.a[0]+nx*off,e.a[1]+ny*off],B2=[e.b[0]+nx*off,e.b[1]+ny*off],S=[],ad=(p,q)=>S.push([p,q]);
+  if(sty!=='C'&&Math.abs(off)>h*0.3)for(const[P,Q]of[[e.a,A2],[e.b,B2]])ad([P[0]+nx*sg*h*0.25,P[1]+ny*sg*h*0.25],[Q[0]+nx*sg*h*0.5,Q[1]+ny*sg*h*0.5]);
+  if(sty==='B')for(const P of[A2,B2])ad([P[0]-nx*h*0.5,P[1]-ny*h*0.5],[P[0]+nx*h*0.5,P[1]+ny*h*0.5]);
+  const txt=(+L).toFixed(e.pr!=null?e.pr:st.prec);
+  let ang=Math.atan2(uy,ux);if(Math.cos(ang)<-1e-6)ang+=Math.PI;const px=-Math.sin(ang),py=Math.cos(ang),m=[(A2[0]+B2[0])/2,(A2[1]+B2[1])/2];
+  const al=Math.min(h*0.8,L*0.3),ca=Math.cos(0.35),sa=Math.sin(0.35);
+  const arrow=(P,dx,dy)=>{for(const k of[1,-1])ad(P,[P[0]-(dx*ca-k*dy*sa)*al,P[1]-(dy*ca+k*dx*sa)*al]);};// 開口箭頭，尖在 P、指向 (dx,dy)
+  if(sty==='D'){const tx=(ux+nx)/Math.SQRT2*h*0.5,ty=(uy+ny)/Math.SQRT2*h*0.5;for(const P of[A2,B2])ad([P[0]-tx,P[1]-ty],[P[0]+tx,P[1]+ty]);}
+  else{if(sty!=='C')arrow(A2,-ux,-uy);arrow(B2,ux,uy);}
+  let tp=null;
+  if(sty==='B'){let tw=0;for(const ch of txt)tw+=charW(ch);tw=tw*h+h*0.6;
+    if(tw<L-2*al){ad(A2,[m[0]-ux*tw/2,m[1]-uy*tw/2]);ad([m[0]+ux*tw/2,m[1]+uy*tw/2],B2);tp=[m[0]-px*h*0.5,m[1]-py*h*0.5];}}// 太短放不下就改放線上方
+  if(!tp){ad(A2,B2);tp=[m[0]+px*h*0.4,m[1]+py*h*0.4];}
+  return{S,txt,tp,ang,h};}
 function drawDim(e,col,width){
-  const g=dimGeom(e);if(!g)return;const{A,B,A2,B2,ux,uy,nx,ny,off}=g;
-  ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=width&&width>2?width:1;ctx.lineCap='butt';
-  ctx.beginPath();
-  if(Math.abs(off)>3){const sg=Math.sign(off);
-    ctx.moveTo(A[0]+nx*sg*3,A[1]+ny*sg*3);ctx.lineTo(A2[0]+nx*sg*5,A2[1]+ny*sg*5);
-    ctx.moveTo(B[0]+nx*sg*3,B[1]+ny*sg*3);ctx.lineTo(B2[0]+nx*sg*5,B2[1]+ny*sg*5);}
-  ctx.moveTo(A2[0],A2[1]);ctx.lineTo(B2[0],B2[1]);
-  const hp=e.h?e.h*st.view.s:0,tk=hp?Math.max(2,Math.min(hp*0.5,40)):5;
-  const tx=(ux+nx)/Math.SQRT2*tk,ty=(uy+ny)/Math.SQRT2*tk;
-  for(const P of[A2,B2]){ctx.moveTo(P[0]-tx,P[1]-ty);ctx.lineTo(P[0]+tx,P[1]+ty);}
-  ctx.stroke();
-  let ang=Math.atan2(uy,ux);if(Math.cos(ang)<-1e-6)ang+=Math.PI;
-  const m=midp(A2,B2);ctx.save();ctx.translate(m[0],m[1]);ctx.rotate(ang);
-  if(hp&&hp<4){ctx.restore();return;}// 字太小就不畫字
-  ctx.font=(hp?Math.min(hp,200):13)+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText(fmt(dist(e.a,e.b)),0,hp?-hp*0.4:-3);ctx.restore();
+  const g=dimPrims(e);if(!g)return;ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=width&&width>2?width:1;ctx.lineCap='butt';ctx.beginPath();
+  for(const[p,q]of g.S){const P=toS(p),Q=toS(q);ctx.moveTo(P[0],P[1]);ctx.lineTo(Q[0],Q[1]);}ctx.stroke();
+  const hp=g.h*st.view.s;if(hp<4)return;// 字太小就不畫字
+  const T=toS(g.tp);ctx.save();ctx.translate(T[0],T[1]);ctx.rotate(-g.ang);ctx.font=Math.min(hp*1.2,240).toFixed(1)+'px '+FONT;ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillText(g.txt,0,0);ctx.restore();
 }
 function drawSnapMark(s){
   const[x,y]=toS(s.p),r=6;ctx.strokeStyle='#ffcc00';ctx.lineWidth=2;ctx.lineCap='butt';ctx.beginPath();
