@@ -2884,7 +2884,7 @@ function buildDXF(only){
   // 2026-12-02：存檔的範圍寫進檔頭和 *ACTIVE 視窗，電腦用 CAD 打開就直接看到畫的東西（不用再 ZOOM E）
   let X0=Infinity,Y0=Infinity,X1=-Infinity,Y1=-Infinity;for(const e of ents){let b=null;try{b=entBox(e);}catch(_){}if(!b||!b.every(isFinite))continue;if(b[0]<X0)X0=b[0];if(b[1]<Y0)Y0=b[1];if(b[2]>X1)X1=b[2];if(b[3]>Y1)Y1=b[3];}
   const hasX=X0<=X1;if(!hasX){X0=Y0=0;X1=Y1=1;}
-  w(0,'SECTION');w(2,'HEADER');w(9,'$ACADVER');w(1,'AC1009');w(9,'$DWGCODEPAGE');w(3,'ANSI_950');w(9,'$LTSCALE');w(40,nf(st.ltscale));
+  w(0,'SECTION');w(2,'HEADER');w(9,'$ACADVER');w(1,'AC1009');w(9,'$DWGCODEPAGE');w(3,'ANSI_950');w(9,'$LTSCALE');w(40,nf(st.ltscale));w(9,'$PLINEGEN');w(70,1);
   w(9,'$EXTMIN');w(10,nf(X0));w(20,nf(Y0));w(30,0);w(9,'$EXTMAX');w(10,nf(X1));w(20,nf(Y1));w(30,0);w(0,'ENDSEC');
   w(0,'SECTION');w(2,'TABLES');
   if(hasX){const AR=1.6,cx=(X0+X1)/2,cy=(Y0+Y1)/2,hh=Math.max(Y1-Y0,(X1-X0)/AR,1)*1.05;
@@ -2932,7 +2932,7 @@ function buildDXF(only){
         ln(A2,B2);const tx=(ux+nx)/Math.SQRT2*h*0.5,ty=(uy+ny)/Math.SQRT2*h*0.5;for(const P of[A2,B2])ln([P[0]-tx,P[1]-ty],[P[0]+tx,P[1]+ty]);
         let ang=Math.atan2(uy,ux);if(Math.cos(ang)<-1e-6)ang+=Math.PI;const m=midp(A2,B2),tp=[m[0]-Math.sin(ang)*h*0.4,m[1]+Math.cos(ang)*h*0.4];
         head('TEXT',e);pt(10,tp);w(40,nf(h));w(1,fmt(L));w(50,nf(normA(deg(ang))));w(7,'STANDARD');w(72,1);pt(11,tp);break;}
-      case'pline':case'ink':head('POLYLINE',e);w(66,1);pt(10,[OX,OY]);w(70,e.closed?1:0);
+      case'pline':case'ink':head('POLYLINE',e);w(66,1);pt(10,[OX,OY]);w(70,(e.closed?1:0)|128);// 128＝線型連續產生（同 PLINEGEN＝1；2026-12-02 使用者：不然 CAD 每個頂點線型重新起頭）
         if(e.av)e.av.forEach((p,i)=>{w(0,'VERTEX');w(8,lyN(e));pt(10,p);if(e.bu&&e.bu[i])w(42,nf(e.bu[i]));w(70,0);});
         else for(const p of e.pts){w(0,'VERTEX');w(8,lyN(e));pt(10,p);w(70,0);}w(0,'SEQEND');w(8,lyN(e));break;
       case'circle':head('CIRCLE',e);pt(10,e.o);w(40,nf(e.r));break;
