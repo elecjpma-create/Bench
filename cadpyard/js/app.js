@@ -354,9 +354,62 @@ function updateCmdBar(){
   if(kp.shown===false&&cmd.keypad||kp.hidden&&cmd.keypad)add('⌨',()=>{kp.hidden=false;kp.show();updateCmdBar();});
   if(cmd.pts&&cmd.pts.length)add('↶',cmdUndoPt);
   if(cmd.extraBtns)for(const x of cmd.extraBtns())add(x.t,x.f,x.c);
+  if(cmd.kind==='points'&&GEO_OK.test(cmd.name||'')&&!cmd.geo){add('交會',()=>geoStart('x'),'mode');add('支距',()=>geoStart('o'),'mode');}
   add('✗',cancelCmd);add('✓',cmdOk,'ok');
   bar.style.display='flex';
 }
+
+/* ---------- 交會、支距取點（2026-12-03）：在要點一點的指令裡用，算出來的點交給原本的指令；自動留量距標註（C 單箭頭；支距的支距段用 A 兩端箭頭）
+   交會：點已知點 1 → 輸入距離 ✓ → 點已知點 2 → 輸入距離 ✓ → 兩個交點時點靠近的那個
+   支距：點已知點 → 輸入距離 ✓ → 點基準線（線、聚合線、圓、弧）→ 圓和基準線的交點＝垂足（多個時點靠近的）→ 輸入支距、點要量的那一側（0＝就在線上）✓ */
+const GEO_OK=/^(pline|line|ins|text|leader|circle|spline|polygon|arc)$/;
+function geoCirLine(c,r,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],fx=a[0]-c[0],fy=a[1]-c[1],A=dx*dx+dy*dy,B=2*(fx*dx+fy*dy),C=fx*fx+fy*fy-r*r,D=B*B-4*A*C;if(A<1e-18||D<0)return[];
+  const q=Math.sqrt(D),R=[];for(const t of[(-B-q)/(2*A),(-B+q)/(2*A)])if(t>=-1e-9&&t<=1+1e-9)R.push({p:[a[0]+t*dx,a[1]+t*dy],u:[dx/Math.sqrt(A),dy/Math.sqrt(A)]});return R;}
+function geoCirCir(c1,r1,c2,r2){const d=dist(c1,c2);if(d<1e-12||d>r1+r2+1e-9||d<Math.abs(r1-r2)-1e-9)return[];const a=(r1*r1-r2*r2+d*d)/(2*d),h=Math.sqrt(Math.max(0,r1*r1-a*a)),ux=(c2[0]-c1[0])/d,uy=(c2[1]-c1[1])/d,m=[c1[0]+a*ux,c1[1]+a*uy];
+  return h<1e-9?[m]:[[m[0]-uy*h,m[1]+ux*h],[m[0]+uy*h,m[1]-ux*h]];}
+// 圓（已知點 c、距離 r）和基準線 e 的交點，各附基準線在那裡的方向 u
+function geoOnBase(c,r,e){if(e.t==='line')return geoCirLine(c,r,e.a,e.b);
+  if(e.t==='pline'||e.t==='ink'){const P=e.pts,R=[];for(let i=1;i<P.length;i++)R.push(...geoCirLine(c,r,P[i-1],P[i]));if(e.closed&&P.length>2)R.push(...geoCirLine(c,r,P[P.length-1],P[0]));return R;}
+  if(e.t==='circle'||e.t==='arc'){return geoCirCir(c,r,e.o,e.r).filter(p=>{if(e.t!=='arc')return true;const a=normA(deg(Math.atan2(p[1]-e.o[1],p[0]-e.o[0]))),a0=normA(deg(e.a0)),a1=normA(deg(e.a1));return a0<=a1?a>=a0-1e-6&&a<=a1+1e-6:a>=a0-1e-6||a<=a1+1e-6;})
+    .map(p=>{const t=Math.atan2(p[1]-e.o[1],p[0]-e.o[0]);return{p,u:[-Math.sin(t),Math.cos(t)]};});}
+  return[];}
+function geoStart(mode){const outer=cmd;if(!outer)return;const h=geoCmd(mode,outer);cmd=h;cur=null;kp.unlockAll();kp.setMode('xy');extAcq=[];refreshCmd();}
+function geoCmd(mode,outer){const X=mode==='x';return pointsCmd({name:'geo',geo:true,keypad:'xy',st:0,K:[],D:[],cand:null,base:null,foot:null,live:false,
+  base(){return null;},
+  stepDist(){this.live=true;kp.setMode('d');kp.clearFor&&kp.clearFor('D');},
+  stepPick(){this.live=false;kp.setMode('xy');},
+  hint(){const s=this.st,nm=X?'交會':'支距';
+    if(X)return[[`交會：點已知點 1（屋角等，可鎖點）`,`交會：輸入已知點 1 到目標的距離，按 ✓`,`交會：點已知點 2`,`交會：輸入已知點 2 到目標的距離，按 ✓`,`交會：有兩個交點，點要的那一個`][s],s===0||s===2?!!cur:false];
+    return[[`支距：點已知點（屋角等，可鎖點）`,`支距：輸入已知點到基準線上那一點（垂足）的距離，按 ✓`,`支距：點基準線（路邊線等）`,`支距：交點不只一個，點要的那一個`,`支距：輸入支距（垂直量出去的距離，0＝就在線上），手指點要量的那一側，再按 ✓`][s],s===0||s===4?!!cur:false];},
+  onPoint(p){const s=this.st;
+    if(X){if(s===0||s===2){this.K.push(p);this.st++;this.stepDist();return;}
+      if(s===4){let b=this.cand[0];for(const c of this.cand)if(dist(c,p)<dist(b,p))b=c;this.done([b]);return;}toast('先輸入距離再按 ✓');return;}
+    if(s===0){this.K.push(p);this.st=1;this.stepDist();return;}
+    if(s===2){const e=pickEnt(p,x=>/^(line|pline|ink|circle|arc)$/.test(x.t));if(!e){toast('這裡沒有可以當基準線的線');return;}
+      const R=geoOnBase(this.K[0],this.D[0],e);if(!R.length){toast(`半徑 ${fmt(this.D[0])} 的圓碰不到這條線`);return;}this.baseE=e;
+      if(R.length===1){this.foot=R[0];this.st=4;this.stepDist();this.live=true;return;}this.cand=R;this.st=3;return;}
+    if(s===3){let b=this.cand[0];for(const c of this.cand)if(dist(c.p,p)<dist(b.p,p))b=c;this.foot=b;this.cand=null;this.st=4;this.stepDist();return;}
+    if(s===4){this.side=p;this.finishO();return;}},
+  ok(){const s=this.st;const v=kp.num('D');
+    if(X&&(s===1||s===3)){if(!(v>0)){toast('距離要大於 0');return;}this.D.push(v);
+      if(s===1){this.st=2;this.stepPick();return;}const R=geoCirCir(this.K[0],this.D[0],this.K[1],this.D[1]);if(!R.length){toast('兩個圓沒有交點：距離太短或太長');this.D.pop();return;}
+      if(R.length===1){this.done(R);return;}this.cand=R;this.st=4;this.stepPick();return;}
+    if(!X&&s===1){if(!(v>0)){toast('距離要大於 0');return;}this.D.push(v);this.st=2;this.stepPick();return;}
+    if(!X&&s===4){this.side=cur?cur.p:this.side;this.finishO();return;}},
+  offPt(){const f=this.foot,v=kp.num('D')||0,u=f.u;let nx=-u[1],ny=u[0];const sd=this.side||(cur&&cur.p);if(sd&&(sd[0]-f.p[0])*nx+(sd[1]-f.p[1])*ny<0){nx=-nx;ny=-ny;}return[[f.p[0]+nx*v,f.p[1]+ny*v],v];},
+  finishO(){const[P,v]=this.offPt();if(v<0){toast('支距不能是負的');return;}this.done([P],v);},
+  done(R,v){const P=R[0],d=dimSet(),mk=(a,b,sty)=>addEnt({t:'dim',a:a.slice(),b:b.slice(),off:0,h:d.h,pr:d.pr,sty});snapshot();
+    if(X){mk(this.K[0],P,'C');mk(this.K[1],P,'C');}else{mk(this.K[0],this.foot.p,'C');if(v>1e-9)mk(this.foot.p,P,'A');}saveDraw();
+    cmd=outer;cur=null;kp.unlockAll();kp.setMode(outer.keypad||'la');toast(X?`交會點：E ${fmt(P[0])}　N ${fmt(P[1])}`:`支距點：E ${fmt(P[0])}　N ${fmt(P[1])}`,2500);outer.onPoint(P.slice());refreshCmd();schedule();},
+  cancel(){cmd=outer;cur=null;kp.unlockAll();kp.setMode(outer.keypad||'la');refreshCmd();return false;},
+  preview(){const s=st.view.s,dash=()=>{ctx.setLineDash([6,5]);},C=(c,r)=>{const q=toS(c);ctx.beginPath();ctx.arc(q[0],q[1],r*s,0,Math.PI*2);ctx.stroke();};
+    ctx.save();ctx.strokeStyle='#ffcc00';ctx.lineWidth=1.5;dash();
+    this.K.forEach((k,i)=>{const r=this.D[i]!=null?this.D[i]:(this.live&&this.st===(X?i*2+1:1)?kp.num('D'):null);if(r>0)C(k,r);});
+    ctx.setLineDash([]);ctx.fillStyle='#ffcc00';for(const k of this.K){const q=toS(k);ctx.fillRect(q[0]-3,q[1]-3,6,6);}
+    const pts=this.cand?this.cand.map(c=>c.p||c):[];for(const p of pts){const q=toS(p);ctx.beginPath();ctx.arc(q[0],q[1],7,0,Math.PI*2);ctx.stroke();}
+    if(!X&&this.foot){const q=toS(this.foot.p);ctx.beginPath();ctx.arc(q[0],q[1],5,0,Math.PI*2);ctx.stroke();if(this.st===4){const[P]=this.offPt(),r=toS(P);ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(r[0],r[1]);ctx.stroke();ctx.beginPath();ctx.arc(r[0],r[1],6,0,Math.PI*2);ctx.stroke();}}
+    ctx.restore();}
+});}
 
 /* --- 點選類指令的共同骨架 --- */
 function pointsCmd(o){return Object.assign({kind:'points',keypad:'la',pts:[],base(){return this.pts.length?this.pts[this.pts.length-1]:null;}},o);}
