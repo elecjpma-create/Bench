@@ -1874,9 +1874,12 @@ function buildTabs(){
     b.onclick=()=>{if(Array.isArray(act)){if(tab===k){closePanel();return;}openPanel(k,act);b.scrollIntoView({inline:'nearest',block:'nearest'});}else act();updateUI();};t.appendChild(b);}
   tabsFade();t.onscroll=tabsFade;
 }
+// 重複指令（2026-12-04）：像 CAD 按 Enter 重跑上一個指令；只記繪製、編輯、測量（檢查、生活資訊是開關，不算）
+const REP_TABS=['draw','edit','meas'];let lastCmd=null;
+function repeatCmd(){if(!lastCmd)return;const c=lastCmd.f();if(c)startCmd(c);updateUI();}
 function openPanel(k,items){
   tab=k;const p=$('panel');p.innerHTML='';
-  for(const[ik,n,f]of items){const b=document.createElement('button');b.innerHTML=svg(ik)+`<span>${n}</span>`;b.onclick=()=>{closePanel();const c=f();if(c)startCmd(c);};p.appendChild(b);}
+  for(const[ik,n,f]of items){const b=document.createElement('button');b.innerHTML=svg(ik)+`<span>${n}</span>`;b.onclick=()=>{closePanel();if(REP_TABS.includes(k))lastCmd={n,f};const c=f();if(c)startCmd(c);};p.appendChild(b);}
   p.style.display='grid';kp.hide();updateUI();
 }
 // 分頁列：小手機排不下時可以左右滑，右邊（或左邊）還有分頁就在邊緣淡出提示
@@ -2295,12 +2298,14 @@ $('lyNone').onclick=()=>{impLayers.forEach(l=>offLy.add(l.name));syncHid();fillL
 
 /* ---------- 點到物件時：關閉這個圖層／到圖層列表找它 ---------- */
 function updSelBar(){const b=$('selBar');if(!b)return;const show=!cmd;b.style.display=show?'flex':'none';if(!show)return;
+  $('selRep').style.display=lastCmd?'':'none';if(lastCmd)$('selRep').textContent='↻ '+lastCmd.n;$('selBox').style.borderRadius=lastCmd?'0':'';
   $('selLasso').style.display=boxArm?'':'none';$('selLasso').textContent=st.boxLasso?'套索':'矩形';$('selLasso').classList.toggle('on',!!st.boxLasso);
   $('selBox').textContent=boxArm?(st.boxLasso?'框選：拖曳圈範圍':'框選：拖曳畫框'):'框選';$('selBox').classList.toggle('on',boxArm);$('selLock').textContent=st.lockBase?'底圖已鎖':'鎖定底圖';$('selLock').classList.toggle('on',!!st.lockBase);
   $('selClr').style.display=selSet.size?'':'none';$('selClr').textContent=`清除（${selCount()}）`;$('selTh').style.display=[...selSet].some(e=>!e.imp&&(e.t==='text'||e.t==='dim'))?'':'none';$('selOff').style.display=$('selList').style.display=selE?'':'none';}
 function lockBaseToggle(){st.lockBase=!st.lockBase;saveSettings();if(st.lockBase){let n=0;for(const e of [...selSet])if(e.imp){selSet.delete(e);n++;}if(selE&&selE.imp)selE=[...selSet].pop()||null;}
   toast(st.lockBase?'底圖已鎖定：選取、框選只會選到自己畫的':'底圖解鎖：可以選到底圖',2200);updSelBar();schedule();}
 $('selLock').onclick=lockBaseToggle;
+$('selRep').onclick=repeatCmd;
 $('selBox').onclick=()=>{boxArm=!boxArm;updSelBar();if(boxArm)toast(tickOn?'拖曳框起來：框裡的一次勾選（全部勾過的話整批取消）':st.boxLasso?'套索：按住拖出範圍，放開自動封口，選整個在裡面的（累加）':'拖曳畫框：往右拉選框內的、往左拉碰到就選（累加）',2500);};
 $('selLasso').onclick=()=>{st.boxLasso=!st.boxLasso;saveSettings();updSelBar();toast(st.boxLasso?'套索：按住拖出任意形狀':'矩形框選',1500);};
 // 改字高（2026-12-02）：選到的自己的文字、標註一起改；文字對齊點不動，標註的線不動
