@@ -1874,9 +1874,12 @@ function buildTabs(){
     b.onclick=()=>{if(Array.isArray(act)){if(tab===k){closePanel();return;}openPanel(k,act);b.scrollIntoView({inline:'nearest',block:'nearest'});}else act();updateUI();};t.appendChild(b);}
   tabsFade();t.onscroll=tabsFade;
 }
+// 重複指令（2026-12-04）：像 CAD 按 Enter 重跑上一個指令；只記繪製、編輯、測量（檢查、生活資訊是開關，不算）
+const REP_TABS=['draw','edit','meas'];let lastCmd=null;
+function repeatCmd(){if(!lastCmd)return;const c=lastCmd.f();if(c)startCmd(c);updateUI();}
 function openPanel(k,items){
   tab=k;const p=$('panel');p.innerHTML='';
-  for(const[ik,n,f]of items){const b=document.createElement('button');b.innerHTML=svg(ik)+`<span>${n}</span>`;b.onclick=()=>{closePanel();const c=f();if(c)startCmd(c);};p.appendChild(b);}
+  for(const[ik,n,f]of items){const b=document.createElement('button');b.innerHTML=svg(ik)+`<span>${n}</span>`;b.onclick=()=>{closePanel();if(REP_TABS.includes(k))lastCmd={n,f};const c=f();if(c)startCmd(c);};p.appendChild(b);}
   p.style.display='grid';kp.hide();updateUI();
 }
 // 分頁列：小手機排不下時可以左右滑，右邊（或左邊）還有分頁就在邊緣淡出提示
@@ -2295,12 +2298,14 @@ $('lyNone').onclick=()=>{impLayers.forEach(l=>offLy.add(l.name));syncHid();fillL
 
 /* ---------- 點到物件時：關閉這個圖層／到圖層列表找它 ---------- */
 function updSelBar(){const b=$('selBar');if(!b)return;const show=!cmd;b.style.display=show?'flex':'none';if(!show)return;
+  $('selRep').style.display=lastCmd?'':'none';if(lastCmd)$('selRep').textContent='↻ '+lastCmd.n;$('selBox').style.borderRadius=lastCmd?'0':'';
   $('selLasso').style.display=boxArm?'':'none';$('selLasso').textContent=st.boxLasso?'套索':'矩形';$('selLasso').classList.toggle('on',!!st.boxLasso);
   $('selBox').textContent=boxArm?(st.boxLasso?'框選：拖曳圈範圍':'框選：拖曳畫框'):'框選';$('selBox').classList.toggle('on',boxArm);$('selLock').textContent=st.lockBase?'底圖已鎖':'鎖定底圖';$('selLock').classList.toggle('on',!!st.lockBase);
   $('selClr').style.display=selSet.size?'':'none';$('selClr').textContent=`清除（${selCount()}）`;$('selTh').style.display=[...selSet].some(e=>!e.imp&&(e.t==='text'||e.t==='dim'))?'':'none';$('selOff').style.display=$('selList').style.display=selE?'':'none';}
 function lockBaseToggle(){st.lockBase=!st.lockBase;saveSettings();if(st.lockBase){let n=0;for(const e of [...selSet])if(e.imp){selSet.delete(e);n++;}if(selE&&selE.imp)selE=[...selSet].pop()||null;}
   toast(st.lockBase?'底圖已鎖定：選取、框選只會選到自己畫的':'底圖解鎖：可以選到底圖',2200);updSelBar();schedule();}
 $('selLock').onclick=lockBaseToggle;
+$('selRep').onclick=repeatCmd;
 $('selBox').onclick=()=>{boxArm=!boxArm;updSelBar();if(boxArm)toast(tickOn?'拖曳框起來：框裡的一次勾選（全部勾過的話整批取消）':st.boxLasso?'套索：按住拖出範圍，放開自動封口，選整個在裡面的（累加）':'拖曳畫框：往右拉選框內的、往左拉碰到就選（累加）',2500);};
 $('selLasso').onclick=()=>{st.boxLasso=!st.boxLasso;saveSettings();updSelBar();toast(st.boxLasso?'套索：按住拖出任意形狀':'矩形框選',1500);};
 // 改字高（2026-12-02）：選到的自己的文字、標註一起改；文字對齊點不動，標註的線不動
@@ -2666,16 +2671,25 @@ $('addrFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy(tru
   toast(`門牌資料已載入（瘦身 ${(r.from/1e6).toFixed(1)}→${(r.to/1e6).toFixed(1)} M 字）`,3000);}finally{busy(false);}};
 function addrText(bytes){try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){return new TextDecoder('big5').decode(bytes);}}
 function addrCols(t){const H=t.slice(0,t.indexOf('\n')).split(',').map(s=>s.replace(/^"|"$/g,'').trim());const col=re=>H.findIndex(h=>re.test(h));
-  return{X:col(/x_3826|橫坐標|橫座標/i),Y:col(/y_3826|縱坐標|縱座標/i),S:col(/street|^road$|街路段|街_路段|路段/i),A:col(/^area$|地區/i),L:col(/^lane$|^巷$/i),B:col(/^alley$|^弄$/i),N:col(/^number$|門牌號|^號$/i)};}
+  return{X:col(/x_3826|橫坐標|橫座標/i),Y:col(/y_3826|縱坐標|縱座標/i),S:col(/street|^road$|街路段|街_路段|路段/i),A:col(/^area$|地區/i),L:col(/^lane$|^巷$/i),B:col(/^alley$|^弄$/i),N:col(/^number$|門牌號|^號$/i),F:col(/^fl$/i)};}
 /** 逐行走一份 CSV（跳過表頭） */
 function addrEach(raw,fn){const t=raw.charCodeAt(0)===0xFEFF?raw.slice(1):raw;const c=addrCols(t);let i=t.indexOf('\n');
   while(i>=0&&i<t.length){const j=t.indexOf('\n',i+1);const ln=t.slice(i+1,j<0?t.length:j);i=j;if(ln&&ln!=='\r')fn(ln.replace(/\r$/,'').split(','),c);}}
-/** 門牌瘦身：只留路段、地區、巷、弄、門牌號（去掉樓層）、整數公尺坐標；同一個門牌號只留一筆 */
-function addrSlim(raw){const seen=new Set(),out=['street,area,lane,alley,number,x_3826,y_3826'];const g=v=>String(v||'').replace(/^"|"$/g,'').trim();
+/** 門牌瘦身：只留路段、地區、巷、弄、門牌號（含「之○」，去掉樓層）、整數公尺坐標；同一個門牌號只留一筆。
+ *  2026-12-07：fl＝這個門牌最高樓層，只留 11 樓以上（10 樓以下好數、地下室不理）；原生 AddrSlim.java 同規則 */
+const ADDR_FL_MIN=11;
+function addrCnNum(t){if(/^[0-9０-９]+$/.test(t))return parseInt(t.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)),10);
+  let v=0,c=0;for(const ch of t){const d='零一二三四五六七八九'.indexOf(ch);if(d>=0)c=d;else if(ch==='十'){v+=(c||1)*10;c=0;}else if(ch==='百'){v+=(c||1)*100;c=0;}else return 0;}return v+c;}
+/** 「１號之３十二樓之１」→ {no:'１號之３',fl:12}；地下室、沒寫樓層 fl＝0 */
+function addrNoFl(s){const p=s.indexOf('號');if(p<0)return{no:s,fl:0};let no=s.slice(0,p+1),r=s.slice(p+1);const m=/^之[0-9０-９]+/.exec(r);if(m){no+=m[0];r=r.slice(m[0].length);}
+  const f=/^([零一二三四五六七八九十百0-9０-９]+)樓/.exec(r);return{no,fl:f?addrCnNum(f[1]):0};}
+function addrSlim(raw){const seen=new Map(),out=[];const g=v=>String(v||'').replace(/^"|"$/g,'').trim();
   addrEach(raw,(a,c)=>{const x=Math.round(+g(a[c.X])),y=Math.round(+g(a[c.Y]));if(!x||!y)return;
-    const k=[c.S,c.A,c.L,c.B].map(i=>i<0?'':g(a[i])).join(',');const no=c.N<0?'':g(a[c.N]).replace(/號.*$/,'號');
-    const q=no?k+','+no:k+'|'+Math.round(x/10)+','+Math.round(y/10);if(seen.has(q))return;seen.add(q);out.push(k+','+no+','+x+','+y);});
-  return out.join('\n');}
+    const k=[c.S,c.A,c.L,c.B].map(i=>i<0?'':g(a[i])).join(',');const nf=c.N<0?{no:'',fl:0}:addrNoFl(g(a[c.N]));const no=nf.no;
+    const fl=Math.max(nf.fl,c.F>=0?(+g(a[c.F])||0):0);// 已經瘦過的檔（有 fl 欄）再匯入：沿用
+    const q=no?k+','+no:k+'|'+Math.round(x/10)+','+Math.round(y/10);const i=seen.get(q);
+    if(i!=null){if(fl>out[i][1])out[i][1]=fl;return;}seen.set(q,out.length);out.push([k+','+no+','+x+','+y,fl]);});
+  return['street,area,lane,alley,number,x_3826,y_3826,fl',...out.map(([l,f])=>l+','+(f>=ADDR_FL_MIN?f:''))].join('\n');}
 /** 只取圖面範圍（外擴 300m）裡的門牌，建格網 */
 function addrBuild(x0,y0,x1,y1){const key=[x0,y0,x1,y1].map(v=>Math.round(v)).join(',');if(addrIdx&&addrIdx.key===key)return addrIdx;
   const G=new Map(),C=100,all=new Set();const P0=x0-300,P1=x1+300,Q0=y0-300,Q1=y1+300;
@@ -2688,12 +2702,12 @@ function addrBuild(x0,y0,x1,y1){const key=[x0,y0,x1,y1].map(v=>Math.round(v)).jo
     const full=(st||ar)+(la?la+(/\d$/.test(la)?'巷':''):'');const g=Math.floor(x/C)+','+Math.floor(y/C);let l=G.get(g);if(!l)G.set(g,l=[]);l.push({x,y,T,full});});
   return addrIdx={key,G,C,all};}
 /** 門牌點（顯示用）：全部門牌的格網，50m 一格 */
-function addrDots(){const lb=lifeBox(),bk=lb?lb.join(','):'';if(addrDot&&addrDot.bk===bk)return addrDot;const G=new Map(),C=50,X=[],Y=[],L=[];
+function addrDots(){const lb=lifeBox(),bk=lb?lb.join(','):'';if(addrDot&&addrDot.bk===bk)return addrDot;const G=new Map(),C=50,X=[],Y=[],L=[],FL=[];
   const B=lb?[lb[0]-300,lb[1]-300,lb[2]+300,lb[3]+300]:null;// 有開圖：只建圖附近的門牌（2026-12-02 省記憶體）
   if(addrRaw)for(const raw of addrRaw)addrEach(raw,(a,c)=>{const x=+a[c.X],y=+a[c.Y];if(!x||!y)return;if(B&&(x<B[0]||x>B[2]||y<B[1]||y>B[3]))return;
     const s=addrFw(a[c.S]),ar=c.A>=0?addrFw(a[c.A]):'',la=c.L>=0?addrFw(a[c.L]):'',al=c.B>=0?addrFw(a[c.B]):'',no=c.N>=0?addrFw(a[c.N]):'';
-    const k=X.length;X.push(x);Y.push(y);L.push(s+(ar&&ar!==s?ar:'')+la+al+no);const g=Math.floor(x/C)*1e6+Math.floor(y/C);let l=G.get(g);if(!l)G.set(g,l=[]);l.push(k);});
-  return addrDot={G,C,X,Y,L,bk};}
+    const fl=c.F>=0?+a[c.F]||0:0;const k=X.length;X.push(x);Y.push(y);L.push(s+(ar&&ar!==s?ar:'')+la+al+no+(fl?`　${fl}F`:''));FL.push(fl);const g=Math.floor(x/C)*1e6+Math.floor(y/C);let l=G.get(g);if(!l)G.set(g,l=[]);l.push(k);});
+  return addrDot={G,C,X,Y,L,FL,bk};}
 function addrDotsIn(x0,y0,x1,y1,max){const D=addrDots(),o=[];for(let i=Math.floor(x0/D.C);i<=Math.floor(x1/D.C);i++)for(let j=Math.floor(y0/D.C);j<=Math.floor(y1/D.C);j++){
     for(const k of D.G.get(i*1e6+j)||[]){const x=D.X[k],y=D.Y[k];if(x>=x0&&x<=x1&&y>=y0&&y<=y1){o.push(k);if(o.length>max)return null;}}}return o;}
 /** 門牌只顯示在底圖的圖框（圖幅）範圍內：圖框圖層每條線的外框（>50m）聯集；圖上沒有圖框就回傳 null（全部顯示） */
@@ -2719,11 +2733,15 @@ function drawAddr(){if(addrShow&&addrMeta.size)addrEnsure();if(!addrShow||!addrR
   if(F){K=[];for(const k of F){const x=D.X[k],y=D.Y[k];if(x>=a[0]&&x<=b[0]&&y>=a[1]&&y<=b[1]){K.push(k);if(K.length>30000)return;}}}// 有圖框：只畫圖框裡的，拉遠也畫
   else{if((b[0]-a[0])*(b[1]-a[1])>4e6)return;K=addrDotsIn(a[0],a[1],b[0],b[1],30000);if(!K)return;}// 沒有圖框：拉太遠（超過約 2km×2km）不畫
   ctx.save();ctx.fillStyle='#ff9f1c';ctx.strokeStyle=st.bg==='white'?'#7a4300':'#1a1206';ctx.lineWidth=1;
-  ctx.beginPath();for(const k of K){const q=toS([D.X[k],D.Y[k]]);ctx.moveTo(q[0]+3,q[1]);ctx.arc(q[0],q[1],3,0,TAU);}ctx.fill();ctx.stroke();ctx.restore();}// 全部的點合成一條路徑，一次填色、一次描邊
+  ctx.beginPath();for(const k of K){const q=toS([D.X[k],D.Y[k]]);ctx.moveTo(q[0]+3,q[1]);ctx.arc(q[0],q[1],3,0,TAU);}ctx.fill();ctx.stroke();ctx.restore();
+  if(addrHl){const q=toS([addrHl.x,addrHl.y]);ctx.save();ctx.font='bold 16px sans-serif';ctx.textBaseline='middle';ctx.lineWidth=4;ctx.strokeStyle=st.bg==='white'?'#fff':'#000';ctx.fillStyle='#ff9f1c';ctx.strokeText(addrHl.t,q[0]+7,q[1]);ctx.fillText(addrHl.t,q[0]+7,q[1]);ctx.restore();}}// 全部的點合成一條路徑，一次填色、一次描邊
 /** 點門牌點：顯示這個位置（1m 內）所有門牌 */
-function addrTap(sp){if(!addrShow||!addrRaw||st.view.s<ADDR_MIN_S)return false;const w=toW(sp),r=16/st.view.s;let K=addrDotsIn(w[0]-r,w[1]-r,w[0]+r,w[1]+r,500);if(!K||!K.length)return false;const F=addrFrames();if(F){const f=new Set(F);K=K.filter(k=>f.has(k));if(!K.length)return false;}
+/** 點到 11 樓以上的門牌：點旁邊寫最高樓層（2026-12-07），點別的地方就收掉 */
+let addrHl=null;
+function addrTap(sp){if(addrHl){addrHl=null;schedule();}if(!addrShow||!addrRaw||st.view.s<ADDR_MIN_S)return false;const w=toW(sp),r=16/st.view.s;let K=addrDotsIn(w[0]-r,w[1]-r,w[0]+r,w[1]+r,500);if(!K||!K.length)return false;const F=addrFrames();if(F){const f=new Set(F);K=K.filter(k=>f.has(k));if(!K.length)return false;}
   const D=addrDots();let bk=-1,bd=1e18;for(const k of K){const d=Math.hypot(D.X[k]-w[0],D.Y[k]-w[1]);if(d<bd){bd=d;bk=k;}}if(bd>r)return false;
-  const same=K.filter(k=>Math.hypot(D.X[k]-D.X[bk],D.Y[k]-D.Y[bk])<1).map(k=>D.L[k]);setHint([...new Set(same)].join('、'),true);return true;}
+  const sk=K.filter(k=>Math.hypot(D.X[k]-D.X[bk],D.Y[k]-D.Y[bk])<1),same=sk.map(k=>D.L[k]);setHint([...new Set(same)].join('、'),true);
+  const fl=Math.max(0,...sk.map(k=>D.FL[k]||0));addrHl=fl?{x:D.X[bk],y:D.Y[bk],t:fl+'F'}:null;schedule();return true;}
 /** 圖上道路路名（942／944 道路、橋圖層的文字）和附近門牌比對 */
 function addrCheck(){if(!addrRaw)return[];const R=[];const txt=[];let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;
   for(const e of imp){if(e.t!=='text'||!e.p||!/^a?94[24]|道路|路名/.test(e.ly))continue;const raw=addrFw((e.lines||[]).join(''));
