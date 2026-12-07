@@ -613,13 +613,15 @@ function areaCheck(lines,points,opt){
     if(gateIn){if((opt.rnames||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1])))continue;
       if(f.area<3||rl(AR_GATE)>f.per*0.5||2*f.area/f.per<0.5)continue;// 門的圖例自己圍出來的小格、雙線圍牆中間的細縫不算
       if(rl(AR_ADD)>0||rl(AR_TEMP)>=f.per*0.5||rl(AR_STAIR)>0||rl(AR_WALK)+rl(AR_ROAD)>=f.per*0.2)continue;}
-    else if(rl(AR_ADD)>0||rl(AR_TEMP)>=f.per*0.5||rl(AR_STAIR)>0||rl(AR_WALK)+rl(AR_ROAD)>=f.per*0.2||rl(AR_HOUSE)<f.per*0.5)continue;
+    // 2026-12-07 使用者：圍成一個面就要有地物，不再要求房屋線過半；不到 1m 寬的細縫（圖例放不下）不報；道路（路線過半、或有路名）、水域不用地物
+    else if(rl(AR_ADD)>0||rl(AR_TEMP)>=f.per*0.5||rl(AR_STAIR)>0||rl(AR_WALK)+rl(AR_ROAD)>=f.per*0.5||rl(AR_WATER)>=f.per*0.5||2*f.area/f.per<1
+      ||(opt.rnames||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1])))continue;
     {// 區裡面浮著的島（沒接到外圈的封閉線，例如增建圈）也是這區的邊界，一起算
       let per=f.per;const rr={};const ri=b=>(f.rl[b]||0)+(rr[b]||0);
       for(const g of F){if(g===f||g.area>=f.area||g.bb[0]<f.bb[0]||g.bb[2]>f.bb[2]||g.bb[1]<f.bb[1]||g.bb[3]>f.bb[3])continue;
         if(!arInRing(f.ring,g.ring[0],g.ring[1]))continue;
         per+=g.per;for(const k in g.rl)rr[k]=(rr[k]||0)+g.rl[k];}
-      if(per>f.per&&(ri(AR_ADD)>0||ri(AR_TEMP)>=per*0.5||ri(AR_STAIR)>0||ri(AR_WALK)+ri(AR_ROAD)>=per*0.2||(!gateIn&&(ri(AR_GATE)>0||ri(AR_HOUSE)<per*0.5))))continue;}
+      if(per>f.per&&(ri(AR_ADD)>0||ri(AR_TEMP)-(rr[AR_TEMP]||0)>=f.per*0.5||ri(AR_STAIR)>0||ri(AR_WALK)+ri(AR_ROAD)>=per*0.5||(!gateIn&&ri(AR_GATE)>0)))continue;}
     if(stairIn(f))continue;// 裡面有樓梯方向線（箭頭、樓梯線）＝樓梯
     const c=arInner(f);put({x:c[0],y:c[1],type:'empty',msg:(gateIn?'門內':'')+`沒有屬性的區域（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`+(gateIn?'：門和門之間視為有範圍線，門內要放地物（空地、花圃…）':''),ring:f.ring});}
 
@@ -778,7 +780,7 @@ function areaCheck(lines,points,opt){
   for(const{c,f,sup,ad:only}of noFl){
     if(only){put({x:c[0],y:c[1],type:'nofloor',msg:`房屋線圍出的範圍只有增建註記（${only.join('、')}），沒有樓層註記（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`,ring:f.ring});continue;}
     // 這一區不報「沒有樓層註記」的話（樓梯間、已經報了沒有屬性），先前併進來的增建問題照原本報，不漏
-    if(stairIn(f)||marks.some(m=>m.type==='empty'&&m.x>=f.bb[0]&&m.x<=f.bb[2]&&m.y>=f.bb[1]&&m.y<=f.bb[3]&&arInRing(f.ring,m.x,m.y))){
+    if(stairIn(f)||2*f.area/f.per<1||marks.some(m=>m.type==='empty'&&m.x>=f.bb[0]&&m.x<=f.bb[2]&&m.y>=f.bb[1]&&m.y<=f.bb[3]&&arInRing(f.ring,m.x,m.y))){
       const ad=[];for(const m of sup){if(m.type==='addline'&&ad.some(q=>Math.hypot(q.x-m.x,q.y-m.y)<3))continue;if(m.type==='addline')ad.push(m);put(m);}continue;}
     const add=sup.length>0;
     put({x:c[0],y:c[1],type:'nofloor',msg:`房屋線圍出的範圍沒有房屋（樓層）註記${add?'，裡面的增建也沒有註記':''}（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`,ring:f.ring,nfa:add});}
