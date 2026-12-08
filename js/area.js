@@ -4,7 +4,7 @@
    ・圖框永遠不當地物邊界（G02）；接邊另外用「區域被圖框切開的兩側」和「線和圖框的交點」比對。
    ・房屋封閉只用房屋線（永久／臨時／建築中；七碼屋頂增建算永久），不借其他線、不借增建線。
    ・樓層衝突用房屋線自己圍出的區域判斷（分棟線、增建線都不算分界）。 */
-const AR_HOUSE=1,AR_ADD=2,AR_WALK=4,AR_ROAD=8,AR_WATER=16,AR_OTHER=32,AR_TEMP=64,AR_GATE=128,AR_STAIR=256,AR_FRAME=512,AR_FREE=1024,AR_LB=2048,AR_ELEV=4096,AR_WALL=8192,AR_Q=16384,AR_DITCH=32768;// Q＝立製無法判定的線（看不清楚時用來封閉房屋等）// LB＝地類界、田埂（不得自由線存在）；ELEV＝高架道路；WALL＝牆系（圍牆、柵欄…，臨時性房屋可借來封閉）
+const AR_HOUSE=1,AR_ADD=2,AR_WALK=4,AR_ROAD=8,AR_WATER=16,AR_OTHER=32,AR_TEMP=64,AR_GATE=128,AR_STAIR=256,AR_FRAME=512,AR_FREE=1024,AR_LB=2048,AR_ELEV=4096,AR_WALL=8192,AR_Q=16384,AR_DITCH=32768,AR_PBR=65536;// Q＝立製無法判定的線（看不清楚時用來封閉房屋等）// LB＝地類界、田埂（不得自由線存在）；ELEV＝高架道路；WALL＝牆系（圍牆、柵欄…，臨時性房屋可借來封閉）
 // HOUSE＝永久性房屋，TEMP＝建築中、臨時性（也要封閉）；FREE＝可以單獨懸空的線（圍牆、柵欄、籬、駁坎、土坎、堤…），端點不當缺口
 const AR_TEMPC=new Set(['93120','93130','9310200','9310300']);
 // 不當邊界也不當地物的圖層
@@ -53,7 +53,8 @@ function areaRole(name){
     if(/立體/.test(name)||code==='94229'&&suf==='B')return{b:AR_OTHER,a:code+suf,withH:true};// 可和永久建物同區
     return{b:AR_OTHER,a:code};}
   if(/分隔島|小徑/.test(name)||['94224','9421003','94216','94217','9420901','9420902'].includes(code))return{b:AR_OTHER};// 小徑（單線步道）也算分界
-  if(/陸橋|無障礙坡道/.test(name)||code==='9421007')return{b:AR_OTHER|AR_FREE};// 無障礙坡道不會封閉// 行人陸橋：橋頭小線段本來就懸空，不當道路
+  if(/陸橋/.test(name))return{b:AR_OTHER|AR_FREE|AR_PBR};// 行人陸橋：橋面不查地物（2026-12-09）
+  if(/無障礙坡道/.test(name)||code==='9421007')return{b:AR_OTHER|AR_FREE};// 無障礙坡道不會封閉// 行人陸橋：橋頭小線段本來就懸空，不當道路
   if(code.startsWith('942'))return(/人行道/.test(name)||code==='94218'||code==='9421006')?{b:AR_WALK}:{b:AR_ROAD};
   if(AR_FREEN.test(name)||code==='94436'||code==='94433'||code==='95134')return{b:AR_OTHER|AR_FREE};
   if(code.startsWith('944'))return/橋|涵/.test(name)?{b:AR_OTHER,wing:true}:{b:AR_OTHER};// 橋、涵的 45° 小翅膀不算
@@ -210,7 +211,7 @@ function arFaces(G,alive){
   for(let fi=0;fi<faces.length;fi++){const f=faces[fi];if(!(f.area>1e-9))continue;f2F[fi]=F.length;
     const ring=new Float64Array(f.hs.length*2);let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,per=0;const rl={};
     f.hs.forEach((h,i)=>{const a=hFrom(h),b=hTo(h);ring[2*i]=nX[a];ring[2*i+1]=nY[a];x0=Math.min(x0,nX[a]);y0=Math.min(y0,nY[a]);x1=Math.max(x1,nX[a]);y1=Math.max(y1,nY[a]);
-      const l=Math.hypot(nX[b]-nX[a],nY[b]-nY[a]);per+=l;const r=eR[h>>1];for(let bit=1;bit<=AR_DITCH;bit<<=1)if(r&bit)rl[bit]=(rl[bit]||0)+l;});
+      const l=Math.hypot(nX[b]-nX[a],nY[b]-nY[a]);per+=l;const r=eR[h>>1];for(let bit=1;bit<=AR_PBR;bit<<=1)if(r&bit)rl[bit]=(rl[bit]||0)+l;});
     // stRuns：邊界上階梯線分成幾段（2026-12-08）：前後兩條踏步線夾出來的一階＝2 段以上（兩側是欄杆也一樣）；只有一邊貼著階梯範圍線＝1 段
     let stRuns=0;{const n=f.hs.length,st=i=>(eR[f.hs[(i+n)%n]>>1]&AR_STAIR)>0;for(let i=0;i<n;i++)if(st(i)&&!st(i-1))stRuns++;}
     F.push({id:F.length,ring,hs:f.hs,area:f.area,bb:[x0,y0,x1,y1],per,rl,stRuns,kinds:new Map(),add:[],all:[],fl:[],fac:[]});}
@@ -232,7 +233,7 @@ function arPlace(T,points,G){
     if(p.add)f.add.push(p);else if(p.fac)f.fac.push(p);else if(p.k){f.all.push(p);if(p.fl)f.fl.push(p);if(!f.kinds.has(p.k))f.kinds.set(p.k,p);}};
   for(const p of points){if(G&&p._x==null){p._x=1;const n=G.nearSeg?G.nearSeg(p.x,p.y,0.005):null;// 5mm 內算壓在線上
       if(n){// 插入點剛好壓在線上：先放著，等兩側都有圖例了，再歸到已經有同種圖例的那一側
-        const q=[p.x-n.nx*n.d,p.y-n.ny*n.d];online.push({p,a:locate(q[0]+n.nx*0.01,q[1]+n.ny*0.01),b:locate(q[0]-n.nx*0.01,q[1]-n.ny*0.01)});continue;}}
+        const q=[p.x-n.nx*n.d,p.y-n.ny*n.d];p._on=1;online.push({p,a:locate(q[0]+n.nx*0.01,q[1]+n.ny*0.01),b:locate(q[0]-n.nx*0.01,q[1]-n.ny*0.01)});continue;}}
     put(p,locate(p.x,p.y));}
   for(const o of online){const p=o.p,has=k=>k>=0&&(p.k?F[k].kinds.has(p.k):p.add?F[k].add.length>0:false);
     const k=has(o.a)?o.a:has(o.b)?o.b:(p.fl||p.add)?(o.a>=0?o.a:o.b):-1;// 兩側都沒有同種圖例：地物圖例不算進任何一區（樓層、增建註記照樣歸一側）
@@ -355,7 +356,13 @@ function areaCheck(lines,points,opt){
     for(let i=Math.floor(b[0]/SG);i<=Math.floor(b[2]/SG);i++)for(let j=Math.floor(b[1]/SG);j<=Math.floor(b[3]/SG);j++){const c=stG.get(i+','+j);if(!c)continue;
       for(let k=0;k<c.length;k+=2){const x=c[k],y=c[k+1];if(x<b[0]||x>b[2]||y<b[1]||y>b[3]||!arInRing(f.ring,x,y)||arOnRing(f.ring,x,y,0.05)||holes&&(typeof holes==='function'?(holes=holes()):holes).some(h=>arInRing(h,x,y)||arOnRing(h,x,y,0.05)))continue;n++;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}}
     return n>=2&&Math.hypot(x1-x0,y1-y0)>=0.3*Math.hypot(b[2]-b[0],b[3]-b[1]);};
-  const cnt={};const put=(m)=>{cnt[m.type]=(cnt[m.type]||0)+1;mark(m);};const noFl=[],noFlK=new Map();// noFlK：房屋區（TH 面）編號→noFl 項目（2026-11-30：增建問題併進「沒有樓層註記」）
+  const cnt={};const put=(m)=>{cnt[m.type]=(cnt[m.type]||0)+1;mark(m);};
+  /* 範圍地物的圖例要放在範圍線圍起來的區裡（2026-12-09 使用者）：例如（空）放到圍牆外、沒有封閉的街道上，以前沒有任何一條會抓 */
+  // 只報旁邊 3m 內剛好有一區沒有地物的：不在封閉區的圖例很多是放在和街道連通的院子（另有「和道路相通」管），配上旁邊的空區才確定是放錯邊
+  const noFaceK=()=>{const dR=(r,x,y)=>{let m=Infinity;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){const ax=r[j],ay=r[j+1],dx=r[i]-ax,dy=r[i+1]-ay,L=dx*dx+dy*dy;let u=L?((x-ax)*dx+(y-ay)*dy)/L:0;u=u<0?0:u>1?1:u;m=Math.min(m,Math.hypot(ax+u*dx-x,ay+u*dy-y));}return m;};
+    for(const p of points){if(!p.k||p.k==='H'||p._f>=0||p._on)continue;
+      let best=null,bd=3;for(const f of emptyF){if(p.x<f.bb[0]-3||p.x>f.bb[2]+3||p.y<f.bb[1]-3||p.y>f.bb[3]+3)continue;const d=dR(f.ring,p.x,p.y);if(d<bd){bd=d;best=f;}}
+      if(best)put({x:p.x,y:p.y,type:'stray',msg:`圖例不在封閉範圍裡：${p.k}；旁邊 ${gapTxt(bd)}m 有一區（${best.area<10?best.area.toFixed(1):Math.round(best.area)} m²）沒有地物，可能要放那裡`,ring:best.ring});}};const noFl=[],noFlK=new Map();// noFlK：房屋區（TH 面）編號→noFl 項目（2026-11-30：增建問題併進「沒有樓層註記」）
 
   /* ---- 0. 土路路口封口：土路（鬆路面）的線頭接在道路、人行道等線上、路口沒封起來的，和對面土路線的線頭配對（12m 內、互為最近），補一條看不見的封口線（懸空的線頭不補，照樣報懸空） ---- */
   const roadTy=L=>{const n=L.nm||'';return/鬆路面|土路/.test(n)?'鬆路面':/人行道/.test(n)?'人行道':'道路';};
@@ -425,6 +432,14 @@ function areaCheck(lines,points,opt){
   for(const c of addFree){const ends=c.ends.filter(freeEnd);if(!ends.length)continue;put({x:nX[ends[0]],y:nY[ends[0]],type:'addline',msg:'增建線有自由端點（突出房屋、沒有接住）'});}
   const T=arFaces(G,alive),F=T.F,{f2F,faceOf,locate,hFrom}=T;
   const inside=arPlace(T,points,G);
+  /* 階梯本體（2026-12-09 使用者）：本體是最外圍的範圍線，裡面踏步線只是方向；多重偏移在頭尾留下不到 1m、或切成三角的小格也是階梯。
+     先認得一定是階梯的格（踏步夾出的一階、階梯線過半），再往隔著階梯線相鄰、面積不比它大的小格擴（頭尾的零頭） */
+  const stBody=new Set();
+  for(const f of F)if((f.rl[AR_STAIR]||0)>=f.per*0.5||f.stRuns>=2)stBody.add(f.id);
+  for(let it=0,add=1;add&&it<20;it++){add=0;
+    for(const f of F){if(stBody.has(f.id)||!f.rl[AR_STAIR]||f.area>60)continue;
+      for(const h of f.hs){if(!(eR[h>>1]&AR_STAIR))continue;const o=f2F[faceOf[h^1]];if(o>=0&&stBody.has(o)&&f.area<=F[o].area*1.2){stBody.add(f.id);add=1;break;}}}}
+  const emptyF=[];
 
   /* ---- 2. 房屋拓樸：只用房屋線（不借其他線、不借增建線；七碼屋頂增建算永久） ---- */
   const hR=L=>L.r&(AR_HOUSE|AR_TEMP)?L.r&(AR_HOUSE|AR_TEMP):L.k7?AR_HOUSE:AR_ADD;
@@ -627,15 +642,18 @@ function areaCheck(lines,points,opt){
     if(f.add.length&&!f.kinds.has('H')&&(f.kinds.size||rl(AR_HOUSE)+rl(AR_TEMP)+rl(AR_ADD)<f.per*0.5)){const p=f.add[0];
       put({x:p.x,y:p.y,type:'addout',msg:'增建註記不在房屋／增建範圍裡'+(f.kinds.size?'（和'+[...f.kinds.keys()][0]+'同區）':''),ring:f.ring});continue;}
     if(f.kinds.size||f.add.length||f.fac.length)continue;
+    const ptIn=L=>(L||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1]));
+    if(ptIn(opt.ftxt))continue;// 文字代替圖例（候車亭、通風設備…）
+    if(rl(AR_PBR)>=f.per*0.3||ptIn(opt.pbn))continue;// 行人陸橋橋面
     if(f.area<opt.minArea||f.area>opt.maxArea||2*f.area/f.per<opt.thin)continue;
     // 門內（2026-11-26 使用者）：門和門之間當作有一條看不見的範圍線，門內圍起來的區（圍牆、柵欄、房屋、門…）沒有地物也要報；
     // 門內有路名＝門內也是道路的一部分，道路不用放地物，不報
     const gateIn=rl(AR_GATE)>0;
     if(gateIn){if((opt.rnames||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1])))continue;
       if(f.area<3||rl(AR_GATE)>f.per*0.5||2*f.area/f.per<0.5)continue;// 門的圖例自己圍出來的小格、雙線圍牆中間的細縫不算
-      if(rl(AR_ADD)>0||rl(AR_TEMP)>=f.per*0.5||rl(AR_STAIR)>=f.per*0.5||f.stRuns>=2||rl(AR_WALK)+rl(AR_ROAD)>=f.per*0.2)continue;}
+      if(rl(AR_ADD)>0||rl(AR_TEMP)>=f.per*0.5||stBody.has(f.id)||rl(AR_WALK)+rl(AR_ROAD)>=f.per*0.2)continue;}
     // 2026-12-07 使用者：圍成一個面就要有地物，不再要求房屋線過半；不到 1m 寬的細縫（圖例放不下）不報；道路（路線過半、或有路名）、水域不用地物
-    else if(rl(AR_ADD)>0||rl(AR_TEMP)>=f.per*0.5||rl(AR_STAIR)>=f.per*0.5||f.stRuns>=2||rl(AR_WALK)+rl(AR_ROAD)>=f.per*0.5||rl(AR_WATER)>=f.per*0.5||rl(AR_DITCH)>=f.per*0.5&&arRectW(f.area,f.per)<2
+    else if(rl(AR_ADD)>0||rl(AR_TEMP)>=f.per*0.5||stBody.has(f.id)||rl(AR_WALK)+rl(AR_ROAD)>=f.per*0.5||rl(AR_WATER)>=f.per*0.5||rl(AR_DITCH)>=f.per*0.5&&arRectW(f.area,f.per)<2
       ||(opt.rnames||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1])))continue;
     {// 區裡面浮著的島（沒接到外圈的封閉線，例如增建圈）也是這區的邊界，一起算
       let per=f.per;const rr={};const ri=b=>(f.rl[b]||0)+(rr[b]||0);
@@ -645,8 +663,9 @@ function areaCheck(lines,points,opt){
       if(per>f.per&&(ri(AR_ADD)>0||ri(AR_TEMP)-(rr[AR_TEMP]||0)>=f.per*0.5||ri(AR_WALK)+ri(AR_ROAD)>=per*0.5||(!gateIn&&ri(AR_GATE)>0)))continue;}
     if(!gateIn&&!arWide(f.ring,f.area,f.per,()=>F.filter(g=>g!==f&&g.area<f.area&&g.bb[0]>=f.bb[0]&&g.bb[2]<=f.bb[2]&&g.bb[1]>=f.bb[1]&&g.bb[3]<=f.bb[3]&&arInRing(f.ring,g.ring[0],g.ring[1])).map(g=>g.ring),1))continue;// 放不下 1m 圖例的細縫不報
     if(stairIn(f,()=>F.filter(g=>g!==f&&g.area<f.area&&g.bb[0]>=f.bb[0]&&g.bb[2]<=f.bb[2]&&g.bb[1]>=f.bb[1]&&g.bb[3]<=f.bb[3]&&arInRing(f.ring,g.ring[0],g.ring[1])).map(g=>g.ring)))continue;// 裡面有樓梯方向線（箭頭、樓梯線）＝樓梯
-    const c=arInner(f);put({x:c[0],y:c[1],type:'empty',msg:(gateIn?'門內':'')+`沒有屬性的區域（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`+(gateIn?'：門和門之間視為有範圍線，門內要放地物（空地、花圃…）':''),ring:f.ring});}
+    emptyF.push(f);const c=arInner(f);put({x:c[0],y:c[1],type:'empty',msg:(gateIn?'門內':'')+`沒有屬性的區域（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`+(gateIn?'：門和門之間視為有範圍線，門內要放地物（空地、花圃…）':''),ring:f.ring});}
 
+  noFaceK();
   /* ---- 5. 接邊：圖框切開的區域，兩側都要有屬性且一致（E09，不看距離，以拓樸為準）
      永久和增建分開比（2026-11-19）：五碼交圖時增建線會關掉，
      (a) 房屋：用關掉增建線的房屋區（TH）比兩側樓層註記，整棟同樓層就對，註記在不在增建線內都沒關係；
