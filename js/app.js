@@ -2685,18 +2685,31 @@ function addrEach(raw,fn){const t=raw.charCodeAt(0)===0xFEFF?raw.slice(1):raw;co
 const ADDR_FL_MIN=11;
 function addrCnNum(t){if(/^[0-9０-９]+$/.test(t))return parseInt(t.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)),10);
   let v=0,c=0;for(const ch of t){const d='零一二三四五六七八九'.indexOf(ch);if(d>=0)c=d;else if(ch==='十'){v+=(c||1)*10;c=0;}else if(ch==='百'){v+=(c||1)*100;c=0;}else return 0;}return v+c;}
-/** 「１號之３十二樓之１」→ {no:'１號之３',fl:12}；地下室、沒寫樓層 fl＝0 */
-function addrNoFl(s){const p=s.indexOf('號');if(p<0)return{no:s,fl:0};let no=s.slice(0,p+1),r=s.slice(p+1);const m=/^之[0-9０-９]+/.exec(r);if(m){no+=m[0];r=r.slice(m[0].length);}
-  const f=/^([零一二三四五六七八九十百0-9０-９]+)樓/.exec(r);return{no,fl:f?addrCnNum(f[1]):0};}
-function addrSlim(raw){const seen=new Map(),out=[];const g=v=>String(v||'').replace(/^"|"$/g,'').trim();
-  const pend=new Map();// 沒座標的那筆也要算樓層（2026-12-09：松柏街50巷55號 十三樓沒座標）：先記著，同一門牌有座標的那筆來了再套上
+/** 「１號之３十二樓之１」→ {no:'１號之３',fl:12}；之、附可以連好幾層（７７號之１０之２、２７號附１８）；
+ *  樓層前面可以有分區（３９５號Ａ區十一樓）；地下室、沒寫樓層 fl＝0（2026-12-09 v3 檢查出來的） */
+function addrNoFl(s){const p=s.indexOf('號');if(p<0)return{no:s,fl:0};let no=s.slice(0,p+1),r=s.slice(p+1);const m=/^(?:[之附][0-9０-９零一二三四五六七八九十百]+)+/.exec(r);if(m){no+=m[0];r=r.slice(m[0].length);}
+  const f=/^(?:[Ａ-ＺA-Z][區棟])?([零一二三四五六七八九十百0-9０-９]+)樓/.exec(r);return{no,fl:f?addrCnNum(f[1]):0};}
+/** 門牌瘦身（2026-12-09 改）：同一門牌（區碼＋路段＋地區＋巷＋弄＋號）的每一筆先全部收齊，座標分群（離群的第一點 100m 內算同一群）。
+ *  每一群各出一筆：座標取這群裡最多筆的那個點，最高樓層只看這群的；沒座標的那筆樓層算給筆數最多的那群。
+ *  政府資料本身有同一門牌座標差很遠的（土城明德路二段141號 一樓在深坑），不能只取第一筆；分開的群都留著，交給人確認 */
+const ADDR_GRP=100;
+function addrSlim(raw){const G=new Map(),order=[];const g=v=>String(v||'').replace(/^"|"$/g,'').trim();
   addrEach(raw,(a,c)=>{const x=Math.round(+g(a[c.X])),y=Math.round(+g(a[c.Y])),ok=!!(x&&y);
     const k=[c.S,c.A,c.L,c.B].map(i=>i<0?'':g(a[i])).join(','),tw=c.T<0?'':g(a[c.T]);const nf=c.N<0?{no:'',fl:0}:addrNoFl(g(a[c.N]));const no=nf.no;
     const fl=Math.max(nf.fl,c.F>=0?(+g(a[c.F])||0):0);// 已經瘦過的檔（有 fl 欄）再匯入：沿用
-    if(!ok&&!no)return;const q=tw+'/'+(no?k+','+no:k+'|'+Math.round(x/10)+','+Math.round(y/10));const i=seen.get(q);
-    if(i!=null){if(fl>out[i][1])out[i][1]=fl;return;}if(!ok){if(fl>(pend.get(q)||0))pend.set(q,fl);return;}
-    seen.set(q,out.length);out.push([k+','+no+','+x+','+y,Math.max(fl,pend.get(q)||0),tw]);});
-  return['street,area,lane,alley,number,x_3826,y_3826,fl,town',...out.map(([l,f,t])=>l+','+(f>=ADDR_FL_MIN?f:'')+','+t)].join('\n');}
+    if(!ok&&!no)return;const q=tw+'/'+(no?k+','+no:k+'|'+Math.round(x/10)+','+Math.round(y/10));
+    let r=G.get(q);if(!r){r={l:k+','+no,tw,cl:[],pf:0};G.set(q,r);order.push(r);}
+    if(!ok){if(fl>r.pf)r.pf=fl;return;}
+    let cl=r.cl.find(c=>Math.hypot(c.sx-x,c.sy-y)<=ADDR_GRP);if(!cl){cl={sx:x,sy:y,n:0,fl:0,m:new Map()};r.cl.push(cl);}
+    cl.n++;if(fl>cl.fl)cl.fl=fl;const pk=x+','+y;cl.m.set(pk,(cl.m.get(pk)||0)+1);});
+  const out=['street,area,lane,alley,number,x_3826,y_3826,fl,town'];
+  const rep=c=>{let bp='',bn=-1;for(const[pk,n]of c.m)if(n>bn){bn=n;bp=pk;}const[x,y]=bp.split(',').map(Number);c.rx=x;c.ry=y;c.rp=bp;};
+  for(const r of order){if(!r.cl.length)continue;
+    // 代表點彼此不到 100m 的群再併起來（不然精簡過的檔再精簡一次會不一樣）
+    r.cl.forEach(rep);for(let i=0;i<r.cl.length;i++)for(let j=i+1;j<r.cl.length;j++){const a=r.cl[i],b=r.cl[j];if(Math.hypot(a.rx-b.rx,a.ry-b.ry)<=ADDR_GRP){a.n+=b.n;if(b.fl>a.fl)a.fl=b.fl;for(const[pk,n]of b.m)a.m.set(pk,(a.m.get(pk)||0)+n);rep(a);r.cl.splice(j,1);i=-1;break;}}
+    let big=r.cl[0];for(const c of r.cl)if(c.n>big.n)big=c;if(r.pf>big.fl)big.fl=r.pf;
+    for(const c of r.cl)out.push(r.l+','+c.rp+','+(c.fl>=ADDR_FL_MIN?c.fl:'')+','+r.tw);}
+  return out.join('\n');}
 /** 只取圖面範圍（外擴 300m）裡的門牌，建格網 */
 function addrBuild(x0,y0,x1,y1){const key=[x0,y0,x1,y1].map(v=>Math.round(v)).join(',');if(addrIdx&&addrIdx.key===key)return addrIdx;
   const G=new Map(),C=100,all=new Set();const P0=x0-300,P1=x1+300,Q0=y0-300,Q1=y1+300;
