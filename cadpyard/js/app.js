@@ -2675,11 +2675,12 @@ $('addrFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy(tru
   toast(`門牌資料已載入（瘦身 ${(r.from/1e6).toFixed(1)}→${(r.to/1e6).toFixed(1)} M 字）`,3000);}finally{busy(false);}};
 function addrText(bytes){try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch(_){return new TextDecoder('big5').decode(bytes);}}
 function addrCols(t){const H=t.slice(0,t.indexOf('\n')).split(',').map(s=>s.replace(/^"|"$/g,'').trim());const col=re=>H.findIndex(h=>re.test(h));
-  return{X:col(/x_3826|橫坐標|橫座標/i),Y:col(/y_3826|縱坐標|縱座標/i),S:col(/street|^road$|街路段|街_路段|路段/i),A:col(/^area$|地區/i),L:col(/^lane$|^巷$/i),B:col(/^alley$|^弄$/i),N:col(/^number$|門牌號|^號$/i),F:col(/^fl$/i)};}
+  return{X:col(/x_3826|橫坐標|橫座標/i),Y:col(/y_3826|縱坐標|縱座標/i),S:col(/street|^road$|街路段|街_路段|路段/i),A:col(/^area$|地區/i),L:col(/^lane$|^巷$/i),B:col(/^alley$|^弄$/i),N:col(/^number$|門牌號|^號$/i),F:col(/^fl$/i),T:col(/^areacode$|^town$|鄉鎮市區代碼/i)};}
 /** 逐行走一份 CSV（跳過表頭） */
 function addrEach(raw,fn){const t=raw.charCodeAt(0)===0xFEFF?raw.slice(1):raw;const c=addrCols(t);let i=t.indexOf('\n');
   while(i>=0&&i<t.length){const j=t.indexOf('\n',i+1);const ln=t.slice(i+1,j<0?t.length:j);i=j;if(ln&&ln!=='\r')fn(ln.replace(/\r$/,'').split(','),c);}}
 /** 門牌瘦身：只留路段、地區、巷、弄、門牌號（含「之○」，去掉樓層）、整數公尺坐標；同一個門牌號只留一筆。
+ *  2026-12-09：town＝鄉鎮市區代碼，一起當成「同一個門牌」的判斷（以前沒算，新北各區同路名同號被合成一筆、樓層也拿錯區的）
  *  2026-12-07：fl＝這個門牌最高樓層，只留 11 樓以上（10 樓以下好數、地下室不理）；原生 AddrSlim.java 同規則 */
 const ADDR_FL_MIN=11;
 function addrCnNum(t){if(/^[0-9０-９]+$/.test(t))return parseInt(t.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)),10);
@@ -2689,11 +2690,11 @@ function addrNoFl(s){const p=s.indexOf('號');if(p<0)return{no:s,fl:0};let no=s.
   const f=/^([零一二三四五六七八九十百0-9０-９]+)樓/.exec(r);return{no,fl:f?addrCnNum(f[1]):0};}
 function addrSlim(raw){const seen=new Map(),out=[];const g=v=>String(v||'').replace(/^"|"$/g,'').trim();
   addrEach(raw,(a,c)=>{const x=Math.round(+g(a[c.X])),y=Math.round(+g(a[c.Y]));if(!x||!y)return;
-    const k=[c.S,c.A,c.L,c.B].map(i=>i<0?'':g(a[i])).join(',');const nf=c.N<0?{no:'',fl:0}:addrNoFl(g(a[c.N]));const no=nf.no;
+    const k=[c.S,c.A,c.L,c.B].map(i=>i<0?'':g(a[i])).join(','),tw=c.T<0?'':g(a[c.T]);const nf=c.N<0?{no:'',fl:0}:addrNoFl(g(a[c.N]));const no=nf.no;
     const fl=Math.max(nf.fl,c.F>=0?(+g(a[c.F])||0):0);// 已經瘦過的檔（有 fl 欄）再匯入：沿用
-    const q=no?k+','+no:k+'|'+Math.round(x/10)+','+Math.round(y/10);const i=seen.get(q);
-    if(i!=null){if(fl>out[i][1])out[i][1]=fl;return;}seen.set(q,out.length);out.push([k+','+no+','+x+','+y,fl]);});
-  return['street,area,lane,alley,number,x_3826,y_3826,fl',...out.map(([l,f])=>l+','+(f>=ADDR_FL_MIN?f:''))].join('\n');}
+    const q=tw+'/'+(no?k+','+no:k+'|'+Math.round(x/10)+','+Math.round(y/10));const i=seen.get(q);
+    if(i!=null){if(fl>out[i][1])out[i][1]=fl;return;}seen.set(q,out.length);out.push([k+','+no+','+x+','+y,fl,tw]);});
+  return['street,area,lane,alley,number,x_3826,y_3826,fl,town',...out.map(([l,f,t])=>l+','+(f>=ADDR_FL_MIN?f:'')+','+t)].join('\n');}
 /** 只取圖面範圍（外擴 300m）裡的門牌，建格網 */
 function addrBuild(x0,y0,x1,y1){const key=[x0,y0,x1,y1].map(v=>Math.round(v)).join(',');if(addrIdx&&addrIdx.key===key)return addrIdx;
   const G=new Map(),C=100,all=new Set();const P0=x0-300,P1=x1+300,Q0=y0-300,Q1=y1+300;
