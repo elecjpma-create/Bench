@@ -433,12 +433,12 @@ function areaCheck(lines,points,opt){
   const T=arFaces(G,alive),F=T.F,{f2F,faceOf,locate,hFrom}=T;
   const inside=arPlace(T,points,G);
   /* 階梯本體（2026-12-09 使用者）：本體是最外圍的範圍線，裡面踏步線只是方向；多重偏移在頭尾留下不到 1m、或切成三角的小格也是階梯。
-     先認得一定是階梯的格（踏步夾出的一階、階梯線過半），再往隔著階梯線相鄰、面積不比它大的小格擴（頭尾的零頭） */
+     先認得一定是階梯的格（踏步夾出的一階、階梯線過半），再往隔著階梯線相鄰、面積不比它大的小格擴（頭尾的零頭）；10 m² 以下的也算（緩衝平臺是樓梯的一部分，2026-12-09） */
   const stBody=new Set();
   for(const f of F)if((f.rl[AR_STAIR]||0)>=f.per*0.5||f.stRuns>=2)stBody.add(f.id);
   for(let it=0,add=1;add&&it<20;it++){add=0;
     for(const f of F){if(stBody.has(f.id)||!f.rl[AR_STAIR]||f.area>60)continue;
-      for(const h of f.hs){if(!(eR[h>>1]&AR_STAIR))continue;const o=f2F[faceOf[h^1]];if(o>=0&&stBody.has(o)&&f.area<=F[o].area*1.2){stBody.add(f.id);add=1;break;}}}}
+      for(const h of f.hs){if(!(eR[h>>1]&AR_STAIR))continue;const o=f2F[faceOf[h^1]];if(o>=0&&stBody.has(o)&&f.area<=Math.max(F[o].area*1.2,10)){stBody.add(f.id);add=1;break;}}}}
   const emptyF=[];
 
   /* ---- 2. 房屋拓樸：只用房屋線（不借其他線、不借增建線；七碼屋頂增建算永久） ---- */
