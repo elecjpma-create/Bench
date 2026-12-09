@@ -2689,11 +2689,13 @@ function addrCnNum(t){if(/^[0-9０-９]+$/.test(t))return parseInt(t.replace(/[�
 function addrNoFl(s){const p=s.indexOf('號');if(p<0)return{no:s,fl:0};let no=s.slice(0,p+1),r=s.slice(p+1);const m=/^之[0-9０-９]+/.exec(r);if(m){no+=m[0];r=r.slice(m[0].length);}
   const f=/^([零一二三四五六七八九十百0-9０-９]+)樓/.exec(r);return{no,fl:f?addrCnNum(f[1]):0};}
 function addrSlim(raw){const seen=new Map(),out=[];const g=v=>String(v||'').replace(/^"|"$/g,'').trim();
-  addrEach(raw,(a,c)=>{const x=Math.round(+g(a[c.X])),y=Math.round(+g(a[c.Y]));if(!x||!y)return;
+  const pend=new Map();// 沒座標的那筆也要算樓層（2026-12-09：松柏街50巷55號 十三樓沒座標）：先記著，同一門牌有座標的那筆來了再套上
+  addrEach(raw,(a,c)=>{const x=Math.round(+g(a[c.X])),y=Math.round(+g(a[c.Y])),ok=!!(x&&y);
     const k=[c.S,c.A,c.L,c.B].map(i=>i<0?'':g(a[i])).join(','),tw=c.T<0?'':g(a[c.T]);const nf=c.N<0?{no:'',fl:0}:addrNoFl(g(a[c.N]));const no=nf.no;
     const fl=Math.max(nf.fl,c.F>=0?(+g(a[c.F])||0):0);// 已經瘦過的檔（有 fl 欄）再匯入：沿用
-    const q=tw+'/'+(no?k+','+no:k+'|'+Math.round(x/10)+','+Math.round(y/10));const i=seen.get(q);
-    if(i!=null){if(fl>out[i][1])out[i][1]=fl;return;}seen.set(q,out.length);out.push([k+','+no+','+x+','+y,fl,tw]);});
+    if(!ok&&!no)return;const q=tw+'/'+(no?k+','+no:k+'|'+Math.round(x/10)+','+Math.round(y/10));const i=seen.get(q);
+    if(i!=null){if(fl>out[i][1])out[i][1]=fl;return;}if(!ok){if(fl>(pend.get(q)||0))pend.set(q,fl);return;}
+    seen.set(q,out.length);out.push([k+','+no+','+x+','+y,Math.max(fl,pend.get(q)||0),tw]);});
   return['street,area,lane,alley,number,x_3826,y_3826,fl,town',...out.map(([l,f,t])=>l+','+(f>=ADDR_FL_MIN?f:'')+','+t)].join('\n');}
 /** 只取圖面範圍（外擴 300m）裡的門牌，建格網 */
 function addrBuild(x0,y0,x1,y1){const key=[x0,y0,x1,y1].map(v=>Math.round(v)).join(',');if(addrIdx&&addrIdx.key===key)return addrIdx;
