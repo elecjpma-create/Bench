@@ -671,10 +671,15 @@ function cmdMeasure(){return pointsCmd({name:'mlen',
    點 2 下＝單點引線（起點鎖在線上→放字處）；點 3 下＝範圍引線 V 字（起點→頂點→終點，字在頂點外側）。
    結果是一條聚合線＋一個文字（匯出就是一般 POLYLINE＋TEXT，AutoCAD 2000 開得了）；兩個用同一個 ldr 綁在一起，
    App 裡移動字時引線末端（V 字是頂點）自動接到字框最近的邊（leaderSync，存檔時做）；起點、終點不動。
-   單邊箭頭（設定開關，預設關）：箭頭和引線是同一條聚合線（多一個頂點），不做兩邊箭頭（編輯會以為多一條線）。 */
+   單邊箭頭（設定開關，預設關）：箭頭和引線是同一條聚合線（多一個頂點），不做兩邊箭頭（編輯會以為多一條線）。
+   類型（2026-12-11 使用者）：純線段／單邊箭頭／打叉，指令列按鈕輪流切（st.ldrKind，舊的 st.ldrBarb＝true 當單邊箭頭）。
+   打叉：標要刪的線或圖例；起點畫一個 X（兩條直線，寬＝字高，正 45°，ldr 同一個、ldx＝1），引線從 X 中心拉到字；
+   移動字時只有引線跟著，X 不動（leaderSync 只管聚合線＋文字）。打叉、箭頭只用在單點引線，V 字照舊。 */
 const LDR_WORDS=['刪','留','改地類','補'];
 function ldrWords(){return Array.isArray(st.ldrWords)?st.ldrWords:LDR_WORDS.slice();}
 let ldrCtx=null;
+const LDR_KN={s:'純線段',a:'單邊箭頭',x:'打叉'};
+function ldrKind(){const k=st.ldrKind;return k==='s'||k==='a'||k==='x'?k:(st.ldrBarb?'a':'s');}
 const ldrU=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);return L>1e-12?[dx/L,dy/L]:[1,0];};
 /** 單點引線的頂點：有單邊箭頭時 [箭頭尾, 起點, 末端]，箭頭在起點那端（指著線的那端） */
 function ldrSingle(S,E,barb,h){if(!barb)return[S.slice(),E.slice()];const u=ldrU(S,E),a=0.45,L=0.8*(h||st.textH||1),c=Math.cos(a),s=Math.sin(a);
@@ -697,7 +702,7 @@ function cmdLeader(p0,back,preset){return pointsCmd({name:'leader',back,
     if(n===1)return['點放字的位置，✓＝單點引線；或者點頂點、再點範圍終點＝範圍引線（V 字）',!!cur];
     return['範圍引線：點範圍的終點（可鎖在線上）；按 ✓ 就改成單點引線',!!cur];},
   onPoint(p){this.pts.push(p);if(this.pts.length===3)this.finish();},
-  extraBtns(){return[{t:st.ldrBarb?'單邊箭頭：開':'單邊箭頭：關',c:'mode'+(st.ldrBarb?' on':''),f:()=>{st.ldrBarb=!st.ldrBarb;saveSettings();refreshCmd();}}];},
+  extraBtns(){const k=ldrKind();return[{t:'類型：'+LDR_KN[k],c:'mode'+(k!=='s'?' on':''),f:()=>{st.ldrKind={s:'a',a:'x',x:'s'}[ldrKind()];delete st.ldrBarb;saveSettings();refreshCmd();}}];},
   ok(){if(this.fin)return;if(this.pts.length>=2)this.finish();else if(!this.pts.length)this.done();},
   finish(){if(this.pts.length<2)return;this.fin=true;ldrCtx={pts:this.pts.map(p=>p.slice()),back:this.back};this.pts=[];cur=null;ldrOpen(preset);},
   done(){if(this.back==='pen')startCmd(cmdPen());else endCmd();},
@@ -718,8 +723,10 @@ function ldrPlace(txt){const C0=ldrCtx;if(!C0||!txt)return;const P=C0.pts,V=P.le
   const E=P[1],q=V?[(P[0][0]+P[2][0])/2,(P[0][1]+P[2][1])/2]:P[0],u=ldrU(q,E),rc=textRect(t),cx=(rc[0]+rc[1])/2,cy=(rc[2]+rc[3])/2,hw=(rc[1]-rc[0])/2,hh=(rc[3]-rc[2])/2;
   const s=Math.min(Math.abs(u[0])>1e-9?hw/Math.abs(u[0]):Infinity,Math.abs(u[1])>1e-9?hh/Math.abs(u[1]):Infinity),g=0.3*h;
   t.p=[E[0]+u[0]*(s+g)-cx,E[1]+u[1]*(s+g)-cy];delete t.rc;
-  const pl=V?{t:'pline',pts:P.map(p=>p.slice()),closed:false,ldr:id,ldk:'v'}:{t:'pline',pts:ldrSingle(P[0],P[1],!!st.ldrBarb,h),closed:false,ldr:id,ldk:'s',ldb:!!st.ldrBarb};
-  snapshot();addEnt(pl);addEnt(t);saveDraw();closeSheet('ldrSheet');ldrCtx=null;toast(`已放引線「${txt}」`,1500);
+  const K=ldrKind(),ab=!V&&K==='a';
+  const pl=V?{t:'pline',pts:P.map(p=>p.slice()),closed:false,ldr:id,ldk:'v'}:{t:'pline',pts:ldrSingle(P[0],P[1],ab,h),closed:false,ldr:id,ldk:'s',ldb:ab};
+  snapshot();addEnt(pl);addEnt(t);
+  if(!V&&K==='x'){const S=P[0],k=h/2;addEnt({t:'line',a:[S[0]-k,S[1]-k],b:[S[0]+k,S[1]+k],ldr:id,ldx:1});addEnt({t:'line',a:[S[0]-k,S[1]+k],b:[S[0]+k,S[1]-k],ldr:id,ldx:1});}saveDraw();closeSheet('ldrSheet');ldrCtx=null;toast(`已放引線「${txt}」`,1500);
   if(C0.back==='pen')startCmd(cmdPen());else startCmd(cmdLeader());}
 
 /* ---------- 測面積（2026-11-29）：手點圍範圍（不自動找封閉區域：會漏縫拉到別處） ---------- */
