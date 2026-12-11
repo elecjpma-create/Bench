@@ -320,7 +320,7 @@ function startCmd(c){
   // 先選後按指令：選物件那一步直接用先選的（修剪、延伸要依序點邊界，不套用）
   const pre=!cmd&&selSet.size&&c.kind==='select'&&!/^(trim|extend)$/.test(c.name)?[...selSet]:null;if(!cmd)selSet.clear();
   let skip=0;if(pre){for(const e of pre){if(c.filter&&!c.filter(e)){skip++;continue;}selSet.add(e);}}
-  boxArm=false;cmd=c;cur=null;selE=null;extAcq=[];kp.unlockAll();kp.hidden=false;kp.keepXY=false;eraser=false;
+  boxArm=false;mkBoxArm=false;cmd=c;cur=null;selE=null;extAcq=[];kp.unlockAll();kp.hidden=false;kp.keepXY=false;eraser=false;
   if(c.keypad)kp.show(c.keypad);else kp.hide();
   closePanel();if(c.init)c.init();
   $('penbar').style.display=c.kind==='pen'?'flex':'none';if(c.kind==='pen')buildPenBar();
@@ -846,7 +846,8 @@ function ownCopy(e,gm){const c=JSON.parse(JSON.stringify(e));delete c.bb;const o
   if(og)c.og=og;else delete c.og;return c;}
 
 /* ---------- 框選：往右拉＝框內的（window），往左拉＝碰到就選（crossing） ---------- */
-let boxArm=false,boxNow=null,boxPath=null;// boxPath：套索（st.boxLasso）時手指拖過的螢幕座標
+let boxArm=false,boxNow=null,boxPath=null;
+let mkBoxArm=false;// 區域檢查列的「框」（2026-12-11）：下一次拖曳只框區域檢查標記（矩形／套索跟 st.boxLasso）// boxPath：套索（st.boxLasso）時手指拖過的螢幕座標
 /** 點在多邊形（[[x,y]…]）裡 */
 function inPoly(P,x,y){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
 /** 物件整個在多邊形裡（套索＝窗選）：線看每個頂點，文字看外框四角 */
@@ -1772,6 +1773,7 @@ cv.addEventListener('pointerdown',e=>{
   }
   hideGripMenu();
   if(!cmd){const gr=hitGrip(sp);if(gr){const e0=selE;selE0=e0;gripHit0=gr;startCmd(gripCmd(e0,gr));cur={raw:gr.p.slice(),p:gr.p.slice(),snap:null};refreshCmd();g={type:'pending',start:sp,last:sp,moved:false,grip:true};return;}}
+  if(!cmd&&mkBoxArm&&smallMarks&&smallMode==='area'){g={type:'box',start:sp,mk:1};boxNow=[sp,sp];boxPath=st.boxLasso?[sp]:null;return;}
   if((!cmd||cmd.kind==='select')&&boxArm){g={type:'box',start:sp};boxNow=[sp,sp];boxPath=st.boxLasso?[sp]:null;return;}
   g={type:'pending',start:sp,last:sp,moved:false};
   // 選取模式長按（0.55 秒、手指沒動）：在那一點叫出經緯度／街景（2026-11-25）
@@ -1796,6 +1798,7 @@ function endPtr(e,cancel){
   const G=g;g=null;clearTimeout(G.lp);if(ink)clearTimeout(ink.ht);if(cancel){ink=null;boxNow=null;schedule();return;}
   if(G.type==='box'){const B=boxNow,BP=boxPath;boxNow=null;boxPath=null;
     const poly=BP&&BP.length>=3?BP.map(q=>toW(q)):null;let big=false;if(BP){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const q of BP){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}big=x1-x0>8||y1-y0>8;}
+    if(G.mk){if(poly?big:B&&dist(B[0],B[1])>8){markRegion(B,poly);mkBoxSet(false);}schedule();return;}// 區域檢查列「框」：只框標記
     if(!cmd&&tickOn&&(poly?big:B&&dist(B[0],B[1])>8)){tickRegion(B,poly);boxArm=false;updSelBar();schedule();return;}// 勾選確認中：框起來的一次勾
     if(poly?big:(B&&dist(B[0],B[1])>8)){boxSelect(B[0],B[1],poly);boxArm=false;}if(cmd)refreshCmd();else{const L=[...selSet];if(!selE&&L.length)selE=L[L.length-1];setHint(baseHintText(),!!selE);updSelBar();}schedule();return;}
   if(G.type==='ink'){const P=ink.pts,sh=ink.shape;ink=null;if(sh&&cmd&&cmd.hint)setHint(...[].concat(cmd.hint()));if(P.length===1)P.push([P[0][0]+0.3/st.view.s,P[0][1]]);snapshot();addEnt(Object.assign({t:'ink',pts:P,w:st.inkW/st.view.s,ci:st.penCi},sh?{sharp:1}:{}));saveDraw();schedule();return;}
@@ -2372,7 +2375,7 @@ async function findSmall(){
   if(!smallMarks.length)smallMarks=null;updSmallBar();schedule();
 }
 const smallVis=()=>smallMarks?smallMarks.filter(markVis):[];
-function updSmallBar(){const b=$('smallBar');if(!smallMarks){b.style.display='none';return;}b.style.display='flex';$('smList').style.display=smallMode==='area'?'':'none';$('smFill').style.display=smallMode==='area'&&areaTopo?'':'none';if(smallMode!=='area'||!smallMarks){fillMode=false;$('smFill').classList.remove('on');}
+function updSmallBar(){const b=$('smallBar');if(!smallMarks){b.style.display='none';if(mkBoxArm)mkBoxSet(false);return;}$('smBox').classList.toggle('on',mkBoxArm);b.style.display='flex';$('smList').style.display=smallMode==='area'?'':'none';$('smBox').style.display=smallMode==='area'?'':'none';if(mkBoxArm&&smallMode!=='area'){mkBoxArm=false;$('smBox').classList.remove('on');}$('smFill').style.display=smallMode==='area'&&areaTopo?'':'none';if(smallMode!=='area'||!smallMarks){fillMode=false;$('smFill').classList.remove('on');}
   const V=smallVis(),m=smallMarks[smallIdx],nok=V.filter(x=>x.ok).length;$('smOk').classList.toggle('on',!!(m&&m.ok));$('smallTxt').textContent=(m&&m.ok?'✓ ':'')+(m&&markVis(m)?(m.msg?`${V.indexOf(m)+1}/${V.length}　${m.msg}`:`${V.indexOf(m)+1}/${V.length}　${m.len.toFixed(2)}m　${m.l}`):(smallMode==='area'?`區域問題 ${V.length} 處`:smallMode==='rname'?`路名問題 ${V.length} 處`:`小線段 ${V.length} 段`)+(nok?`（已確認 ${nok}）`:''));}
 /* 已確認：看過的標記點一下變灰色，記在這台裝置上（每張圖分開） */
 const okKey=m=>(m.type||'s')+'|'+m.p[0].toFixed(1)+'|'+m.p[1].toFixed(1);
@@ -2392,6 +2395,18 @@ function markQ(m){const q=toS(m.p);if(m.cn>1)q[0]+=(m.cl-(m.cn-1)/2)*38;return q
 function okLoad(){try{return new Set(JSON.parse(localStorage.getItem('markOk:'+impName)||'[]'));}catch(_){return new Set();}}
 function okSave(){if(!smallMarks)return;const S=okLoad(),Y=new Set();for(const m of smallMarks)if(m.ok)Y.add(okKey(m));for(const m of smallMarks){const k=okKey(m);if(Y.has(k))S.add(k);else S.delete(k);}/* 同一把鑰匙有一個確認就算（以前後面沒確認的會把前面的刪掉） */try{localStorage.setItem('markOk:'+impName,JSON.stringify([...S]));}catch(_){}}
 function okApply(){const S=okLoad();if(smallMarks)for(const m of smallMarks)m.ok=S.has(okKey(m));}
+/** 區域檢查列「框」：框（螢幕兩點）或套索（世界多邊形）裡看得到的標記（點 m.p 在裡面就算，同點不同種類一起）；
+   有沒確認的＝全部確認；全部確認過＝整批取消（2026-12-11 使用者，跟勾選確認的框選分開） */
+function markRegion(B,poly){if(!smallMarks)return;let R;
+  if(poly){R=[1e18,1e18,-1e18,-1e18];for(const p of poly){R[0]=Math.min(R[0],p[0]);R[1]=Math.min(R[1],p[1]);R[2]=Math.max(R[2],p[0]);R[3]=Math.max(R[3],p[1]);}}
+  else{const a=toW(B[0]),b=toW(B[1]);R=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];}
+  const C=smallMarks.filter(m=>markVis(m)&&m.p[0]>=R[0]&&m.p[0]<=R[2]&&m.p[1]>=R[1]&&m.p[1]<=R[3]&&(!poly||inPoly(poly,m.p[0],m.p[1])));
+  if(!C.length){toast('框裡沒有區域檢查的標記',1800);return;}
+  const all=C.every(m=>m.ok),n=C.filter(m=>!m.ok).length;for(const m of C)m.ok=!all;okSave();updSmallBar();schedule();
+  toast(all?`取消確認 ${C.length} 個標記`:`確認 ${n} 個標記`+(n<C.length?`（另外 ${C.length-n} 個本來就確認過）`:''),1800);}
+function mkBoxHint(){if(!mkBoxArm)return;setHint(st.boxLasso?'框選確認標記：按住拖出範圍（套索），放開就確認；全部確認過就整批取消':'框選確認標記：拖曳畫框，放開就確認；全部確認過就整批取消',true,
+  {t:st.boxLasso?'套索':'矩形',f:()=>{st.boxLasso=!st.boxLasso;saveSettings();updSelBar();mkBoxHint();}});}
+function mkBoxSet(on){mkBoxArm=!!on;$('smBox').classList.toggle('on',mkBoxArm);if(mkBoxArm)mkBoxHint();else setHint(baseHintText(),!!selE);}
 function okToggle(){const m=smallMarks&&smallMarks[smallIdx];if(!m)return;m.ok=!m.ok;okSave();updSmallBar();schedule();}
 function smallGo(d){const V=smallVis();if(!V.length){toast(smallMode==='area'?'開著的分類裡沒有問題':smallMode==='rname'?'沒有路名問題':'目前開著的圖層沒有小線段');return;}
   let k=V.indexOf(smallMarks[smallIdx]);k=k<0?(d>=0?0:V.length-1):(k+d+V.length)%V.length;const m=V[k];smallIdx=smallMarks.indexOf(m);smallHl=true;
@@ -2846,7 +2861,8 @@ async function findArea(onlyNoAdd){
 $('lyArea').onclick=()=>{if(smallMarks&&smallMode==='area'){smallMarks=null;updSmallBar();fillLayerSheet();schedule();return;}closeSheet('layerSheet');busy(true,'檢查區域中…');
   setTimeout(()=>{findArea().catch(err=>{console.error(err);toast('區域檢查出錯：'+(err&&err.message||err),5000);}).finally(()=>busy(false));},60);};
 $('smOk').onclick=okToggle;
-$('smPrev').onclick=()=>smallGo(-1);$('smNext').onclick=()=>smallGo(1);$('smOff').onclick=()=>{smallMarks=null;updSmallBar();updAddrInfo();schedule();};
+$('smBox').onclick=()=>{if(cmd){toast('先結束目前的指令');return;}mkBoxSet(!mkBoxArm);};
+$('smPrev').onclick=()=>smallGo(-1);$('smNext').onclick=()=>smallGo(1);$('smOff').onclick=()=>{smallMarks=null;if(mkBoxArm)mkBoxSet(false);updSmallBar();updAddrInfo();schedule();};
 
 /* ---------- AutoCAD 索引色色盤 ---------- */
 const ACI_NAMES={1:'紅',2:'黃',3:'綠',4:'青',5:'藍',6:'洋紅',7:'白'};
