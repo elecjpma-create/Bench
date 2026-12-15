@@ -1055,7 +1055,9 @@ function blockLib(){const M=new Map();blkWhy='';
   const O=new Map();for(const e of st.ents)if(e.og&&e.gb&&e.gb.n&&!O.has(e.og))O.set(e.og,e);
   for(const[og,e]of O){const m=M.get(e.gb.n),r=e.gb.ez<0?0:(e.gb.r||0);
     if(m){m.c++;continue;}const k='own:'+e.gb.n,o=M.get(k);if(o){o.c++;if(Math.abs(r)<Math.abs(o.r)){o.og=og;o.r=r;}}else M.set(k,{n:e.gb.n,c:1,og,r,own:1});}
-  return[...M.values()].sort((a,b)=>b.c-a.c||a.n.localeCompare(b.n));}
+  return blkSortArr([...M.values()]);}
+const blkCmpN=(a,b)=>a.n.localeCompare(b.n,'zh-Hant',{numeric:true});
+function blkSortArr(A){return A.sort(st.blkSort==='n'?blkCmpN:(a,b)=>b.c-a.c||blkCmpN(a,b));}// 2026-12-15 使用者：可以按名稱排（數字照大小）
 function blkSample(b){if(b.og){const sel=st.ents.filter(x=>x.og===b.og);return{sel,ins:blockIns(sel)};}
   const e=b.ref||{imp:1,g:b.g},sel=groupOf(e);return{sel,ins:impIns(e)||blockIns(sel)};}
 let blkLib=[];const blkThumbC=new Map();
@@ -1079,8 +1081,9 @@ function fillBlkList(){const q=$('blkQ').value.trim().toLowerCase(),L=$('blkList
     d.innerHTML=`<canvas data-i="${i}"></canvas><span class="bn"></span><span class="bc">${b.c} 個${b.own?'（自己畫的）':''}</span>`;d.querySelector('.bn').textContent=b.n;
     d.onclick=()=>{const S=blkThumbC.get(b.n)||blkSample(b);if(!S.sel.length){toast('拿不到這個圖塊的內容');return;}closeSheet('blkSheet');if(cmd)endCmd();selSet=new Set(S.sel);insertStart(S.sel,S.ins,b.r);schedule();};
     L.appendChild(d);blkObs.observe(d.querySelector('canvas'));});
-  $('blkInfo').textContent=blkLib.length?(q?`符合 ${n}／${blkLib.length} 種`:`共 ${blkLib.length} 種圖塊（依出現次數排）`):(blkWhy||'這張圖沒有圖塊');if(blkLib.length&&blkWhy&&!q)$('blkInfo').textContent+='　'+blkWhy;}
+  $('blkSort').textContent=st.blkSort==='n'?'排序：名稱':'排序：次數';$('blkInfo').textContent=blkLib.length?(q?`符合 ${n}／${blkLib.length} 種`:`共 ${blkLib.length} 種圖塊`):(blkWhy||'這張圖沒有圖塊');if(blkLib.length&&blkWhy&&!q)$('blkInfo').textContent+='　'+blkWhy;}
 $('blkQ').oninput=fillBlkList;
+$('blkSort').onclick=()=>{st.blkSort=st.blkSort==='n'?'c':'n';saveSettings();blkSortArr(blkLib);fillBlkList();};
 function rotEnt(e,b,a){const c=Math.cos(a),s=Math.sin(a);xform(e,q=>[b[0]+(q[0]-b[0])*c-(q[1]-b[1])*s,b[1]+(q[0]-b[0])*s+(q[1]-b[1])*c],a);if(e.gb)e.gb.r+=(e.gb.ez<0?-a:a);}
 function xform(e,f,da){
   delete e.bb;// 外框要重算，不然放大時會被當成在畫面外（不畫、點不到）
