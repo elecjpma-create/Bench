@@ -2548,7 +2548,7 @@ function areaCollect(){
     else if(r.t==='add')points.push({nw:/^\d/.test(e.ly),x,y,add:true,tx:s.toUpperCase(),t0:s});
     else if(r.a)points.push({nw:/^\d/.test(e.ly),x,y,k:kind(e.ly)});
     else if(r.fac)points.push({x,y,fac:true});// 候車亭這類附屬設施寫成文字的
-    for(let i=n0;i<points.length;i++)if(b&&isFinite(b[0])){points[i].cx=(b[0]+b[2])/2-ox;points[i].cy=(b[1]+b[3])/2-oy;points[i].bw=(b[2]-b[0])/2;points[i].bh=(b[3]-b[1])/2;}for(let i=n0;i<points.length;i++){points[i].th=e.h||0;points[i].rot=e.rot||0;}};// 插入點剛好壓在線上時，往文字中心偏一點判斷
+    for(let i=n0;i<points.length;i++)if(b&&isFinite(b[0])){points[i].cx=(b[0]+b[2])/2-ox;points[i].cy=(b[1]+b[3])/2-oy;}};// 插入點剛好壓在線上時，往文字中心偏一點判斷
   if(nativeOn){
     const req={b:[...rangeLy,...frameLy],p:[],l:[],g:[]};for(const[n,r]of roles){if(r.b||r.ditch)req.b.push(n);if(r.gb&&!r.gate)req.g.push(n);if(oddLy.has(n))req.l.push(n);if(r.a||r.gate||r.fac||(r.t&&r.b))req.p.push(n);if(r.land)req.l.push(n);}
     const D=JSON.parse(CadNative.areaData(JSON.stringify(req))||'null');if(!D)return null;if(D.err)throw new Error(D.err);

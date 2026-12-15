@@ -475,8 +475,7 @@ function areaCheck(lines,points,opt){
           if(bd<R)BR.push({p:[x0,y0,bx,by],r:AR_HOUSE});}
         if(BR.length){const G2=arGraph(hLines.concat(BR),tol,opt.edgeTol);if(G2.ns){const P2=arPrune(G2);TB=arFaces(G2,P2.alive);}}}
       return !!TB&&TB.locate(x,y)>=0;};
-    const byF=new Map();for(const p of fps){if(p._h<0){if(TA&&TA.locate(p.x,p.y)>=0)continue;/* 靠增建線才圍得起來的房屋：已列關增建後缺口 */if(bridged(p.x,p.y))continue;if(p.cx!=null&&[[0,0],[1,0],[-1,0],[0,1],[0,-1]].some(([i,j])=>TH.locate(p.cx+i*0.8*(p.bw||0),p.cy+j*0.8*(p.bh||0))>=0))continue;
-      if(p.th>0){const c=Math.cos(p.rot),sn=Math.sin(p.rot),u=v=>[p.x-v*sn*p.th,p.y+v*c*p.th];if([0.5,0.9].some(v=>{const q=u(v);return TH.locate(q[0],q[1])>=0;}))continue;}/* 插入點在字的底線：字身往上有一部分在房屋裡也算 *//* 字壓在房屋線上：字的中心或邊緣有一部分在房屋裡就算（2026-12-16 草漯 1B） */put({x:p.x,y:p.y,type:'floorout',msg:`樓層註記 ${p.fl} 不在永久房屋範圍內`});continue;}let a=byF.get(p._h);if(!a)byF.set(p._h,a=[]);a.push(p);}
+    const byF=new Map();for(const p of fps){if(p._h<0){if(TA&&TA.locate(p.x,p.y)>=0)continue;/* 靠增建線才圍得起來的房屋：已列關增建後缺口 */if(bridged(p.x,p.y))continue;if(p.cx!=null&&TH.locate(p.cx,p.cy)>=0)continue;/* 2026-12-16 使用者：樓層註記的插入點就是中心，只看中心在不在房屋裡；字有沒有壓到邊線不管 *//* 字壓在房屋線上：字的中心或邊緣有一部分在房屋裡就算（2026-12-16 草漯 1B） */put({x:p.x,y:p.y,type:'floorout',msg:`樓層註記 ${p.fl} 不在永久房屋範圍內`});continue;}let a=byF.get(p._h);if(!a)byF.set(p._h,a=[]);a.push(p);}
     const flR=p=>{const m=/(\d+)R/i.exec(p.fl);return m?m[1]+'R':null;};// 只比地上樓層（R）；地下室（B）等可以同區
     for(const[k,a0]of byF){const a=a0.filter(flR);const s=new Map();for(const p of a)s.set(flR(p),(s.get(flR(p))||0)+1);if(s.size<2)continue;
       const mk=[...s].sort((x,y)=>x[1]-y[1])[0][0],p=a.find(q=>flR(q)===mk),o=a.slice().sort((x,y)=>Math.hypot(x.x-p.x,x.y-p.y)-Math.hypot(y.x-p.x,y.y-p.y)).find(q=>flR(q)!==mk);
