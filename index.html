@@ -91,6 +91,7 @@ button{font-family:inherit;color:var(--text)}
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:20}
 .sheet.show{display:flex}
 .sh{background:var(--panel);width:100%;max-width:560px;max-height:85%;overflow:auto;border-radius:14px 14px 0 0;padding:12px 14px calc(16px + env(safe-area-inset-bottom));-webkit-user-select:auto;user-select:auto}
+#blkList{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}.blkIt{display:flex;flex-direction:column;align-items:center;padding:6px;min-height:0}.blkIt canvas{width:80px;height:64px;background:#15181d;border-radius:6px}.blkIt .bn{font-size:12px;margin-top:4px;word-break:break-all;text-align:center}.blkIt .bc{font-size:11px;opacity:.7}
 .shh{display:flex;justify-content:space-between;align-items:center;margin:-12px -14px 6px;padding:12px 14px 8px;font-size:16px;position:sticky;top:-12px;background:var(--panel);z-index:3}
 .sec{padding:10px 0;border-top:1px solid var(--line)}
 .lab{font-size:13px;color:var(--muted);margin-bottom:6px}
@@ -309,6 +310,10 @@ button{font-family:inherit;color:var(--text)}
     <div class="row2" style="margin-bottom:6px;align-items:center"><span class="small" style="flex:none">小線段門檻</span><input type="number" id="smallMax" step="0.1" min="0.01" value="1" inputmode="decimal" style="width:80px;flex:none"><span class="small" style="flex:none">公尺</span></div>
   </div>
 </div></div>
+<div id="blkSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>圖塊清單</b><button data-close>取消</button></div>
+  <div class="sec"><input id="blkQ" type="search" placeholder="搜尋圖塊名稱" style="width:100%;margin-bottom:8px"><div class="small" id="blkInfo" style="margin-bottom:8px"></div><div id="blkList"></div></div>
+</div></div>
 <div id="areaSheet" class="sheet"><div class="sh">
   <div class="shh"><b>區域檢查結果</b><button data-close>完成</button></div>
   <div class="sec"><div class="lab">點燈泡開關這一類（關掉的不畫圓圈，◀▶ 也跳過）；↺＝這一類的「已確認」全部取消</div><div class="row2 eq" style="margin-bottom:8px"><button id="areaAllOn">全開</button><button id="areaAllOff">全關</button></div><div id="areaCats"></div><div class="small" id="areaInfo" style="margin-top:8px"></div></div>
@@ -373,8 +378,8 @@ button{font-family:inherit;color:var(--text)}
 <div id="toast"></div>
 
 <script src="native-shim.js"></script>
-<script src="js/core.js?v=1.0.65"></script>
-<script src="js/area.js?v=1.0.65"></script>
-<script src="js/app.js?v=1.0.65"></script>
+<script src="js/core.js?v=1.0.66"></script>
+<script src="js/area.js?v=1.0.66"></script>
+<script src="js/app.js?v=1.0.66"></script>
 </body>
 </html>

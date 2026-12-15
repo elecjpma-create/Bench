@@ -814,7 +814,7 @@ function cmdCoord(ll,pin,back){return pointsCmd({name:pin?'pin':ll?'ll':'xy',liv
 
 /* ---- 選取物件的共用步驟 ---- */
 function selectStage(o){const x=o.extra||{};boxArm=false;return{kind:'select',name:x.name||o.name,filter:x.filter||o.filter,group:!!x.group,
-  extraBtns(){return[{t:boxArm?(st.boxLasso?'框選：圈範圍':'框選：拖曳畫框'):'框選',c:'mode'+(boxArm?' on':''),f:()=>{boxArm=!boxArm;refreshCmd();}},...(boxArm?[{t:st.boxLasso?'套索':'矩形',c:'mode'+(st.boxLasso?' on':''),f:()=>{st.boxLasso=!st.boxLasso;saveSettings();refreshCmd();}}]:[]),{t:st.lockBase?'底圖已鎖':'鎖定底圖',c:'mode'+(st.lockBase?' on':''),f:()=>{lockBaseToggle();refreshCmd();}}];},
+  extraBtns(){return[{t:boxArm?(st.boxLasso?'框選：圈範圍':'框選：拖曳畫框'):'框選',c:'mode'+(boxArm?' on':''),f:()=>{boxArm=!boxArm;refreshCmd();}},...(boxArm?[{t:st.boxLasso?'套索':'矩形',c:'mode'+(st.boxLasso?' on':''),f:()=>{st.boxLasso=!st.boxLasso;saveSettings();refreshCmd();}}]:[]),{t:st.lockBase?'底圖已鎖':'鎖定底圖',c:'mode'+(st.lockBase?' on':''),f:()=>{lockBaseToggle();refreshCmd();}},...(o.extraBtns?o.extraBtns():[])];},
   hint:o.hint||function(){return[`${o.title}：點選要${o.verb}的物件${x.group?'（底圖也可以，圖塊會整個選起來）':''}（再點一次取消；按「框選」再拖曳可一次選一片：往右拉選框內的、往左拉碰到就選），選好按 ✓　已選 ${selCount()}`,selSet.size>0];},
   ok:o.ok||function(){if(!selSet.size){toast('還沒選物件');return;}o.next();}};}
 const ownOnly=e=>!e.imp;
@@ -1023,10 +1023,15 @@ function blockIns(sel){for(const e of sel)if(e.gi)return e.gi;const e=sel[0];
   if(e&&e.imp&&e.g){const p=impIns(e);if(p)return p;}
   let b=[1e18,1e18,-1e18,-1e18];for(const x of sel){const r=entBox(x);if(r){b=[Math.min(b[0],r[0]),Math.min(b[1],r[1]),Math.max(b[2],r[2]),Math.max(b[3],r[3])];}}return[(b[0]+b[2])/2,(b[1]+b[3])/2];}
 function cmdInsert(){return selectStage({title:'插入圖塊',verb:'當樣本',next(){
-  const sel=[...selSet],ins=blockIns(sel);let ang=0,sc=1;
-  const place=(p,draw)=>{const a=rad(ang),c=Math.cos(a),s=Math.sin(a),gm=new Map(),out=[];
+  const sel=[...selSet];insertStart(sel,blockIns(sel),0);
+},extraBtns:()=>[{t:'清單',c:'mode',f:openBlkSheet}],extra:{name:'ins',group:true,filter:e=>!!(e.g||e.og)}});}
+/** 插入（樣本 sel、插入點 ins）；r0＝樣本本身的旋轉（弧度），從清單來的會先轉回正向（2026-12-15） */
+function insertStart(sel,ins,r0){let ang=0,sc=1;
+  const place=(p,draw)=>{const a=rad(ang)-r0,c=Math.cos(a),s=Math.sin(a),gm=new Map(),out=[];
     for(const e of sel){const k=draw?JSON.parse(JSON.stringify(e)):ownCopy(e,gm);
-      xform(k,q=>{const x=(q[0]-ins[0])*sc,y=(q[1]-ins[1])*sc;return[p[0]+x*c-y*s,p[1]+x*s+y*c];},a);if(sc!==1){if(k.r)k.r*=sc;if(k.h)k.h*=sc;if(k.ls)k.ls*=sc;}if(!draw&&!k.og&&sel.length>1)k.og=gm.get('one')||(gm.set('one',newOg()),gm.get('one'));out.push(k);}return out;};
+      xform(k,q=>{const x=(q[0]-ins[0])*sc,y=(q[1]-ins[1])*sc;return[p[0]+x*c-y*s,p[1]+x*s+y*c];},a);if(sc!==1){if(k.r)k.r*=sc;if(k.h)k.h*=sc;if(k.ls)k.ls*=sc;}
+      if(k.gb){k.gb=Object.assign({},k.gb);k.gb.r=(k.gb.r||0)+(k.gb.ez<0?-a:a);if(sc!==1){k.gb.sx=(k.gb.sx||1)*sc;k.gb.sy=(k.gb.sy||1)*sc;}}// 圖塊的旋轉、比例跟著（匯出 DXF 還原圖塊定義要用）
+      if(!draw&&!k.og&&sel.length>1)k.og=gm.get('one')||(gm.set('one',newOg()),gm.get('one'));out.push(k);}return out;};
   let n=0;
   startCmdKeep(pointsCmd({name:'ins',carry(){return true;},init(){kp.setMode('xy');},
     extraBtns(){return[{t:`角度 ${ang}°`,c:'mode',f:()=>{const v=prompt('插入角度（度，逆時針為正）',String(ang));if(v!=null&&isFinite(+v)){ang=+v;refreshCmd();}}},
@@ -1036,7 +1041,39 @@ function cmdInsert(){return selectStage({title:'插入圖塊',verb:'當樣本',n
     ok(){endCmd();if(n)toast(`已插入 ${n} 個圖塊`);},
     preview(){if(cur){ctx.globalAlpha=.9;for(const k of place(cur.p,true))drawTemp(k);ctx.globalAlpha=1;}}}));
   selSet=new Set(sel);
-},extra:{name:'ins',group:true,filter:e=>!!(e.g||e.og)}});}
+}
+/* ---------- 圖塊清單（2026-12-15 使用者：只列圖上有的＋縮圖）：底圖（原生 blockList）＋自己複製／插入的（og＋gb），同名合併 ---------- */
+function blockLib(){const M=new Map();
+  if(nativeOn&&typeof CadNative!=='undefined'&&CadNative.blockList){try{for(const b of JSON.parse(CadNative.blockList()))M.set(b.n,{n:b.n,c:b.c,g:b.g,r:b.ez<0?0:(b.r||0)});}catch(_){}}
+  const O=new Map();for(const e of st.ents)if(e.og&&e.gb&&e.gb.n&&!O.has(e.og))O.set(e.og,e);
+  for(const[og,e]of O){const m=M.get(e.gb.n),r=e.gb.ez<0?0:(e.gb.r||0);
+    if(m){m.c++;continue;}const k='own:'+e.gb.n,o=M.get(k);if(o){o.c++;if(Math.abs(r)<Math.abs(o.r)){o.og=og;o.r=r;}}else M.set(k,{n:e.gb.n,c:1,og,r,own:1});}
+  return[...M.values()].sort((a,b)=>b.c-a.c||a.n.localeCompare(b.n));}
+function blkSample(b){if(b.og){const sel=st.ents.filter(x=>x.og===b.og);return{sel,ins:blockIns(sel)};}
+  const e={imp:1,g:b.g},sel=groupOf(e);return{sel,ins:impIns(e)||blockIns(sel)};}
+let blkLib=[];const blkThumbC=new Map();
+function blkThumb(cv,b){const d=window.devicePixelRatio||1,Wt=cv.clientWidth||64,Ht=cv.clientHeight||64;cv.width=Wt*d;cv.height=Ht*d;const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);
+  let S=blkThumbC.get(b.n);if(!S){S=blkSample(b);blkThumbC.set(b.n,S);}const c=Math.cos(-b.r),sn=Math.sin(-b.r),I=S.ins;
+  const T=q=>{const x=q[0]-I[0],y=q[1]-I[1];return[x*c-y*sn,x*sn+y*c];};
+  const P=[],X=[];for(const e of S.sel){if(e.t==='text'){if(e.p)X.push([T(e.p),e]);continue;}for(const L of entPolys(e))P.push(L.map(T));}
+  let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;for(const L of P)for(const q of L){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}
+  for(const[q,e]of X){const h=e.h||1;x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]+h*String(e.s||'').length*.8);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]+h);}
+  if(!(x1>=x0)){g.fillStyle='#888';g.font='12px sans-serif';g.fillText('（空）',8,Ht/2);return;}
+  const k=Math.min((Wt-10)/Math.max(x1-x0,1e-6),(Ht-10)/Math.max(y1-y0,1e-6)),ox=Wt/2-(x0+x1)/2*k,oy=Ht/2+(y0+y1)/2*k,M=q=>[ox+q[0]*k,oy-q[1]*k];
+  g.strokeStyle='#e8e8e8';g.lineWidth=1.2;g.lineJoin='round';
+  for(const L of P){g.beginPath();L.forEach((q,i)=>{const m=M(q);i?g.lineTo(m[0],m[1]):g.moveTo(m[0],m[1]);});if(L.length===1){const m=M(L[0]);g.arc(m[0],m[1],1.2,0,TAU);}g.stroke();}
+  g.fillStyle='#e8e8e8';for(const[q,e]of X){const m=M(q),fs=Math.max(6,(e.h||1)*k);g.font=fs+'px sans-serif';g.fillText(String(e.s||''),m[0],m[1]);}
+  const m0=M([0,0]);g.strokeStyle='#4fc3f7';g.beginPath();g.moveTo(m0[0]-4,m0[1]);g.lineTo(m0[0]+4,m0[1]);g.moveTo(m0[0],m0[1]-4);g.lineTo(m0[0],m0[1]+4);g.stroke();}
+function openBlkSheet(){blkLib=blockLib();blkThumbC.clear();$('blkQ').value='';fillBlkList();openSheet('blkSheet');}
+let blkObs=null;
+function fillBlkList(){const q=$('blkQ').value.trim().toLowerCase(),L=$('blkList');L.innerHTML='';if(blkObs)blkObs.disconnect();
+  blkObs=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){const cv=en.target;blkObs.unobserve(cv);try{blkThumb(cv,blkLib[+cv.dataset.i]);}catch(_){}}},{root:L.closest('.sh')||null});
+  let n=0;blkLib.forEach((b,i)=>{if(q&&!b.n.toLowerCase().includes(q))return;n++;const d=document.createElement('button');d.className='blkIt';
+    d.innerHTML=`<canvas data-i="${i}"></canvas><span class="bn"></span><span class="bc">${b.c} 個${b.own?'（自己畫的）':''}</span>`;d.querySelector('.bn').textContent=b.n;
+    d.onclick=()=>{const S=blkThumbC.get(b.n)||blkSample(b);if(!S.sel.length){toast('拿不到這個圖塊的內容');return;}closeSheet('blkSheet');if(cmd)endCmd();selSet=new Set(S.sel);insertStart(S.sel,S.ins,b.r);schedule();};
+    L.appendChild(d);blkObs.observe(d.querySelector('canvas'));});
+  $('blkInfo').textContent=blkLib.length?(q?`符合 ${n}／${blkLib.length} 種`:`共 ${blkLib.length} 種圖塊（依出現次數排）`):(nativeOn&&!(typeof CadNative!=='undefined'&&CadNative.blockList)?'要裝新版 APK 才列得出底圖的圖塊':'這張圖沒有圖塊');}
+$('blkQ').oninput=fillBlkList;
 function rotEnt(e,b,a){const c=Math.cos(a),s=Math.sin(a);xform(e,q=>[b[0]+(q[0]-b[0])*c-(q[1]-b[1])*s,b[1]+(q[0]-b[0])*s+(q[1]-b[1])*c],a);if(e.gb)e.gb.r+=(e.gb.ez<0?-a:a);}
 function xform(e,f,da){
   delete e.bb;// 外框要重算，不然放大時會被當成在畫面外（不畫、點不到）
