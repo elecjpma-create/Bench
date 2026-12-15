@@ -432,6 +432,10 @@ function areaCheck(lines,points,opt){
   for(const c of addFree){const ends=c.ends.filter(freeEnd);if(!ends.length)continue;put({x:nX[ends[0]],y:nY[ends[0]],type:'addline',msg:'增建線有自由端點（突出房屋、沒有接住）'});}
   const T=arFaces(G,alive),F=T.F,{f2F,faceOf,locate,hFrom}=T;
   const inside=arPlace(T,points,G);
+  // 施工中道路懸空不報（2026-12-16 使用者：還沒完工，草漯）：線頭旁邊的區裡有「施工中」字、或邊界有 Q 線（Q4 施工中）
+  {const W=new Set();for(const q of opt.wip||[]){const k=locate(q[0],q[1]);if(k>=0)W.add(k);}
+    const wipNear=(x,y)=>{for(const[dx,dy]of[[0.3,0],[-0.3,0],[0,0.3],[0,-0.3]]){const k=locate(x+dx,y+dy);if(k>=0&&(W.has(k)||(F[k].rl[AR_Q]||0)>0))return true;}return false;};
+    for(let i=marks.length-1;i>=0;i--){const m=marks[i];if(m.type==='roadfree'&&wipNear(m.x,m.y))marks.splice(i,1);}}
   /* 階梯本體（2026-12-09 使用者）：本體是最外圍的範圍線，裡面踏步線只是方向；多重偏移在頭尾留下不到 1m、或切成三角的小格也是階梯。
      先認得一定是階梯的格（踏步夾出的一階、階梯線過半），再往隔著階梯線相鄰、面積不比它大的小格擴（頭尾的零頭）；10 m² 以下的也算（緩衝平臺是樓梯的一部分，2026-12-09） */
   const stBody=new Set();
