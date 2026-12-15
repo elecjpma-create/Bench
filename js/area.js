@@ -22,7 +22,7 @@ const AR_FREEN=/圍牆|牆|圍籬|垣|柵欄|欄|網|籬|駁坎|擋土牆|土坎
 /** 圖層角色：{b:邊界種類, a:地物代碼（圖塊、文字算這種地物）, land:散線也算地物, t:'house'|'add'|'temp' 房屋文字層, fac:附屬設施} 或 null */
 function areaRole(name){
   const m=/^(a?)(\d{5,7})([A-Za-z]*)/i.exec(name);
-  if(/^Q(-|$)/i.test(name))return{b:AR_OTHER|AR_Q};// 立製無法判定的線也算邊界；房屋接在 Q 線上不算未封閉
+  if(/^Q[0-9a-z]?(-|_|$)/i.test(name))return{b:AR_OTHER|AR_Q};// 2026-12-15：Q1～Q5、Qa～Qc 以前沒認到（只認 Q、Q-xxx）→ 房屋、地物不封閉、相通、道路懸空誤報// 立製無法判定的線也算邊界；房屋接在 Q 線上不算未封閉
   if(!m)return/增建/.test(name)?(/TXT|註記/i.test(name)?{t:'add'}:{b:AR_ADD,t:'add'}):null;
   const code=m[2],suf=m[3].toUpperCase(),isTxt=suf==='TXT'||suf==='X';
   if(code.startsWith('931')&&(code==='9310101'||/分棟|分戶/.test(name)))return null;// 分棟線＝分戶線（七碼 9310101）檢查前排除：不當邊界
@@ -452,6 +452,9 @@ function areaCheck(lines,points,opt){
     const GW=arGraph(hAll.concat(lines.filter(L=>(L.r&AR_WALL)&&!(L.r&(AR_HOUSE|AR_TEMP|AR_ADD))).map(L=>({p:L.p,r:AR_OTHER}))),tol,opt.edgeTol);
     if(GW.ns){const PW=arPrune(GW);for(const c of arChains(GW,PW.cut,e=>(GW.eR[e]&AR_TEMP)&&!(GW.eR[e]&AR_HOUSE)))put({x:c.x,y:c.y,type:'open',msg:'臨時性／建築中房屋線沒有封閉（可借牆系線，不借道路、地類界或圖框）'});}}
   const hLines=hAll.filter(L=>L.r!==AR_ADD);
+  // 七碼作業圖（2026-12-15 使用者）：增建線自己圍出的區＝增建範圍，裡面要有樓層註記和增建註記（立製畫增建範圍時一定會把樓層註記也放進去）
+  let TAd=null;if(opt.k7){const aL=lines.filter(L=>L.k7&&(L.r&AR_ADD)).map(L=>({p:L.p,r:AR_ADD}));if(aL.length){const G2=arGraph(aL,tol,opt.edgeTol);if(G2.ns){const P2=arPrune(G2);TAd=arFaces(G2,P2.alive);}}}
+  const inAdd=(x,y)=>!!TAd&&TAd.locate(x,y)>=0;
   const GH=arGraph(hLines,tol,opt.edgeTol);let TH=null;
   if(GH.ns){const PH=arPrune(GH);
     // 關掉增建線（五碼）後才出現的缺口（B03）
@@ -498,6 +501,12 @@ function areaCheck(lines,points,opt){
       if((opt.notes||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1])))continue;
       if(points.some(q=>(q.fac||q.k&&q.k!=='H')&&q.x>=f.bb[0]&&q.x<=f.bb[2]&&q.y>=f.bb[1]&&q.y<=f.bb[3]&&TH.locate(q.x,q.y)===k))continue;/* 有其他圖例（立體停車場、設施…）＝那就是它的屬性 */
       noFl.push({c,f,k,sup:[],ad:[...a]});}
+    if(TAd)for(let k=0;k<TAd.F.length;k++){const f=TAd.F[k];if(f.area<2||f.area>opt.maxArea||2*f.area/f.per<0.5)continue;
+      const inF=q=>q.x>=f.bb[0]&&q.x<=f.bb[2]&&q.y>=f.bb[1]&&q.y<=f.bb[3]&&TAd.locate(q.x,q.y)===k;
+      const fl=points.filter(q=>(q.fl||q.tl||/^B\d/.test(q.tx||''))&&inF(q)),ad=points.filter(q=>q.add&&!q.tl&&!/^B\d/.test(q.tx||'')&&inF(q));
+      if(fl.length&&ad.length)continue;const c=arInner(f),A=f.area<10?f.area.toFixed(1):Math.round(f.area);
+      if(fl.length)put({x:c[0],y:c[1],type:'noadd',msg:`增建範圍沒有增建屬性（只有樓層 ${[...new Set(fl.map(q=>q.fl||q.tx))].join('、')}）（${A} m²）`,ring:f.ring});
+      else put({x:c[0],y:c[1],type:'nofloor',msg:ad.length?`增建範圍只有增建註記（${[...new Set(ad.map(q=>q.t0||q.tx))].join('、')}），沒有樓層屬性（${A} m²）`:`增建範圍沒有樓層屬性，也沒有增建屬性（${A} m²）`,ring:f.ring});}
     // 房屋線圍出的範圍，裡面沒有房屋（樓層）註記、也沒有其他地物圖例（不是中庭空地）：最後再看有沒有已經報成「沒有屬性」
     for(let k=0;k<TH.F.length;k++){if(hasH.has(k))continue;const f=TH.F[k];if(f.area<2||f.area>opt.maxArea||2*f.area/f.per<0.5)continue;
       const c=arInner(f);if(!inHousePoly(c[0],c[1]))continue;if((opt.notes||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1])))continue;// 只看在某一棟房屋的封閉線裡面的（房子之間圍出的空地、中庭不算）
@@ -818,13 +827,15 @@ function areaCheck(lines,points,opt){
     const onF=(x,y)=>nearFrame(x,y,0.3);
     for(const m of marks){if(!m.gap||m.type==='edge')continue;let all=true;for(let i=0;i<m.gap.length;i+=4)if(!(onF(m.gap[i],m.gap[i+1])&&onF(m.gap[i+2],m.gap[i+3])))all=false;
       if(all){cnt[m.type]--;m.type='edge';m.msg='接邊：圖框處'+(m.msg.startsWith('房屋')?'屋線':'範圍線')+'不接（'+m.msg+'）';cnt.edge=(cnt.edge||0)+1;}}}
-  for(const{c,f,sup,ad:only}of noFl){
-    if(only){put({x:c[0],y:c[1],type:'nofloor',msg:`房屋線圍出的範圍只有增建註記（${only.join('、')}），沒有樓層註記（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`,ring:f.ring});continue;}
+  for(const it0 of noFl){const{c,f,sup,ad:only}=it0;
+    if(inAdd(c[0],c[1]))continue;// 七碼增建範圍裡的另外報
+    const ka=false;
+    if(only){put({x:c[0],y:c[1],type:'nofloor',msg:`${ka?'增建範圍':'房屋線圍出的範圍'}只有增建註記（${only.join('、')}），沒有樓層註記（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`,ring:f.ring});continue;}
     // 這一區不報「沒有樓層註記」的話（樓梯間、已經報了沒有屬性），先前併進來的增建問題照原本報，不漏
     if(stairIn(f)||!arWide(f.ring,f.area,f.per,null,1)||marks.some(m=>m.type==='empty'&&m.x>=f.bb[0]&&m.x<=f.bb[2]&&m.y>=f.bb[1]&&m.y<=f.bb[3]&&arInRing(f.ring,m.x,m.y))){
       const ad=[];for(const m of sup){if(m.type==='addline'&&ad.some(q=>Math.hypot(q.x-m.x,q.y-m.y)<3))continue;if(m.type==='addline')ad.push(m);put(m);}continue;}
     const add=sup.length>0;
-    put({x:c[0],y:c[1],type:'nofloor',msg:`房屋線圍出的範圍沒有房屋（樓層）註記${add?'，裡面的增建也沒有註記':''}（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`,ring:f.ring,nfa:add});}
+    put({x:c[0],y:c[1],type:'nofloor',msg:ka?`增建範圍沒有樓層屬性，也沒有增建屬性（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`:`房屋線圍出的範圍沒有房屋（樓層）註記${add?'，裡面的增建也沒有註記':''}（${f.area<10?f.area.toFixed(1):Math.round(f.area)} m²）`,ring:f.ring,nfa:add});}
   for(const v of vegBad){const a=v.p,m=Math.floor(a.length/4)*2;put({x:a[m],y:a[m+1],type:'veg',msg:`範圍線用錯圖層：畫在${v.nm}（植被圖層），應改成地類界等範圍類圖層`});}
   {// 線級接邊（框上屋線、增建線斷開／錯開／中斷）附近 3m 內的區域級接邊（屬性比對）不報：線沒接好，區域本來就會漏開
     const LM=marks.filter(m=>m.type==='edge'&&m.lvl!=='area');

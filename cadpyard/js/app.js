@@ -2262,7 +2262,7 @@ function tickLyOk(ly,kind,mode){ly=ly||'';if(tickOldLy(ly))return false;if(FRAME
     return true;}
   if(/增建/.test(ly))return !(kind==='line'&&mode==='multi');// 多維度：增建線不用勾（增建註記要）
   if(kind==='txt'&&/註記|地名|路名/.test(ly))return true;
-  if(/^Q(-|$)/i.test(ly)&&kind==='line')return true;
+  if(/^Q[0-9a-z]?(-|_|$)/i.test(ly)&&kind==='line')return true;
   return false;}
 function tickKey(e){return e.ly+'|'+e.lines.join('')+'|'+e.p[0].toFixed(2)+'|'+e.p[1].toFixed(2);}
 function tickBuild(){const mode=tickMode();tickModeNow=mode;let S=sheetBoxes();if(!S.length)S=sheetFrames();
@@ -2386,6 +2386,9 @@ const smallMaxV=()=>{const v=+st.smallMax;return v>0?v:1;};const areaTolV=()=>{c
 const oldLayers=()=>impLayers.filter(l=>OLD_RE.test(l.name)).map(l=>l.name);
 const newLayers=()=>impLayers.filter(l=>NEW_RE.test(l.name)&&l.name!=='0'&&!CONTOUR_RE.test(l.name)).map(l=>l.name);
 const qLayers=()=>impLayers.filter(l=>Q_RE.test(l.name)).map(l=>l.name);
+// 七碼圖（圖層大多是七碼）：房屋類（永久 9310100、分棟 9310101、屋頂增建 9310102、臨時 9310300）小線段不抓（2026-12-15 使用者，只限七碼）
+const isK7Map=()=>{let a=0,b=0;for(const l of impLayers){if(/^a?\d{7}/.test(l.name))a++;else if(/^a?\d{5}(?!\d)/.test(l.name))b++;}return a>b;};
+const smallLayers=()=>{const k7=isK7Map();return newLayers().filter(n=>!(k7&&/^93101(00|01|02)|^9310300/.test(n)));};
 function oldOff(){const o=oldLayers();return o.length&&o.every(n=>offLy.has(n));}
 function updOldBtn(){const b=$('lyOld');if(!b)return;if(document.activeElement!==$('smallMax'))$('smallMax').value=smallMaxV();const o=oldLayers();b.disabled=!o.length;b.textContent=o.length?(oldOff()?'開舊圖':'關舊圖'):'無舊圖';
   if(document.activeElement!==$('areaTol'))$('areaTol').value=areaTolV();
@@ -2413,7 +2416,7 @@ function findSmallJS(S,max,NW,QS){
   return out;
 }
 async function findSmall(){
-  const nw=newLayers(),q=qLayers(),only=nw.concat(q);let L=[];
+  const nw=smallLayers(),q=qLayers(),only=nw.concat(q);let L=[];
   if(!only.length){toast('沒有數字開頭的新圖層或 Q 圖層');return;}
   if(nativeOn){try{L=await CadCall('Cad','small',{max:smallMaxV(),only,q});}catch(err){toast('找小線段失敗：'+(err.message||err));return;}}
   else L=findSmallJS(new Set(only),smallMaxV(),new Set(nw),new Set(q));
@@ -2483,11 +2486,11 @@ $('newOnly').onclick=()=>{st.newOnly=!st.newOnly;saveSettings();updChk();chkAppl
 $('newDist').onchange=()=>{const v=parseFloat($('newDist').value);if(v>=0&&v<=100){st.newDist=v;saveSettings();chkApply();}else $('newDist').value=newDistV();};
 $('smallMax').onchange=()=>{const v=parseFloat($('smallMax').value);if(v>0){st.smallMax=v;saveSettings();updOldBtn();}else $('smallMax').value=smallMaxV();};
 /* ---------- 區域檢查：一區兩種屬性、房屋未封閉、增建註記位置、空白區（規則在 js/area.js） ---------- */
-const AREA_COL={oddly:'#ff9ecf',edge:'#3dff7a',road:'#b46bff',mix:'#ff2bd6',open:'#ff5a1f',addout:'#ffa31a',empty:'#2bd9ff',roadfree:'#c08bff',lbfree:'#ff7ad9',stray:'#ff4fa0',small:'#ffe14d',onroad:'#ff8a3d',elevcross:'#9f7bff',veg:'#7ddc4a',floor:'#ff3b3b',floorout:'#ff8f8f',openadd:'#ff9a5a',flooradd:'#ff6f91',roofsplit:'#ff4fd8',addside:'#ffd21a',addline:'#e0b000',facility:'#00d0a0',rname:'#4da3ff',rmiss:'#8ab4ff',nofloor:'#ffb3c1'};
+const AREA_COL={oddly:'#ff9ecf',edge:'#3dff7a',road:'#b46bff',mix:'#ff2bd6',open:'#ff5a1f',addout:'#ffa31a',empty:'#2bd9ff',roadfree:'#c08bff',lbfree:'#ff7ad9',stray:'#ff4fa0',small:'#ffe14d',onroad:'#ff8a3d',elevcross:'#9f7bff',veg:'#7ddc4a',floor:'#ff3b3b',floorout:'#ff8f8f',openadd:'#ff9a5a',flooradd:'#ff6f91',roofsplit:'#ff4fd8',addside:'#ffd21a',addline:'#e0b000',facility:'#00d0a0',rname:'#4da3ff',rmiss:'#8ab4ff',nofloor:'#ffb3c1',noadd:'#ffc46b'};
 // 區域檢查結果分類（副圖層列表）：順序＝列表順序＝◀▶ 順序
 // nofloor 漏列（2026-12-15 使用者回報：全關還剩「房屋線圍出的範圍沒有房屋（樓層）註記」）；新加的 type 一定要同時加進 AREA_CAT 和 AREA_COL
 const AREA_CAT=[['edge','接邊不合／中斷'],
-  ['open','房屋未封閉'],['floor','永久樓層衝突'],['floorout','樓層註記在房屋外'],['nofloor','房屋範圍沒有樓層註記'],['openadd','關掉增建後房屋缺口（5 碼）'],['flooradd','關掉增建後樓層衝突（5 碼）'],['roofsplit','樓梯間／水塔間改永久線後缺樓層'],['addside','增建線找不到增建註記'],['addline','增建線越界／自由端點'],['addout','增建註記位置'],
+  ['open','房屋未封閉'],['floor','永久樓層衝突'],['floorout','樓層註記在房屋外'],['nofloor','房屋範圍沒有樓層註記'],['noadd','增建範圍沒有增建屬性（7 碼）'],['openadd','關掉增建後房屋缺口（5 碼）'],['flooradd','關掉增建後樓層衝突（5 碼）'],['roofsplit','樓梯間／水塔間改永久線後缺樓層'],['addside','增建線找不到增建註記'],['addline','增建線越界／自由端點'],['addout','增建註記位置'],
   ['mix','一區兩種屬性'],['road','和道路／人行道相通'],['onroad','圖例在土路上'],['stray','圖例插入點跑到範圍外'],['roadfree','道路線懸空'],['lbfree','地類界懸空'],['elevcross','平面道路跨越高架'],['facility','大型設施沒有範圍線'],['veg','範圍線用錯圖層（植被圖層）'],['oddly','範圍線用錯圖層（註記、圖例圖層）'],['small',`新圖小線段`],['rname','路名和附近門牌對不上'],['rmiss','門牌有、圖上沒寫路名'],['empty','區域內無地物']];
 let areaOff=new Set();try{areaOff=new Set(JSON.parse(localStorage.getItem('areaOff')||'[]'));}catch(_){}
 const newDistV=()=>{const v=+st.newDist;return v>=0&&st.newDist!==''&&st.newDist!=null?v:20;};
@@ -2516,7 +2519,7 @@ $('areaAllOn').onclick=()=>areaAll(true);$('areaAllOff').onclick=()=>areaAll(fal
 function areaVeg(a,ly,ox,oy,points,veg,kind,lnm){let L=0;for(let i=2;i<a.length;i+=2)L+=Math.hypot(a[i]-a[i-2],a[i+1]-a[i-1]);if(L<0.1)return;// 10cm 以下：夾點編輯或連點兩次留下的殘段，不當圖例也不當範圍線
   veg.push({p:a,nm:lnm(ly),k:kind(ly),L});}
 function areaCollect(){
-  const AREA_TXT_FEAT=/消防設備|通風設備|機械設備|候車亭|公車亭|遊樂場|遊戲區|捷運站|^柱$/;/* 讀出區域檢查要用的線和點 */
+  const AREA_TXT_FEAT=/消防設備|通風設備|機械設備|候車亭|公車亭|遊樂場|遊戲區|捷運站|^柱$|^施工中$/;// 施工中：Q4 圍的施工區寫的字（2026-12-15）/* 讀出區域檢查要用的線和點 */
   // 只寫編號的圖層（97321）借同編號、有名稱的那層（97321_旱作地）來判斷
   const full=new Map();for(const l of impLayers){const m=/^(a?\d+[A-Za-z]*)[_\s]*(\S.*)$/.exec(l.name);if(m&&/[^\x00-\x7f]/.test(m[2]))full.set(m[1].toUpperCase(),l.name);}
   const fullName=n=>/^a?\d+[A-Za-z]*$/.test(n)?(full.get(n.toUpperCase())||n):n;
@@ -2550,14 +2553,14 @@ function areaCollect(){
     const req={b:[...rangeLy,...frameLy],p:[],l:[],g:[]};for(const[n,r]of roles){if(r.b||r.ditch)req.b.push(n);if(r.gb&&!r.gate)req.g.push(n);if(oddLy.has(n))req.l.push(n);if(r.a||r.gate||r.fac||(r.t&&r.b))req.p.push(n);if(r.land)req.l.push(n);}
     const D=JSON.parse(CadNative.areaData(JSON.stringify(req))||'null');if(!D)return null;if(D.err)throw new Error(D.err);
     ox=D.ox;oy=D.oy;
-    for(const a of D.s){const ly=D.L[a[0]],r=roles.get(ly);if(r&&r.ditch){ditch.push(a.slice(1));if(!r.b)continue;}if(r&&r.b)pushLine(a.slice(1),r,ly);else if(r&&oddLy.has(ly))oddPush(a.slice(1),ly);else if(r&&r.land)areaVeg(a.slice(1),ly,ox,oy,points,veg,kind,lnm);else if(frameLy.has(ly))lines.push({p:a.slice(1),r:AR_FRAME,ly});else if(rangeLy.has(ly))ranges.push(a.slice(1));}
+    for(const a of D.s){const ly=D.L[a[0]],r=roles.get(ly);if(r&&r.ditch){ditch.push(a.slice(1));if(!r.b)continue;}if(r&&r.b)pushLine(a.slice(1),r,ly);else if(r&&oddLy.has(ly))oddPush(a.slice(1),ly);else if(r&&r.land)areaVeg(a.slice(1),ly,ox,oy,points,veg,kind,lnm);else if(frameLy.has(ly))lines.push({p:a.slice(1),r:AR_FRAME,ly});else if(rangeLy.has(ly)){const r=a.slice(1);r.ly=ly;ranges.push(r);}}
     for(const a of D.p){const n=D.L[a[0]],r=roles.get(n);if(r)grpPt(a[1],a[2],r,n);}
   }else{
     const f=imp.find(e=>e.bb&&isFinite(e.bb[0]));if(f){ox=Math.floor(f.bb[0]);oy=Math.floor(f.bb[1]);}
     const grp=new Map();
     for(const e of imp){if(e.t==='text')continue;
       if(frameLy.has(e.ly)&&!e.g){for(const P of entPolys(e)){const a=[];for(const q of P)a.push(q[0]-ox,q[1]-oy);lines.push({p:a,r:AR_FRAME,ly:e.ly});}continue;}
-      if(rangeLy.has(e.ly)&&!e.g){for(const P of entPolys(e)){const a=[];for(const q of P)a.push(q[0]-ox,q[1]-oy);ranges.push(a);}continue;}
+      if(rangeLy.has(e.ly)&&!e.g){for(const P of entPolys(e)){const a=[];for(const q of P)a.push(q[0]-ox,q[1]-oy);a.ly=e.ly;ranges.push(a);}continue;}
       const r=roles.get(e.ly);if(!r)continue;const b=e.bb||entBox(e);
       if(e.g&&r.gb&&!r.gate){for(const P of entPolys(e)){const a=[];for(const q of P)a.push(q[0]-ox,q[1]-oy);pushLine(a,r,e.ly);}continue;}
       if(e.g){if(!r.a&&!r.t&&!r.gate&&!r.fac)continue;const k=e.g+'|'+e.ly;const g=grp.get(k);if(!g)grp.set(k,{b:b.slice(),ly:e.ly,gi:e.gi});else{g.b[0]=Math.min(g.b[0],b[0]);g.b[1]=Math.min(g.b[1],b[1]);g.b[2]=Math.max(g.b[2],b[2]);g.b[3]=Math.max(g.b[3],b[3]);}continue;}
@@ -2573,7 +2576,10 @@ function areaCollect(){
     if(e.p&&AREA_TXT_FEAT.test(e.lines.join('').replace(/\s/g,''))){const b=e.bb||entBox(e);ftxt.push([e.p[0]-ox,e.p[1]-oy]);if(b&&isFinite(b[0]))ftxt.push([(b[0]+b[2])/2-ox,(b[1]+b[3])/2-oy]);}
     if(e.p&&/行人陸橋/.test(e.ly))pbn.push([e.p[0]-ox,e.p[1]-oy]);// 行人陸橋名稱：橋面不查地物
     const r=roles.get(e.ly);if(r)textPt(e,r);else if(/註記/.test(e.ly)&&e.p)notes.push([e.p[0]-ox,e.p[1]-oy]);}// 中文註記（候車亭、警衛室…）：有寫名稱的房子不算沒有註記
-  return{lines,points,gates,withHouse,bigKinds,entry,veg,ditch,odd,notes,rnames,ftxt,pbn,ox,oy,range:areaPickRange(ranges,lines)};
+  // 七碼（2026-12-15）：編碼線大多是七碼；作業圖＝有「作業區」圖層（範圍線），成圖沒有
+  let n7=0,n5=0;for(const L of lines){if(L.r&AR_FRAME)continue;if(L.k7)n7++;else if(/^a?\d{5}/.test(L.ly||''))n5++;}
+  const k7=n7>n5,wk=ranges.filter(r=>/作業區/.test(r.ly||''));
+  return{lines,points,gates,withHouse,bigKinds,entry,veg,ditch,odd,notes,rnames,ftxt,pbn,ox,oy,k7,work:impLayers.some(l=>/作業區/.test(l.name)),range:areaPickRange(k7&&wk.length?wk:ranges,lines)};
 }
 /** 作業範圍：沒有編碼的圖層上最能框住新畫線的封閉線；回傳 {ring, inside:新畫的在裡面還是外面} */
 function areaPickRange(ranges,lines){
@@ -2600,7 +2606,7 @@ function areaHoles(k){if(areaHoleC.has(k))return areaHoleC.get(k);const T=areaTo
   areaHoleC.set(k,H);return H;}
 function areaRun(D){
   const keep=areaKeep(D);
-  const kt={};const R=areaCheck(D.lines,D.points,{keepTopo:kt,tol:areaTolV(),edgeTol:edgeTolV(),gates:D.gates,withHouse:D.withHouse,bigKinds:D.bigKinds,entry:D.entry,veg:D.veg,ditch:D.ditch,odd:D.odd,notes:D.notes,rnames:D.rnames,ftxt:D.ftxt,pbn:D.pbn,keep});
+  const kt={};const R=areaCheck(D.lines,D.points,{keepTopo:kt,tol:areaTolV(),edgeTol:edgeTolV(),gates:D.gates,withHouse:D.withHouse,bigKinds:D.bigKinds,entry:D.entry,veg:D.veg,ditch:D.ditch,odd:D.odd,notes:D.notes,rnames:D.rnames,ftxt:D.ftxt,pbn:D.pbn,keep,k7:!!D.k7});
   areaTopo=kt.T?{F:kt.T.F,locate:kt.T.locate,ox:D.ox,oy:D.oy}:null;areaFills=new Map();areaHoleC.clear();
   if(keep){const n0=R.marks.length;R.marks=R.marks.filter(m=>keep(m.kx??m.x,m.ky??m.y));/* 接邊屬性問題：圓圈畫在區裡，要不要留看框上的點 */R.st.outRange=n0-R.marks.length;}
   const c={};for(const m of R.marks)c[m.type]=(c[m.type]||0)+1;R.st.cnt=c;return R;
@@ -2884,10 +2890,13 @@ function addrCheck(){if(!addrRaw)return[];const R=[];const txt=[];let x0=1e18,y0
 async function findArea(onlyNoAdd){
   const D=areaCollect();
   if(!D||!D.lines.length){toast('這張圖沒有認得的房屋、圍牆、道路、地類界圖層（5 碼或 7 碼編碼）',4000);return;}
-  sheetLoad();if(!sheetApply(D))return;
+  if(D.k7&&!D.work){toast('七碼成圖不做區域檢查（只檢查作業圖：要有「作業區」範圍線）',4500);return;}// 2026-12-15 使用者：成圖同一棟只留一個樓層註記，規則和作業圖不同
+  const rng0=D.range;sheetLoad();if(!sheetApply(D))return;
   const R=areaRun(D);
+  if(D.k7&&rng0){const FT=new Set(['lbfree','roadfree','open','openadd']);const n0=R.marks.length;// 七碼：範圍線外斷掉的線不抓懸空（選了圖幅時範圍本來不套用，這幾類照樣套）
+    R.marks=R.marks.filter(m=>!FT.has(m.type)||areaInRing(rng0.ring,m.x,m.y)===rng0.inside);if(R.marks.length<n0)console.log('七碼：範圍外懸空不報',n0-R.marks.length);}
   {// 新圖（數字開頭）和 Q 圖層的小線段，一起列在區域檢查結果裡
-    const nw=newLayers(),q=qLayers(),only=nw.concat(q);let L=[];
+    const nw=smallLayers(),q=qLayers(),only=nw.concat(q);let L=[];// 七碼：房屋類（永久、分棟、增建、臨時）小線段不抓（2026-12-15）
     if(only.length){try{L=nativeOn?await CadCall('Cad','small',{max:smallMaxV(),only,q}):findSmallJS(new Set(only),smallMaxV(),new Set(nw),new Set(q));}catch(_){L=[];}}
     const keep=areaKeep(D);
     for(const m of L){const x=m.x-D.ox,y=m.y-D.oy;if(keep&&!keep(x,y))continue;R.marks.push({x,y,type:'small',msg:`新圖小線段 ${m.len<0.1?m.len.toFixed(3):m.len.toFixed(2)}m（${m.l}，沒有接到同圖層的線）`});}}
