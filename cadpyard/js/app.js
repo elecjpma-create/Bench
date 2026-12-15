@@ -1046,14 +1046,18 @@ function insertStart(sel,ins,r0){let ang=0,sc=1;
 let blkWhy='';// 清單空的時候的原因（2026-12-15：使用者回報顯示沒有圖塊，電腦上同一張圖原生列得出 98 種）
 function blockLib(){const M=new Map();blkWhy='';
   const hasN=typeof CadNative!=='undefined',hasF=hasN&&typeof CadNative.blockList==='function';
-  if(!hasN)blkWhy='這是網頁版，底圖的圖塊要用 App 開才列得出來';else if(!hasF)blkWhy='要裝 1.0.66 以後的 APK 才列得出底圖的圖塊';else if(!nativeOn)blkWhy='底圖不是用原生開的（nativeOn＝false）';
+  if(!nativeOn){// 底圖用網頁解析器開的（網頁版，或 App 從舊的「最近開過」開）：圖塊名稱在 e.gn、插入點 e.gi，沒有旋轉資訊（2026-12-15）
+    const G=new Map();for(const x of imp)if(x.g&&x.gn&&!G.has(x.g))G.set(x.g,x);
+    for(const x of G.values()){const m=M.get(x.gn);if(m)m.c++;else M.set(x.gn,{n:x.gn,c:1,g:x.g,ref:x,r:0});}
+    if(!M.size&&imp.length)blkWhy=hasN?'這張圖是用網頁解析器開的，沒有圖塊名稱；從「開檔」重新選一次這個檔（用原生開）就列得出來':'這張圖沒有圖塊名稱';}
+  else if(!hasF)blkWhy='要裝 1.0.66 以後的 APK 才列得出底圖的圖塊';
   else{try{const raw=CadNative.blockList(),a=JSON.parse(raw);if(!a.length)blkWhy='原生回傳 0 種（底圖沒有讀到圖塊名稱，可能要重開這張圖）';for(const b of a)M.set(b.n,{n:b.n,c:b.c,g:b.g,r:b.ez<0?0:(b.r||0)});}catch(err){blkWhy='讀圖塊清單出錯：'+(err&&err.message||err);}}
   const O=new Map();for(const e of st.ents)if(e.og&&e.gb&&e.gb.n&&!O.has(e.og))O.set(e.og,e);
   for(const[og,e]of O){const m=M.get(e.gb.n),r=e.gb.ez<0?0:(e.gb.r||0);
     if(m){m.c++;continue;}const k='own:'+e.gb.n,o=M.get(k);if(o){o.c++;if(Math.abs(r)<Math.abs(o.r)){o.og=og;o.r=r;}}else M.set(k,{n:e.gb.n,c:1,og,r,own:1});}
   return[...M.values()].sort((a,b)=>b.c-a.c||a.n.localeCompare(b.n));}
 function blkSample(b){if(b.og){const sel=st.ents.filter(x=>x.og===b.og);return{sel,ins:blockIns(sel)};}
-  const e={imp:1,g:b.g},sel=groupOf(e);return{sel,ins:impIns(e)||blockIns(sel)};}
+  const e=b.ref||{imp:1,g:b.g},sel=groupOf(e);return{sel,ins:impIns(e)||blockIns(sel)};}
 let blkLib=[];const blkThumbC=new Map();
 function blkThumb(cv,b){const d=window.devicePixelRatio||1,Wt=cv.clientWidth||64,Ht=cv.clientHeight||64;cv.width=Wt*d;cv.height=Ht*d;const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);
   let S=blkThumbC.get(b.n);if(!S){S=blkSample(b);blkThumbC.set(b.n,S);}const c=Math.cos(-b.r),sn=Math.sin(-b.r),I=S.ins;
