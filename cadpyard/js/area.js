@@ -802,6 +802,8 @@ function areaCheck(lines,points,opt){
       const mid=(a0+a1)/2,pA=ax?boxAt(mid,v-1):boxAt(v-1,mid),pB=ax?boxAt(mid,v+1):boxAt(v+1,mid);if(pA<0||pB<0||!pub[pA]||!pub[pB])continue;FE.push({ax,v,a0,a1});}}
     const band=1.5,over=opt.over,posTol=opt.posTol,found=[];
     const nmOf=L=>L.r&AR_ADD?'增建線':areaSyn(L.nm||'');
+    // 七碼：線端要剛好在框邊上（接邊差距內）才算停在圖框；差一點的是本來就停在那裡（例：路邊線停在房屋邊、離框 0.11m），不算中斷（使用者 2026-12-16）
+    const endTol=opt.k7?opt.edgeTol+1e-9:over;
     for(const fe of FE){const ends=[[],[]],thru=[];// ends[0]：從負側來、停在框邊的線端；ends[1]：正側
       const U=(x,y)=>fe.ax?[x,y-fe.v]:[y,x-fe.v];// [沿框位置, 到框距離]
       lines.forEach((L,li)=>{if(L.r&AR_GATE)return;const p=L.p,n=p.length/2;if(n<2)return;
@@ -811,7 +813,7 @@ function areaCheck(lines,points,opt){
         for(let i=2;i<p.length;i+=2){const[s0,d0]=U(p[i-2],p[i-1]),[s1,d1]=U(p[i],p[i+1]);if((d0<0)!==(d1<0)&&d0!==d1){const s=s0+(s1-s0)*(0-d0)/(d1-d0);if(s>fe.a0&&s<fe.a1)thru.push({s,li,L,d0,d1});}}
         // 停在框邊附近的線端
         if(hi-lo<=over&&Math.abs(lo)<=over)return;// 整條都貼在框邊（接頭小段）
-        for(const[ei,st]of[[0,1],[n-1,-1]]){const[s,d]=U(p[2*ei],p[2*ei+1]);if(Math.abs(d)>over||s<fe.a0-over||s>fe.a1+over)continue;
+        for(const[ei,st]of[[0,1],[n-1,-1]]){const[s,d]=U(p[2*ei],p[2*ei+1]);if(Math.abs(d)>endTol||s<fe.a0-over||s>fe.a1+over)continue;
           let ej=ei+st;while(ej>0&&ej<n-1&&Math.hypot(p[2*ej]-p[2*ei],p[2*ej+1]-p[2*ei+1])<0.3)ej+=st;// 方向看離端點 0.3m 以外的點，不被極短的小段帶偏
           const[s2,d2]=U(p[2*ej],p[2*ej+1]),ds=s2-s,dd=d2-d,l=Math.hypot(ds,dd);if(l<1e-6)continue;
           if(Math.abs(dd)/l<0.2)continue;// 沿著框邊走的線（舊圖裁切封口）不比
