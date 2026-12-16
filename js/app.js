@@ -2519,7 +2519,7 @@ $('areaAllOn').onclick=()=>areaAll(true);$('areaAllOff').onclick=()=>areaAll(fal
 function areaVeg(a,ly,ox,oy,points,veg,kind,lnm){let L=0;for(let i=2;i<a.length;i+=2)L+=Math.hypot(a[i]-a[i-2],a[i+1]-a[i-1]);if(L<0.1)return;// 10cm 以下：夾點編輯或連點兩次留下的殘段，不當圖例也不當範圍線
   veg.push({p:a,nm:lnm(ly),k:kind(ly),L});}
 function areaCollect(){
-  const AREA_TXT_FEAT=/消防設備|通風設備|機械設備|候車亭|公車亭|遊樂場|遊戲區|捷運站|^柱$|^施工中$/;// 施工中：Q4 圍的施工區寫的字（2026-12-15）/* 讀出區域檢查要用的線和點 */
+  const AREA_TXT_FEAT=/消防設備|通風設備|機械設備|候車亭|公車亭|遊樂場|遊戲區|捷運站|^柱$|^施工中$|^建築中$/;// 建築中＝施工中（2026-12-16 使用者）// 施工中：Q4 圍的施工區寫的字（2026-12-15）/* 讀出區域檢查要用的線和點 */
   // 只寫編號的圖層（97321）借同編號、有名稱的那層（97321_旱作地）來判斷
   const full=new Map();for(const l of impLayers){const m=/^(a?\d+[A-Za-z]*)[_\s]*(\S.*)$/.exec(l.name);if(m&&/[^\x00-\x7f]/.test(m[2]))full.set(m[1].toUpperCase(),l.name);}
   const fullName=n=>/^a?\d+[A-Za-z]*$/.test(n)?(full.get(n.toUpperCase())||n):n;
@@ -2575,7 +2575,7 @@ function areaCollect(){
     // 文字代替圖例（2026-12-09 使用者）：沒有圖例、只能寫字的地物，只認這幾種（太籠統會漏報）；插入點和文字中心都記
     if(e.p&&AREA_TXT_FEAT.test(e.lines.join('').replace(/\s/g,''))){const b=e.bb||entBox(e);ftxt.push([e.p[0]-ox,e.p[1]-oy]);if(b&&isFinite(b[0]))ftxt.push([(b[0]+b[2])/2-ox,(b[1]+b[3])/2-oy]);}
     if(e.p&&/行人陸橋/.test(e.ly))pbn.push([e.p[0]-ox,e.p[1]-oy]);
-    if(e.p&&/施工中/.test(e.lines.join('')))wip.push([e.p[0]-ox,e.p[1]-oy]);// 施工中：附近道路懸空不報// 行人陸橋名稱：橋面不查地物
+    if(e.p&&/施工中|建築中/.test(e.lines.join('')))wip.push([e.p[0]-ox,e.p[1]-oy]);// 施工中：附近道路懸空不報// 行人陸橋名稱：橋面不查地物
     const r=roles.get(e.ly);if(r)textPt(e,r);else if(/註記/.test(e.ly)&&e.p)notes.push([e.p[0]-ox,e.p[1]-oy]);}// 中文註記（候車亭、警衛室…）：有寫名稱的房子不算沒有註記
   // 七碼（2026-12-15）：編碼線大多是七碼；作業圖＝有「作業區」圖層（範圍線），成圖沒有
   let n7=0,n5=0;for(const L of lines){if(L.r&AR_FRAME)continue;if(L.k7)n7++;else if(/^a?\d{5}/.test(L.ly||''))n5++;}
