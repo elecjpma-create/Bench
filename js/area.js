@@ -802,8 +802,8 @@ function areaCheck(lines,points,opt){
       const mid=(a0+a1)/2,pA=ax?boxAt(mid,v-1):boxAt(v-1,mid),pB=ax?boxAt(mid,v+1):boxAt(v+1,mid);if(pA<0||pB<0||!pub[pA]||!pub[pB])continue;FE.push({ax,v,a0,a1});}}
     const band=1.5,over=opt.over,posTol=opt.posTol,found=[];
     const nmOf=L=>L.r&AR_ADD?'增建線':areaSyn(L.nm||'');
-    // 七碼：線端要剛好在框邊上（接邊差距內）才算停在圖框；差一點的是本來就停在那裡（例：路邊線停在房屋邊、離框 0.11m），不算中斷（使用者 2026-12-16）
-    const endTol=opt.k7?opt.edgeTol+1e-9:over;
+    // 線端要剛好在框邊上（接邊差距內）才算停在圖框；差一點的是本來就停在那裡（例：路邊線停在房屋邊、離框 0.11m），不算中斷（使用者 2026-12-16，五碼七碼都一樣）
+    const endTol=opt.edgeTol+1e-9;
     for(const fe of FE){const ends=[[],[]],thru=[];// ends[0]：從負側來、停在框邊的線端；ends[1]：正側
       const U=(x,y)=>fe.ax?[x,y-fe.v]:[y,x-fe.v];// [沿框位置, 到框距離]
       lines.forEach((L,li)=>{if(L.r&AR_GATE)return;const p=L.p,n=p.length/2;if(n<2)return;
