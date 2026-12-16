@@ -2486,10 +2486,10 @@ $('newOnly').onclick=()=>{st.newOnly=!st.newOnly;saveSettings();updChk();chkAppl
 $('newDist').onchange=()=>{const v=parseFloat($('newDist').value);if(v>=0&&v<=100){st.newDist=v;saveSettings();chkApply();}else $('newDist').value=newDistV();};
 $('smallMax').onchange=()=>{const v=parseFloat($('smallMax').value);if(v>0){st.smallMax=v;saveSettings();updOldBtn();}else $('smallMax').value=smallMaxV();};
 /* ---------- 區域檢查：一區兩種屬性、房屋未封閉、增建註記位置、空白區（規則在 js/area.js） ---------- */
-const AREA_COL={oddly:'#ff9ecf',edge:'#3dff7a',road:'#b46bff',mix:'#ff2bd6',open:'#ff5a1f',addout:'#ffa31a',empty:'#2bd9ff',roadfree:'#c08bff',lbfree:'#ff7ad9',stray:'#ff4fa0',small:'#ffe14d',onroad:'#ff8a3d',elevcross:'#9f7bff',veg:'#7ddc4a',floor:'#ff3b3b',floorout:'#ff8f8f',openadd:'#ff9a5a',flooradd:'#ff6f91',roofsplit:'#ff4fd8',addside:'#ffd21a',addline:'#e0b000',facility:'#00d0a0',rname:'#4da3ff',rmiss:'#8ab4ff',nofloor:'#ffb3c1',noadd:'#ffc46b'};
+const AREA_COL={oddly:'#ff9ecf',edge:'#3dff7a',edgechk:'#5fe0ff',road:'#b46bff',mix:'#ff2bd6',open:'#ff5a1f',addout:'#ffa31a',empty:'#2bd9ff',roadfree:'#c08bff',lbfree:'#ff7ad9',stray:'#ff4fa0',small:'#ffe14d',onroad:'#ff8a3d',elevcross:'#9f7bff',veg:'#7ddc4a',floor:'#ff3b3b',floorout:'#ff8f8f',openadd:'#ff9a5a',flooradd:'#ff6f91',roofsplit:'#ff4fd8',addside:'#ffd21a',addline:'#e0b000',facility:'#00d0a0',rname:'#4da3ff',rmiss:'#8ab4ff',nofloor:'#ffb3c1',noadd:'#ffc46b'};
 // 區域檢查結果分類（副圖層列表）：順序＝列表順序＝◀▶ 順序
 // nofloor 漏列（2026-12-15 使用者回報：全關還剩「房屋線圍出的範圍沒有房屋（樓層）註記」）；新加的 type 一定要同時加進 AREA_CAT 和 AREA_COL
-const AREA_CAT=[['edge','接邊不合／中斷'],
+const AREA_CAT=[['edge','接邊不合／中斷'],['edgechk','請留意接邊地物一致性（7 碼）'],
   ['open','房屋未封閉'],['floor','永久樓層衝突'],['floorout','樓層註記在房屋外'],['nofloor','房屋範圍沒有樓層註記'],['noadd','增建範圍沒有增建屬性（7 碼）'],['openadd','關掉增建後房屋缺口（5 碼）'],['flooradd','關掉增建後樓層衝突（5 碼）'],['roofsplit','樓梯間／水塔間改永久線後缺樓層'],['addside','增建線找不到增建註記'],['addline','增建線越界／自由端點'],['addout','增建註記位置'],
   ['mix','一區兩種屬性'],['road','和道路／人行道相通'],['onroad','圖例在土路上'],['stray','圖例插入點跑到範圍外'],['roadfree','道路線懸空'],['lbfree','地類界懸空'],['elevcross','平面道路跨越高架'],['facility','大型設施沒有範圍線'],['veg','範圍線用錯圖層（植被圖層）'],['oddly','範圍線用錯圖層（註記、圖例圖層）'],['small',`新圖小線段`],['rname','路名和附近門牌對不上'],['rmiss','門牌有、圖上沒寫路名'],['empty','區域內無地物']];
 let areaOff=new Set();try{areaOff=new Set(JSON.parse(localStorage.getItem('areaOff')||'[]'));}catch(_){}

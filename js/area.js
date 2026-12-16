@@ -724,12 +724,24 @@ function areaCheck(lines,points,opt){
       for(let i=0;i<=n;i++){const t=a0+(a1-a0)*i/n,x=e.ax?t:e.v,y=e.ax?e.v:t;const ok=arInRing(f.ring,x,y)&&(!loc||loc(x,y)===f.id);
         if(ok&&st===null)st=t;if((!ok||i===n)&&st!==null){const en=ok?t:a0+(a1-a0)*(i-1)/n;if(en-st>=0.2)R.push((st+en)/2);st=null;}}return R;};
     const into=(e,s,side,d)=>e.ax?[s,e.v+side*d]:[e.v+side*d,s];// side：+1 往框邊正側
+    const k7Chk=new Set();// 七碼單側無屬性：一區只提醒一次
     const near1=(L,q)=>{let b=null,bd=Infinity;for(const p of L){const d=Math.hypot(p.x-q[0],p.y-q[1]);if(d<bd){bd=d;b=p;}}return b;};
     const cmp=(f,P,sig,skip,msgOne,msgDiff,q0,isF,loc)=>{const S=P.map(p=>Object.assign({},p,{s:sig(p.b)}));if(!S.some(p=>p.s.n))return;
       for(let a=0;a<S.length;a++)for(let b=a+1;b<S.length;b++){const A=S[a],B=S[b],e=adjOf(A.b,B.b);if(!e)continue;if(!pub[A.i]||!pub[B.i])continue;
         if(skip&&skip(A.s,B.s))continue;const q=q0?q0(f,A.b,B.b):edgeMid(f,e,loc);if(!q||!keep(q[0],q[1]))continue;if(!(isF&&edgeF.has(f.id))&&!cellNew(q[0],q[1]))continue;
         const sideOf=X=>(e.ax?(X.b[1]+X.b[3])/2:(X.b[0]+X.b[2])/2)>e.v?1:-1;
         if(!A.s.n||!B.s.n){const has=A.s.n?A:B,no=has===A?B:A,sd=sideOf(no);
+          if(opt.k7){/* 七碼單側無屬性（使用者 2026-12-16）：圖框切出來的碎塊不報；沒屬性那側深度（離接邊線最遠）超過門檻才提醒，一區一筆
+               房屋（含增建）50m、其他地物 80m；圖例離接邊多遠都承認（新圖圖例常放很遠），只看深度 */
+            const gk=(loc?(TH&&loc===TH.locate?'H':'A'):'F')+f.id;if(k7Chk.has(gk))continue;
+            const c=arClipBox(f.ring,no.b),bb=c.bb;if(!bb)continue;
+            const D=e.ax?Math.max(Math.abs(bb[1]-e.v),Math.abs(bb[3]-e.v)):Math.max(Math.abs(bb[0]-e.v),Math.abs(bb[2]-e.v));
+            const house=!!loc||has.s.txt==='房屋',lim=house?50:80;if(D<=lim)continue;k7Chk.add(gk);
+            let R=runs(f,e,loc);if(!R.length)R=[e.ax?q[0]:q[1]];const s0=R[Math.floor(R.length/2)];
+            let t=into(e,s0,sd,1.5);if(!(arInRing(f.ring,t[0],t[1])&&(!loc||loc(t[0],t[1])===f.id)))t=into(e,s0,sd,0.3);const m=e.ax?[s0,e.v]:[e.v,s0];
+            if(!keep(m[0],m[1]))continue;const lb=near1(has.s.pts,m);
+            put({x:t[0],y:t[1],kx:m[0],ky:m[1],lvl:'area',type:'edgechk',msg:`請留意接邊地物一致性：圖框另一側有屬性（${has.s.txt}），這一側沒有，沒屬性的部分深 ${D.toFixed(0)}m、面積 ${c.area.toFixed(0)}m²（超過${lim}m）`,path:lb?[lb.x,lb.y,t[0],t[1]]:undefined});
+            continue;}
           let R=runs(f,e,loc);if(!R.length)R=[e.ax?q[0]:q[1]];
           for(const s0 of R){let t=into(e,s0,sd,1.5);if(!(arInRing(f.ring,t[0],t[1])&&(!loc||loc(t[0],t[1])===f.id)))t=into(e,s0,sd,0.3);const m=e.ax?[s0,e.v]:[e.v,s0];
             if(!keep(m[0],m[1]))continue;const lb=near1(has.s.pts,m);
