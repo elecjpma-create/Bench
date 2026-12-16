@@ -10,7 +10,7 @@ const AR_TEMPC=new Set(['93120','93130','9310200','9310300']);
 // 不當邊界也不當地物的圖層
 const AR_IGN=/行道樹|防風林|流向|號誌|標誌|水管|油管|瓦斯管|輸送|配電|電信線|高壓|電桿|電線桿|電力桿|電信桿|路燈|人孔|變壓器|交接箱|消防栓|曲線|標高|地名|編號|分棟|郵筒|電話亭|單線水|小水溝|纜車|索道|噴泉|廣告|獨立墓|GIS|註記|線號|等界|接邊|問題/;
 // 可單獨存在的附屬設施：圖塊＝圖例（不算主要地物），用該圖層直接畫的散線＝範圍線
-const AR_FAC=/水塔|金爐|油槽|儲存槽|貯存槽|變壓箱座|電信箱座|交換箱|瞭望|亭$|煙囪|紀念碑|紀念像|候車/;// 候車站＝候車亭（七碼用公車車頭圖例）// 紀念碑、紀念像：可單獨存在，底座大時可用自身圖層畫範圍
+const AR_FAC=/獨立墓|水塔|金爐|油槽|儲存槽|貯存槽|變壓箱座|電信箱座|交換箱|瞭望|亭$|煙囪|紀念碑|紀念像|候車/;// 候車站＝候車亭（七碼用公車車頭圖例）// 紀念碑、紀念像：可單獨存在，底座大時可用自身圖層畫範圍
 // 大型設施：要被範圍線包起來（哪一層的線都可以）並有自己的圖例（圖例算主要地物）
 const AR_FLAG_MAX=300;// 升旗台自己的範圍線圍出的區不會超過這個 m²；更大＝只是放在大區裡的圖例
 const AR_BIGFAC=/變電所|變電站|變壓站|抽水站|升旗|司令臺|司令台|捷運站出入口|地下道出入口|水池|濕地|魚池|養殖池|游泳池|加油站|牌樓|牌坊/;
@@ -36,7 +36,8 @@ function areaRole(name){
   if(/獨立樹/.test(name))return{fac:true};// 獨立樹：可和其他地物共存，也可單獨在一個封閉區（人行道、欄杆、地類界、駁坎圍起來的）
   if(/高架/.test(name))return{b:AR_ROAD|AR_ELEV};// 高架道路：當邊界，橋頭懸空不報；平面道路不可跨越
   if(AR_BIGFAC.test(name))return{b:AR_OTHER,a:code,big:true};
-  if(AR_FAC.test(name))return{b:AR_OTHER,fac:true};
+  if(/高壓線塔|高壓電塔|輸電塔/.test(name))return{b:AR_OTHER,fac:true,tower:true};// 塔的外框是範圍線；同圖層畫的長高壓線（單段 >30m）在 areaCollect 丟掉
+  if(AR_FAC.test(name))return{b:AR_OTHER,fac:true};// 獨立墓、高壓線塔（2026-12-16 使用者）：用自己圖層圍成範圍是合法範圍線，圖塊＝圖例（以前在 AR_IGN 整層忽略）
   if(AR_KIND93.test(name)&&!AR_IGN.test(name))return{b:AR_OTHER,a:code};
   if(AR_SINGLE.has(code)||/小水溝|單線水|暗溝|溝、渠/.test(name))return{b:AR_OTHER|AR_FREE|AR_DITCH,ditch:true};// 單線水溝（五碼小水溝＝七碼單線水，寬 1m 以下）：是範圍線、可懸空中斷，常和地類界、田埂圍出水田果園；另外用來認「水溝接進水體」
   if(AR_IGN.test(name)||code==='9310101')return null;
@@ -57,7 +58,7 @@ function areaRole(name){
   if(/無障礙坡道/.test(name)||code==='9421007')return{b:AR_OTHER|AR_FREE};// 無障礙坡道不會封閉// 行人陸橋：橋頭小線段本來就懸空，不當道路
   if(code.startsWith('942'))return(/人行道/.test(name)||code==='94218'||code==='9421006')?{b:AR_WALK}:{b:AR_ROAD};
   if(AR_FREEN.test(name)||code==='94436'||code==='94433'||code==='95134')return{b:AR_OTHER|AR_FREE};
-  if(code.startsWith('944'))return/橋|涵/.test(name)?{b:AR_OTHER,wing:true}:{b:AR_OTHER};// 橋、涵的 45° 小翅膀不算
+  if(code.startsWith('944'))return/橋|涵/.test(name)?{b:AR_OTHER,wing:true}:{b:AR_OTHER};// 橋、涵：圖塊裡的小翅膀不算；散線的短線（可能是翅膀，也可能是本體一段）當可懸空的範圍線
   if(code.startsWith('95'))return{b:AR_WATER};
   if(code.startsWith('93'))return(AR_KIND93.test(name)||AR_KIND93C.has(code))?{b:AR_OTHER,a:code}:{b:AR_OTHER};
   return null;

@@ -2538,7 +2538,7 @@ function areaCollect(){
   const frameLy=new Set(impLayers.map(l=>l.name).filter(n=>FRAME_RE.test(n)));// 每一幅的圖框：當邊界，也拿來做接邊檢查
   const lines=[],points=[],ranges=[],gates=[];let ox=0,oy=0;
   const noAdd=false;// 交業主前：增建圖層關掉後，房屋線要自己封得起來
-  const pushLine=(a,r,ly)=>{if(noAdd&&(r.b&AR_ADD)&&!/^a?\d{7}/.test(ly))return;/* 七碼的屋頂增建編輯當永久建物，不關 */if(r.wing&&a.length<=6){const n=a.length/2;let L=0;for(let i=2;i<a.length;i+=2)L+=Math.hypot(a[i]-a[i-2],a[i+1]-a[i-1]);if(L<3&&Math.hypot(a[0]-a[a.length-2],a[1]-a[a.length-1])>0.01)return;}lines.push({p:a,r:r.b,ly,k7:/^a?\d{7}/.test(ly),nm:lnm(ly),nw:/^\d/.test(ly)});};// 橋、涵的小翅膀不算
+  const pushLine=(a,r,ly)=>{if(noAdd&&(r.b&AR_ADD)&&!/^a?\d{7}/.test(ly))return;/* 七碼的屋頂增建編輯當永久建物，不關 */if(r.tower)for(let i=2;i<a.length;i+=2)if(Math.hypot(a[i]-a[i-2],a[i+1]-a[i-1])>30)return;/* 高壓線塔圖層上的高壓線（草漯有 340m 長的）不當範圍線 */let rb=r.b;if(r.wing&&a.length<=6){const n=a.length/2;let L=0;for(let i=2;i<a.length;i+=2)L+=Math.hypot(a[i]-a[i-2],a[i+1]-a[i-1]);if(L<3&&Math.hypot(a[0]-a[a.length-2],a[1]-a[a.length-1])>0.01){ditch.push(a);return;}/* 2026-12-16 使用者：箱涵本體的短段也是水溝邊界，線頭搭在上面不算懸空；分不出本體還是翅膀，所以只當搭接點（同單線水溝），不參與圍區 */}lines.push({p:a,r:rb,ly,k7:/^a?\d{7}/.test(ly),nm:lnm(ly),nw:/^\d/.test(ly)});};// 橋、涵的小翅膀不算
   const grpPt=(x,y,r,ly)=>{/* 圖例只看插入點 */if(r.gate)gates.push([x,y]);else if(r.fac)points.push({nw:/^\d/.test(ly),x,y,fac:true});else if(r.t&&!r.a)points.push(r.t==='temp'?{nw:/^\d/.test(ly),x,y,k:'H'}:{nw:/^\d/.test(ly),x,y,add:true});else if(r.a)points.push({nw:/^\d/.test(ly),x,y,k:kind(ly)});};
   const kind=ly=>kindOf.get(ly)||ly;
   const lnmC=new Map(),lnm=ly=>{let v=lnmC.get(ly);if(v==null)lnmC.set(ly,v=areaSyn(areaKindName(fullName(ly))));return v;};
