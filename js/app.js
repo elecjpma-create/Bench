@@ -2891,7 +2891,7 @@ function addrCheck(){if(!addrRaw)return[];const R=[];const txt=[];let x0=1e18,y0
 async function findArea(onlyNoAdd){
   const D=areaCollect();
   if(!D||!D.lines.length){toast('這張圖沒有認得的房屋、圍牆、道路、地類界圖層（5 碼或 7 碼編碼）',4000);return;}
-  if(D.k7&&!D.work){toast('七碼成圖不做區域檢查（只檢查作業圖：要有「作業區」範圍線）',4500);return;}// 2026-12-15 使用者：成圖同一棟只留一個樓層註記，規則和作業圖不同
+  // 2026-12-17 使用者：取消「七碼成圖不檢查」（12-15 加的），成圖也照樣跑
   const rng0=D.range;sheetLoad();if(!sheetApply(D))return;
   const R=areaRun(D);
   if(D.k7&&rng0){const FT=new Set(['lbfree','roadfree','open','openadd']);const n0=R.marks.length;// 七碼：範圍線外斷掉的線不抓懸空（選了圖幅時範圍本來不套用，這幾類照樣套）
