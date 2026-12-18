@@ -588,6 +588,20 @@ $('txtAlign').onclick=()=>{
 function stakeAz(a,b){return(Math.atan2(b[0]-a[0],b[1]-a[1])*180/Math.PI+360)%360;}// 方位角：由北順時針
 function stakeDms(x){let t=Math.round(((x%360)+360)%360*3600);if(t>=1296000)t-=1296000;const d=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return`${d}°${String(m).padStart(2,'0')}'${String(s).padStart(2,'0')}"`;}
 function stakePts(){return Array.isArray(st.stakePts)?st.stakePts:[];}
+/* 放樣「留線」（2026-12-18 使用者）：開了之後測站、後視一直顯示在圖上；放樣時點目標按 ＋，留下一條測站→目標的線，角度、距離寫在線上（字順著線），
+   一直留著，直到刪一條或全部清除（st.stakeRec，跟著設定存）。 */
+function stakeRec(){return Array.isArray(st.stakeRec)?st.stakeRec:[];}
+function drawStakeKeep(){if(!st.stakeKeep)return;const k=st.stake||{},R=stakeRec(),inCmd=cmd&&cmd.name==='stake';if(!R.length&&!(k.S&&k.B))return;
+  const bg=st.bg==='white',cL=bg?'#c0392b':'#ff7a59',cT=bg?'#8e1b0e':'#ffd2c2';ctx.save();
+  for(const r of R){const a=toS(r.S),b=toS(r.P);ctx.strokeStyle=cL;ctx.lineWidth=1.5;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+    ctx.beginPath();ctx.arc(b[0],b[1],4,0,TAU);ctx.stroke();
+    const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<40)continue;let an=Math.atan2(b[1]-a[1],b[0]-a[0]);if(an>Math.PI/2)an-=Math.PI;else if(an<-Math.PI/2)an+=Math.PI;// 字保持正的，不倒過來
+    const t=`${stakeDms(r.h)}  ${r.d.toFixed(3)} m`;ctx.font='bold 13px sans-serif';const w=ctx.measureText(t).width;if(w>L-12)continue;
+    ctx.save();ctx.translate((a[0]+b[0])/2,(a[1]+b[1])/2);ctx.rotate(an);ctx.textAlign='center';ctx.textBaseline='bottom';
+    ctx.lineWidth=3;ctx.strokeStyle=bg?'#ffffff':'#15181c';ctx.strokeText(t,0,-3);ctx.fillStyle=cT;ctx.fillText(t,0,-3);ctx.restore();}
+  if(!inCmd&&k.S&&k.B){const mk=(p,sq,lab)=>{const q=toS(p);ctx.fillStyle='#3d9bff';ctx.beginPath();if(sq)ctx.rect(q[0]-6,q[1]-6,12,12);else{ctx.moveTo(q[0],q[1]-9);ctx.lineTo(q[0]+8,q[1]+6);ctx.lineTo(q[0]-8,q[1]+6);ctx.closePath();}ctx.fill();ctx.font='bold 13px sans-serif';ctx.fillText(lab,q[0]+9,q[1]-6);};
+    const a=toS(k.S),b=toS(k.B);ctx.strokeStyle='#3d9bff';ctx.lineWidth=1.5;ctx.setLineDash([8,6]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);mk(k.B,true,'後視');mk(k.S,false,'測站');}
+  ctx.restore();}
 function snapExtra(){return cmd&&cmd.name==='stake'?stakePts():[];}
 function cmdStake(){const S=st.stake||{};return pointsCmd({name:'stake',live:true,keypad:'xy',
   stage:S.S&&S.B?'P':'S',
@@ -595,7 +609,8 @@ function cmdStake(){const S=st.stake||{};return pointsCmd({name:'stake',live:tru
   hint(){const k=st.stake||{},nm=cur&&cur.snap&&cur.snap.nm?`${cur.snap.nm}　`:'';
     if(this.stage==='S')return[cur?`測站：${nm}這一點，按 ✓ 確定`:'放樣：點測站（可鎖點，也可以輸入坐標），按 ✓ 確定',true];
     if(this.stage==='B')return[cur?`後視：${nm}這一點，按 ✓ 確定（後視歸零）`:'放樣：點後視，按 ✓ 確定',true];
-    if(!cur)return['放樣：點圖上任一處（可鎖點），顯示順時針水平角和距離；✓ 結束',true];
+    if(this.del)return['刪一條：點要刪的留線',true];
+    if(!cur)return[st.stakeKeep?'放樣（留線）：點目標（可鎖點）按 ＋ 留下這條線，可以一直點下一個；✓ 結束':'放樣：點圖上任一處（可鎖點），顯示順時針水平角和距離；✓ 結束',true];
     const p=cur.p,d=Math.hypot(p[0]-k.S[0],p[1]-k.S[1]);if(d<1e-6)return['這一點就是測站',true];
     const h=(stakeAz(k.S,p)-stakeAz(k.S,k.B)+360)%360;return[`${nm}水平角 ${stakeDms(h)}\n距離 ${d.toFixed(3)} m`,'big'];},
   ok(){if(this.stage==='P'||!cur){if(this.stage!=='P'&&!cur){endCmd();return;}endCmd();return;}
@@ -604,8 +619,17 @@ function cmdStake(){const S=st.stake||{};return pointsCmd({name:'stake',live:tru
     if(Math.hypot(p[0]-st.stake.S[0],p[1]-st.stake.S[1])<1e-6){toast('後視不能跟測站同一點');return;}
     st.stake.B=p;st.stake.Bn=nm;this.stage='P';cur=null;kp.unlockAll();saveSettings();
     toast(`後視距離 ${Math.hypot(p[0]-st.stake.S[0],p[1]-st.stake.S[1]).toFixed(3)} m，後視歸零`,2500);refreshCmd();schedule();},
-  onPoint(){},
-  extraBtns(){const B=[{t:'匯入點',f:()=>stakeImport()}];if(this.stage==='P'||this.stage==='B')B.unshift({t:'換測站',f:()=>{this.stage='S';cur=null;refreshCmd();schedule();}});
+  onPoint(p){const k=st.stake||{};if(this.stage!=='P'||!k.S||!k.B)return;
+    if(this.del){this.del=false;const R=stakeRec();let bi=-1,bd=24;const q=toS(p);// 刪一條：點最近的留線（螢幕 24px 內）
+      R.forEach((r,i)=>{const a=toS(r.S),b=toS(r.P),dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;let t=L2?((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(a[0]+t*dx-q[0],a[1]+t*dy-q[1]);if(d<bd){bd=d;bi=i;}});
+      if(bi<0){toast('附近沒有留線');return;}R.splice(bi,1);st.stakeRec=R;saveSettings();toast('刪掉一條');schedule();return;}
+    if(!st.stakeKeep){toast('要留線請先打開「留線」');return;}
+    const d=Math.hypot(p[0]-k.S[0],p[1]-k.S[1]);if(d<1e-6)return;const h=(stakeAz(k.S,p)-stakeAz(k.S,k.B)+360)%360;
+    const R=stakeRec();R.push({S:k.S.slice(),B:k.B.slice(),P:p.slice(),h,d});st.stakeRec=R;saveSettings();schedule();},
+  extraBtns(){const B=[{t:'匯入點',f:()=>stakeImport()}];
+    B.unshift({t:st.stakeKeep?'留線：開':'留線：關',c:'mode'+(st.stakeKeep?' on':''),f:()=>{st.stakeKeep=!st.stakeKeep;saveSettings();refreshCmd();schedule();if(st.stakeKeep)toast('點目標後按 ＋ 留下這條線',2500);}});
+    if(stakeRec().length){B.push({t:this.del?'點要刪的線…':'刪一條',c:'mode'+(this.del?' on':''),f:()=>{this.del=!this.del;refreshCmd();}});
+      B.push({t:`清除留線（${stakeRec().length}）`,f:()=>{if(confirm(`清除全部 ${stakeRec().length} 條留線？`)){st.stakeRec=[];this.del=false;saveSettings();refreshCmd();schedule();}}});}if(this.stage==='P'||this.stage==='B')B.unshift({t:'換測站',f:()=>{this.stage='S';cur=null;refreshCmd();schedule();}});
     if(stakePts().length)B.push({t:`清除點（${stakePts().length}）`,f:()=>{if(confirm(`清除匯入的 ${stakePts().length} 個放樣點？`)){st.stakePts=[];saveSettings();refreshCmd();schedule();}}});return B;},
   preview(){const k=st.stake||{};ctx.save();
     for(const q of stakePts()){const s=toS(q.p);ctx.strokeStyle='#ff6b6b';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(s[0],s[1],5,0,TAU);ctx.moveTo(s[0]-8,s[1]);ctx.lineTo(s[0]+8,s[1]);ctx.moveTo(s[0],s[1]-8);ctx.lineTo(s[0],s[1]+8);ctx.stroke();
@@ -1744,7 +1768,7 @@ function render(){
   for(const e of st.ents)if(ownShown(e)&&visible(e))drawEnt(e,ownColor(e),undefined,false,ownLt(e));
   drawSmall();drawTick();
   drawAddr();drawPark();drawWc();drawSheets();drawEf();
-  drawLoc();drawFind();
+  drawLoc();drawFind();drawStakeKeep();
   if(cmd&&cmd.preview)cmd.preview();
   if(ink&&ink.pts.length>1)drawInk({pts:ink.pts,w:st.inkW/st.view.s,sharp:!!ink.shape},colorFor(aciHex(st.penCi)));
   bubble=null;
