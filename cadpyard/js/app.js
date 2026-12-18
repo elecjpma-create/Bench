@@ -349,11 +349,12 @@ function baseHintText(){if(tickOn&&!selE)return tickHint();if(selE&&selBlock()&&
   return selE?entInfo(selE):'單指拖曳平移、雙指縮放；點物件看資訊。下方選工具開始畫。';}
 function updateCmdBar(){
   const bar=$('cmdbar');bar.innerHTML='';
-  if(!cmd||cmd.kind==='pen'){bar.style.display='none';return;}
+  if(!cmd||cmd.kind==='pen'){bar.style.display='none';$('hintRow').innerHTML='';$('hint').classList.remove('rowmode');return;}
   const add=(t,f,cls)=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.onclick=f;bar.appendChild(b);};
   if(kp.shown===false&&cmd.keypad||kp.hidden&&cmd.keypad)add('⌨',()=>{kp.hidden=false;kp.show();updateCmdBar();});
   if(cmd.pts&&cmd.pts.length)add('↶',cmdUndoPt);
-  if(cmd.extraBtns)for(const x of cmd.extraBtns())add(x.t,x.f,x.c);
+  const below=!!(cmd.btnsBelow&&cmd.btnsBelow()),row=$('hintRow');row.innerHTML='';$('hint').classList.toggle('rowmode',below);// 2026-12-18：放樣留線的按鈕放到鍵盤上面（取代大字顯示）
+  if(cmd.extraBtns)for(const x of cmd.extraBtns()){if(below){const b=document.createElement('button');b.textContent=x.t;if(x.c)b.className=x.c;b.onclick=x.f;row.appendChild(b);}else add(x.t,x.f,x.c);}
   if(cmd.kind==='points'&&GEO_OK.test(cmd.name||'')&&!cmd.geo){add('交會',()=>geoStart('x'),'mode');add('支距',()=>geoStart('o'),'mode');}
   add('✗',cancelCmd);add('✓',cmdOk,'ok');
   bar.style.display='flex';
@@ -591,7 +592,7 @@ function stakePts(){return Array.isArray(st.stakePts)?st.stakePts:[];}
 /* 放樣「留線」（2026-12-18 使用者）：開了之後測站、後視一直顯示在圖上；放樣時點目標按 ＋，留下一條測站→目標的線，角度、距離寫在線上（字順著線），
    一直留著，直到刪一條或全部清除（st.stakeRec，跟著設定存）。 */
 function stakeRec(){return Array.isArray(st.stakeRec)?st.stakeRec:[];}
-function drawStakeKeep(){if(!st.stakeKeep)return;const k=st.stake||{},R=stakeRec(),inCmd=cmd&&cmd.name==='stake';if(!R.length&&!(k.S&&k.B))return;
+function drawStakeKeep(){if(!st.stakeKeep)return;if(cmd&&cmd.name==='stake'&&cmd.syncLast)cmd.syncLast();const k=st.stake||{},R=stakeRec(),inCmd=cmd&&cmd.name==='stake';if(!R.length&&!(k.S&&k.B))return;
   const bg=st.bg==='white',cL=bg?'#c0392b':'#ff7a59',cT=bg?'#8e1b0e':'#ffd2c2';ctx.save();
   for(const r of R){const a=toS(r.S),b=toS(r.P);ctx.strokeStyle=cL;ctx.lineWidth=1.5;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
     ctx.beginPath();ctx.arc(b[0],b[1],4,0,TAU);ctx.stroke();
@@ -610,7 +611,7 @@ function cmdStake(){const S=st.stake||{};return pointsCmd({name:'stake',live:tru
     if(this.stage==='S')return[cur?`測站：${nm}這一點，按 ✓ 確定`:'放樣：點測站（可鎖點，也可以輸入坐標），按 ✓ 確定',true];
     if(this.stage==='B')return[cur?`後視：${nm}這一點，按 ✓ 確定（後視歸零）`:'放樣：點後視，按 ✓ 確定',true];
     if(this.del)return['刪一條：點要刪的留線',true];
-    if(!cur)return[st.stakeKeep?'放樣（留線）：點目標（可鎖點）按「＋ 留線」留下這條線，可以一直點下一個；✓ 結束':'放樣：點圖上任一處（可鎖點），顯示順時針水平角和距離；✓ 結束',true];
+    if(!cur)return[st.stakeKeep?'放樣（留線）：點屋角（可鎖點）就留下這條線，點錯就拖曳；✓ 結束':'放樣：點圖上任一處（可鎖點），顯示順時針水平角和距離；✓ 結束',true];
     const p=cur.p,d=Math.hypot(p[0]-k.S[0],p[1]-k.S[1]);if(d<1e-6)return['這一點就是測站',true];
     const h=(stakeAz(k.S,p)-stakeAz(k.S,k.B)+360)%360;return[`${nm}水平角 ${stakeDms(h)}\n距離 ${d.toFixed(3)} m`,'big'];},
   ok(){if(this.stage==='P'||!cur){if(this.stage!=='P'&&!cur){endCmd();return;}endCmd();return;}
@@ -619,26 +620,33 @@ function cmdStake(){const S=st.stake||{};return pointsCmd({name:'stake',live:tru
     if(Math.hypot(p[0]-st.stake.S[0],p[1]-st.stake.S[1])<1e-6){toast('後視不能跟測站同一點');return;}
     st.stake.B=p;st.stake.Bn=nm;this.stage='P';cur=null;kp.unlockAll();saveSettings();
     toast(`後視距離 ${Math.hypot(p[0]-st.stake.S[0],p[1]-st.stake.S[1]).toFixed(3)} m，後視歸零`,2500);refreshCmd();schedule();},
+  btnsBelow(){return!!st.stakeKeep&&this.stage==='P';},
+  tapLive(){if(!st.stakeKeep||this.stage!=='P'||!cur)return;this.onPoint(cur.p.slice());},// 留線：點一下就留（2026-12-18 使用者：直接點屋角，點錯再拖曳）
+  dragEnd(){if(this.lastIdx!=null)saveSettings();},
+  cleanup(){if(this.lastIdx!=null)saveSettings();},
   onPoint(p){const k=st.stake||{};if(this.stage!=='P'||!k.S||!k.B)return;
-    if(this.del){this.del=false;refreshCmd();const R=stakeRec();let bi=-1,bd=24;const q=toS(p);// 刪一條：點最近的留線（螢幕 24px 內）
+    if(this.del){this.del=false;this.lastIdx=null;refreshCmd();const R=stakeRec();let bi=-1,bd=24;const q=toS(p);// 刪一條：點最近的留線（螢幕 24px 內）
       R.forEach((r,i)=>{const a=toS(r.S),b=toS(r.P),dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;let t=L2?((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(a[0]+t*dx-q[0],a[1]+t*dy-q[1]);if(d<bd){bd=d;bi=i;}});
       if(bi<0){toast('附近沒有留線');return;}R.splice(bi,1);st.stakeRec=R;saveSettings();toast('刪掉一條');schedule();return;}
     if(!st.stakeKeep){toast('要留線請先打開「留線」');return;}
     const d=Math.hypot(p[0]-k.S[0],p[1]-k.S[1]);if(d<1e-6)return;const h=(stakeAz(k.S,p)-stakeAz(k.S,k.B)+360)%360;
-    const R=stakeRec();R.push({S:k.S.slice(),B:k.B.slice(),P:p.slice(),h,d});st.stakeRec=R;saveSettings();schedule();},
+    const R=stakeRec();R.push({S:k.S.slice(),B:k.B.slice(),P:p.slice(),h,d});st.stakeRec=R;this.lastIdx=R.length-1;saveSettings();refreshCmd();},
   extraBtns(){const B=[{t:'匯入點',f:()=>stakeImport()}];
-    B.unshift({t:st.stakeKeep?'留線：開':'留線：關',c:'mode'+(st.stakeKeep?' on':''),f:()=>{st.stakeKeep=!st.stakeKeep;saveSettings();refreshCmd();schedule();if(st.stakeKeep)toast('點目標後按「＋ 留線」留下這條線',2500);}});
-    if(st.stakeKeep&&this.stage==='P')B.unshift({t:'＋ 留線',c:'mode on',f:()=>{if(!cur){toast('先點目標');return;}cmdPlus();}});// 放樣是即時指令，沒有一般的 ＋：另外放一顆（2026-12-18 使用者截圖：找不到 ＋）
+    B.splice(this.stage==='P'||this.stage==='B'?1:0,0,{t:st.stakeKeep?'留線：開':'留線：關',c:'mode'+(st.stakeKeep?' on':''),f:()=>{st.stakeKeep=!st.stakeKeep;this.lastIdx=null;saveSettings();refreshCmd();schedule();if(st.stakeKeep)toast('點屋角就留線；點錯直接拖曳到對的位置',2500);}});
+    if(st.stakeKeep&&this.stage==='P'&&stakeRec().length)B.splice(2,0,{t:'復原',f:()=>{const R=stakeRec();R.pop();st.stakeRec=R;this.lastIdx=null;cur=null;saveSettings();refreshCmd();}});
     if(stakeRec().length){B.push({t:this.del?'點要刪的線…':'刪一條',c:'mode'+(this.del?' on':''),f:()=>{this.del=!this.del;refreshCmd();}});
-      B.push({t:`清除留線（${stakeRec().length}）`,f:()=>{if(confirm(`清除全部 ${stakeRec().length} 條留線？`)){st.stakeRec=[];this.del=false;saveSettings();refreshCmd();schedule();}}});}if(this.stage==='P'||this.stage==='B')B.unshift({t:'換測站',f:()=>{this.stage='S';cur=null;refreshCmd();schedule();}});
-    if(stakePts().length)B.push({t:`清除點（${stakePts().length}）`,f:()=>{if(confirm(`清除匯入的 ${stakePts().length} 個放樣點？`)){st.stakePts=[];saveSettings();refreshCmd();schedule();}}});return B;},
-  preview(){const k=st.stake||{};ctx.save();
+      B.push({t:`清除（${stakeRec().length}）`,f:()=>{if(confirm(`清除全部 ${stakeRec().length} 條留線？`)){st.stakeRec=[];this.del=false;saveSettings();refreshCmd();schedule();}}});}if(this.stage==='P'||this.stage==='B')B.unshift({t:'換測站',f:()=>{this.stage='S';cur=null;refreshCmd();schedule();}});
+    if(stakePts().length)B.push({t:`清除點（${stakePts().length}）`,f:()=>{if(confirm(`清除匯入的 ${stakePts().length} 個放樣點？`)){st.stakePts=[];saveSettings();refreshCmd();schedule();}}});const O=t=>/^換測站/.test(t)?0:/^留線/.test(t)?1:/^復原/.test(t)?2:/^刪一條|^點要刪/.test(t)?3:/^清除（/.test(t)?4:/^匯入點/.test(t)?5:6;B.sort((a,b)=>O(a.t)-O(b.t));return B;},
+  syncLast(){if(st.stakeKeep&&this.lastIdx!=null&&cur&&this.stage==='P'){const R=stakeRec(),r=R[this.lastIdx];// 拖曳游標＝改最後一條的目標
+      if(r&&(r.P[0]!==cur.p[0]||r.P[1]!==cur.p[1])){const d=Math.hypot(cur.p[0]-r.S[0],cur.p[1]-r.S[1]);if(d>1e-6){r.P=cur.p.slice();r.d=d;r.h=(stakeAz(r.S,r.P)-stakeAz(r.S,r.B)+360)%360;}}}},
+  preview(){const k=st.stake||{};
+    ctx.save();
     for(const q of stakePts()){const s=toS(q.p);ctx.strokeStyle='#ff6b6b';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(s[0],s[1],5,0,TAU);ctx.moveTo(s[0]-8,s[1]);ctx.lineTo(s[0]+8,s[1]);ctx.moveTo(s[0],s[1]-8);ctx.lineTo(s[0],s[1]+8);ctx.stroke();
       if(q.n){ctx.font='12px sans-serif';ctx.fillStyle='#ff8f8f';ctx.fillText(q.n,s[0]+7,s[1]-7);}}
     const mark=(p,sq,lab)=>{const s=toS(p);ctx.fillStyle='#3d9bff';ctx.beginPath();if(sq)ctx.rect(s[0]-6,s[1]-6,12,12);else{ctx.moveTo(s[0],s[1]-9);ctx.lineTo(s[0]+8,s[1]+6);ctx.lineTo(s[0]-8,s[1]+6);ctx.closePath();}ctx.fill();
       ctx.font='bold 13px sans-serif';ctx.fillText(lab,s[0]+9,s[1]-6);};
     if(this.stage!=='S'&&k.S){if(k.B&&this.stage==='P'){const a=toS(k.S),b=toS(k.B);ctx.strokeStyle='#3d9bff';ctx.lineWidth=1.5;ctx.setLineDash([8,6]);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);mark(k.B,true,'後視');}
-      if(this.stage==='P'&&cur){const a=toS(k.S),b=toS(cur.p);ctx.strokeStyle='#ff4d4d';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();}
+      if(this.stage==='P'&&cur&&!(st.stakeKeep&&this.lastIdx!=null)){const a=toS(k.S),b=toS(cur.p);ctx.strokeStyle='#ff4d4d';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();}
       mark(k.S,false,'測站');}
     ctx.restore();}});}
 /** 匯入放樣點：Excel（.xlsx 第一張工作表）／CSV／TXT；不靠標頭，每列自己判斷：整數 7 位＝N、6 位＝E，其他數字當高程，文字當點名 */
@@ -1876,6 +1884,7 @@ function endPtr(e,cancel){
   if(G.type==='ink'){const P=ink.pts,sh=ink.shape;ink=null;if(sh&&cmd&&cmd.hint)setHint(...[].concat(cmd.hint()));if(P.length===1)P.push([P[0][0]+0.3/st.view.s,P[0][1]]);snapshot();addEnt(Object.assign({t:'ink',pts:P,w:st.inkW/st.view.s,ci:st.penCi},sh?{sharp:1}:{}));saveDraw();schedule();return;}
   if(G.type==='erase'){if(G.did)saveDraw();return;}
   if(G.type==='pan'){saveSettings();return;}
+  if(G.type==='cursor'&&cmd&&cmd.dragEnd)cmd.dragEnd();
   if(G.type==='pending'&&!G.moved){if(G.grip){const c0=cmd&&cmd.name==='grip'?cmd:null;const e0=selE0,g0=gripHit0;endCmd();selE=e0;setHint(baseHintText(),true);if(e0&&g0)gripMenu(e0,g0,G.start);schedule();return;}onTap(G.start);}
 }
 cv.addEventListener('pointerup',e=>endPtr(e,false));
@@ -1920,7 +1929,7 @@ function onTap(sp){
     setHint(baseHintText(),!!selE,selSet.size===1&&selE&&!selE.imp&&selE.t==='text'?{t:'編輯文字',f:()=>openTextEdit(selE)}:null);updSelBar();schedule();return;}
   switch(cmd.kind){
     case'points':
-      if(cmd.live){setCursorRaw(w);return;}
+      if(cmd.live){setCursorRaw(w);if(cmd.tapLive)cmd.tapLive();return;}
       if(cur){commitPoint();if(!cmd||cmd.kind!=='points')return;}
       setCursorRaw(w);return;
     case'select':{const f0=cmd.filter,flt=st.lockBase?(x=>!x.imp&&(!f0||f0(x))):f0,gOf=e=>(!e.imp&&e.og)?ownGroup(e):(cmd.group&&e.g)?groupOf(e):[e];

@@ -56,6 +56,8 @@ button{font-family:inherit;color:var(--text)}
 #hintT.full{display:block;-webkit-line-clamp:unset;max-height:45vh;overflow:auto;white-space:pre-line}
 #hintMore{display:none;flex:none;background:none;border:0;color:var(--muted);font-size:var(--hfs,13px);padding:0 4px;cursor:pointer}
 #hintT.big{font-size:calc(var(--hfs,13px)*1.55);font-weight:600;line-height:1.3;white-space:pre-line;font-variant-numeric:tabular-nums;letter-spacing:.3px}
+#hintRow{display:none;flex:1;gap:6px;overflow-x:auto;padding:2px 0}#hint.rowmode #hintRow{display:flex}#hint.rowmode #hintT,#hint.rowmode #hintC,#hint.rowmode #hintMore,#hint.rowmode #hintBtn{display:none}
+#hintRow button{flex:0 0 auto;min-width:44px;height:38px;padding:0 12px;font-size:14px;white-space:nowrap;border:0;border-radius:9px;background:rgba(255,255,255,.06)}#hintRow button.on{background:var(--acc2)}
 #hintC{font-size:calc(var(--hfs,13px)*.85);font-variant-numeric:tabular-nums;white-space:pre;text-align:right;color:var(--muted)}
 #hintBtn{display:none;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:4px 10px;font-size:13px}
 #tabs{display:flex;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:none}
@@ -170,7 +172,7 @@ button{font-family:inherit;color:var(--text)}
     <div id="penW" class="fl"><div class="pwh"><span>手寫粗細</span><b id="penWv"></b></div><input type="range" id="penWr" min="0.5" max="20" step="0.5"><div class="pwp"><div id="penWp"></div></div><div class="pwq"><button data-w="1">1</button><button data-w="2">2</button><button data-w="3">3</button><button data-w="5">5</button><button data-w="8">8</button><button data-w="12">12</button></div></div>
   </div>
   <div id="bottom">
-    <div id="hint"><div id="hintT"></div><button id="hintMore">▾</button><button id="hintBtn"></button><div id="hintC"></div></div>
+    <div id="hint"><div id="hintT"></div><div id="hintRow"></div><button id="hintMore">▾</button><button id="hintBtn"></button><div id="hintC"></div></div>
     <div id="keypad">
       <div id="kfields"></div>
       <div id="kkeys"></div>
@@ -378,8 +380,8 @@ button{font-family:inherit;color:var(--text)}
 <div id="toast"></div>
 
 <script src="native-shim.js"></script>
-<script src="js/core.js?v=1.0.83"></script>
-<script src="js/area.js?v=1.0.83"></script>
-<script src="js/app.js?v=1.0.83"></script>
+<script src="js/core.js?v=1.0.84"></script>
+<script src="js/area.js?v=1.0.84"></script>
+<script src="js/app.js?v=1.0.84"></script>
 </body>
 </html>
