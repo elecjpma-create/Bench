@@ -1,11 +1,11 @@
 {
-"ver": "1.0.84",
-"code": 205,
+"ver": "1.0.85",
+"code": 206,
 "minApk": 75,
 "files": {
 "dwg.js": {
-"s": 19111,
-"h": "7298b1bb48fed0e742daed9a6a50cf2cf8c8df25fb8033272d3fdb6f6699dda6"
+"s": 19611,
+"h": "0eb8d07a7ec466d674bde2617a0ae2a8ba10005b0558d7fe05569db6ab5f2441"
 },
 "dxf.js": {
 "s": 12147,
@@ -16,16 +16,16 @@
 "h": "e9938dc55fc751b51275fedef86cef9bd0918ac174121ef873e935da656e7f7a"
 },
 "js/app.js": {
-"s": 366883,
-"h": "1b87780885ca653bb9b8a6934c78e6e71e6970343e167082b0f956c74ba48742"
+"s": 368866,
+"h": "5f2eae59e9994a21c811a610f30c7eeb60470bbc03c2bdaa66d1a6f997751e74"
 },
 "js/area.js": {
 "s": 109752,
 "h": "b5bbb8682b7dede31ababd6753d7ead71667f9549aa77379fc26ed4e68bad363"
 },
 "js/core.js": {
-"s": 39827,
-"h": "d820d42238dc73132dc45de68cefc0c883288da455b5b4ab319950aae51830b2"
+"s": 39953,
+"h": "d1bd6c884121351137e3723ed8f5d8b81a8a656968bd100aedf361c974d7a99a"
 },
 "lib/converter/converter.js": {
 "s": 54828,

@@ -168,8 +168,9 @@ export function convertDb(db) {
   let grp = 0;// 目前所屬圖塊（最上層 INSERT）編號，複製時整個圖塊一起選
   let grpIns = null;// 最上層圖塊的插入點（區域檢查用）
   let grpName = '';// 最上層圖塊名稱（點選圖塊時顯示）
+  let zOff = 0, curZ = 0;// 高程（2026-12-18 放樣垂直角）：zOff＝外層圖塊插入點 Z 累加，curZ＝目前物件的 Z
   function push(o, pr) {
-    Object.assign(o, pr); o.imp = 1; if (grp) { o.g = grp; if (grpIns) o.gi = grpIns; if (grpName) o.gn = grpName; }
+    Object.assign(o, pr); o.imp = 1; if (curZ) o.z = Math.round(curZ * 1000) / 1000; if (grp) { o.g = grp; if (grpIns) o.gi = grpIns; if (grpName) o.gn = grpName; }
     const L = layers.get(pr.ly); if (L) L.n++;
     out.push(o);
   }
@@ -181,6 +182,9 @@ export function convertDb(db) {
   function conv(e, M, inh, depth) {
     if (e.isVisible === false) return;
     const pr = props(e, inh);
+    { const v0 = e.vertices && e.vertices[0];
+      const ez = e.type === 'LINE' ? (e.startPoint && e.startPoint.z) : e.center ? e.center.z : e.type === 'POLYLINE3D' ? (v0 && v0.z) : e.elevation;
+      curZ = zOff + (+ez || 0); }
     switch (e.type) {
       case 'LINE': push({ t: 'line', a: ap(M, ...P(e.startPoint)), b: ap(M, ...P(e.endPoint)) }, pr); break;
       case 'POINT': push({ t: 'point', p: ap(M, ...P(e.position)) }, pr); break;
@@ -312,7 +316,7 @@ export function convertDb(db) {
             }
           }
           const inh2 = { c: pr.c, lt: pr.lt, ly: pr.ly, lts: pr.lts };
-          for (const m of base) for (const be of b.entities) conv(be, m, inh2, depth + 1);
+          { const z0 = zOff; zOff += +(e.insertionPoint && e.insertionPoint.z) || 0; for (const m of base) for (const be of b.entities) conv(be, m, inh2, depth + 1); zOff = z0; }
         } else if (e.type === 'DIMENSION') skipped['DIMENSION'] = (skipped['DIMENSION'] || 0) + 1;
         if (e.attribs) for (const a of e.attribs) conv({ ...a, type: 'ATTRIB' }, M, inh, depth + 1);
         break;

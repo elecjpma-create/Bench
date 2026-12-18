@@ -442,7 +442,8 @@ function drawExt(s){if(!st.osm.ext)return;ctx.save();ctx.strokeStyle='#ffcc00';c
   ctx.restore();}
 function findSnap(w,tol,base){
   const O=st.osm;let best=null,bd=tol,nr=null,nd=tol;const prims=[];
-  const cand=(p,kind,x)=>{const d=dist(p,w);if(d<bd){bd=d;best=Object.assign({p,kind},x||null);}};
+  let cz=null;// 目前物件的高程（2026-12-18 放樣垂直角）
+  const cand=(p,kind,x)=>{const d=dist(p,w);if(d<bd){bd=d;best=Object.assign({p,kind},cz!=null?{z:cz}:null,x||null);}};
   // 端點帶「往外延伸的方向」，游標碰過這個端點後就能沿著延伸線鎖（延伸鎖點，2026-11-25）
   const U=(a,b)=>{const dx=a[0]-b[0],dy=a[1]-b[1],L=Math.hypot(dx,dy);return L>1e-12?[dx/L,dy/L]:null;};
   const endX=(...u)=>({dirs:u.filter(Boolean)});
@@ -450,7 +451,7 @@ function findSnap(w,tol,base){
   let stkB=null,stkD=tol;if(typeof snapExtra==='function')for(const q of snapExtra()){const d=dist(q.p,w);if(d<stkD){stkD=d;stkB={p:q.p,kind:'stk',nm:q.n};}}
   const segTest=(a,b)=>{const q=closestOnSeg(w,a,b),d=dist(q,w);if(d<tol){prims.push({t:'line',a,b,d});if(O.nea&&d<nd){nd=d;nr={p:q,kind:'nea'};}}};
   const circTest=(e,arc)=>{const d0=dist(w,e.o),d=Math.abs(d0-e.r);if(d<tol&&d0>0){const ang=Math.atan2(w[1]-e.o[1],w[0]-e.o[0]);if(arc&&!inRange(ang,e.a0,e.a1))return;prims.push({t:'circle',o:e.o,r:e.r,arc:arc?[e.a0,e.a1]:null,d});if(O.nea&&d<nd){nd=d;nr={p:[e.o[0]+(w[0]-e.o[0])/d0*e.r,e.o[1]+(w[1]-e.o[1])/d0*e.r],kind:'nea'};}}};
-  for(const e of snapEnts(w,tol)){
+  for(const e of snapEnts(w,tol)){cz=typeof e.z==='number'?e.z:null;
     if(e.t==='ink'||e.t==='fill')continue;
     if(e.t!=='circle'&&e.t!=='arc'&&!near(e,w,tol))continue;
     switch(e.t){
