@@ -610,7 +610,7 @@ function cmdStake(){const S=st.stake||{};return pointsCmd({name:'stake',live:tru
     if(this.stage==='S')return[cur?`測站：${nm}這一點，按 ✓ 確定`:'放樣：點測站（可鎖點，也可以輸入坐標），按 ✓ 確定',true];
     if(this.stage==='B')return[cur?`後視：${nm}這一點，按 ✓ 確定（後視歸零）`:'放樣：點後視，按 ✓ 確定',true];
     if(this.del)return['刪一條：點要刪的留線',true];
-    if(!cur)return[st.stakeKeep?'放樣（留線）：點目標（可鎖點）按 ＋ 留下這條線，可以一直點下一個；✓ 結束':'放樣：點圖上任一處（可鎖點），顯示順時針水平角和距離；✓ 結束',true];
+    if(!cur)return[st.stakeKeep?'放樣（留線）：點目標（可鎖點）按「＋ 留線」留下這條線，可以一直點下一個；✓ 結束':'放樣：點圖上任一處（可鎖點），顯示順時針水平角和距離；✓ 結束',true];
     const p=cur.p,d=Math.hypot(p[0]-k.S[0],p[1]-k.S[1]);if(d<1e-6)return['這一點就是測站',true];
     const h=(stakeAz(k.S,p)-stakeAz(k.S,k.B)+360)%360;return[`${nm}水平角 ${stakeDms(h)}\n距離 ${d.toFixed(3)} m`,'big'];},
   ok(){if(this.stage==='P'||!cur){if(this.stage!=='P'&&!cur){endCmd();return;}endCmd();return;}
@@ -620,14 +620,15 @@ function cmdStake(){const S=st.stake||{};return pointsCmd({name:'stake',live:tru
     st.stake.B=p;st.stake.Bn=nm;this.stage='P';cur=null;kp.unlockAll();saveSettings();
     toast(`後視距離 ${Math.hypot(p[0]-st.stake.S[0],p[1]-st.stake.S[1]).toFixed(3)} m，後視歸零`,2500);refreshCmd();schedule();},
   onPoint(p){const k=st.stake||{};if(this.stage!=='P'||!k.S||!k.B)return;
-    if(this.del){this.del=false;const R=stakeRec();let bi=-1,bd=24;const q=toS(p);// 刪一條：點最近的留線（螢幕 24px 內）
+    if(this.del){this.del=false;refreshCmd();const R=stakeRec();let bi=-1,bd=24;const q=toS(p);// 刪一條：點最近的留線（螢幕 24px 內）
       R.forEach((r,i)=>{const a=toS(r.S),b=toS(r.P),dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;let t=L2?((q[0]-a[0])*dx+(q[1]-a[1])*dy)/L2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(a[0]+t*dx-q[0],a[1]+t*dy-q[1]);if(d<bd){bd=d;bi=i;}});
       if(bi<0){toast('附近沒有留線');return;}R.splice(bi,1);st.stakeRec=R;saveSettings();toast('刪掉一條');schedule();return;}
     if(!st.stakeKeep){toast('要留線請先打開「留線」');return;}
     const d=Math.hypot(p[0]-k.S[0],p[1]-k.S[1]);if(d<1e-6)return;const h=(stakeAz(k.S,p)-stakeAz(k.S,k.B)+360)%360;
     const R=stakeRec();R.push({S:k.S.slice(),B:k.B.slice(),P:p.slice(),h,d});st.stakeRec=R;saveSettings();schedule();},
   extraBtns(){const B=[{t:'匯入點',f:()=>stakeImport()}];
-    B.unshift({t:st.stakeKeep?'留線：開':'留線：關',c:'mode'+(st.stakeKeep?' on':''),f:()=>{st.stakeKeep=!st.stakeKeep;saveSettings();refreshCmd();schedule();if(st.stakeKeep)toast('點目標後按 ＋ 留下這條線',2500);}});
+    B.unshift({t:st.stakeKeep?'留線：開':'留線：關',c:'mode'+(st.stakeKeep?' on':''),f:()=>{st.stakeKeep=!st.stakeKeep;saveSettings();refreshCmd();schedule();if(st.stakeKeep)toast('點目標後按「＋ 留線」留下這條線',2500);}});
+    if(st.stakeKeep&&this.stage==='P')B.unshift({t:'＋ 留線',c:'mode on',f:()=>{if(!cur){toast('先點目標');return;}cmdPlus();}});// 放樣是即時指令，沒有一般的 ＋：另外放一顆（2026-12-18 使用者截圖：找不到 ＋）
     if(stakeRec().length){B.push({t:this.del?'點要刪的線…':'刪一條',c:'mode'+(this.del?' on':''),f:()=>{this.del=!this.del;refreshCmd();}});
       B.push({t:`清除留線（${stakeRec().length}）`,f:()=>{if(confirm(`清除全部 ${stakeRec().length} 條留線？`)){st.stakeRec=[];this.del=false;saveSettings();refreshCmd();schedule();}}});}if(this.stage==='P'||this.stage==='B')B.unshift({t:'換測站',f:()=>{this.stage='S';cur=null;refreshCmd();schedule();}});
     if(stakePts().length)B.push({t:`清除點（${stakePts().length}）`,f:()=>{if(confirm(`清除匯入的 ${stakePts().length} 個放樣點？`)){st.stakePts=[];saveSettings();refreshCmd();schedule();}}});return B;},
