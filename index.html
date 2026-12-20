@@ -270,7 +270,7 @@ button{font-family:inherit;color:var(--text)}
     <div class="small" style="margin-top:6px">綠底白字「廁」；同一個地點的廁所合成一個點，點一下顯示地點、地址、場所類別和有哪幾種廁所。</div></div>
   <div class="sec"><div class="lab">停車場（政府資料開放平台「新北市路外公共停車場資訊」，CSV 或 JSON，TWD97 坐標）</div>
     <div class="small" id="parkInfo" style="margin-bottom:8px">還沒載入</div>
-    <div class="row2"><button id="parkLoad">載入停車場資料…</button><button id="parkClear" class="danger">移除</button></div><input type="file" id="parkFile" accept=".csv,.json,text/csv,application/json,text/plain" style="display:none">
+    <div class="row2"><button id="parkLoad">載入停車場資料…</button><button id="parkClear" class="danger">移除</button></div><button id="parkUnhide" style="display:none;margin-top:6px;width:100%">還原「現場沒有」隱藏的停車場</button><input type="file" id="parkFile" accept=".csv,.json,text/csv,application/json,text/plain" style="display:none">
     <div class="small" style="margin-top:6px">只畫可以臨停的（費率有計時／計次）；只有月租、免費的不畫，沒寫費率的畫灰色。藍底白字 P，點一下顯示名稱、地址、車位、費率、營業時間。</div></div>
   <div class="sec"><div class="small">下方「生活資訊」的廁所、停車場是顯示開關。只顯示開著的圖的範圍內（底圖外框往外 50m）；沒開圖時廁所要放大到畫面寬 3km 內才畫。放大到街道會標名稱。搜尋也找得到。這兩種 CSV 也可以放在 Support 資料夾自動載入。</div></div>
 </div></div>
@@ -381,8 +381,8 @@ button{font-family:inherit;color:var(--text)}
 <div id="toast"></div>
 
 <script src="native-shim.js"></script>
-<script src="js/core.js?v=1.0.86"></script>
-<script src="js/area.js?v=1.0.86"></script>
-<script src="js/app.js?v=1.0.86"></script>
+<script src="js/core.js?v=1.0.87"></script>
+<script src="js/area.js?v=1.0.87"></script>
+<script src="js/app.js?v=1.0.87"></script>
 </body>
 </html>
