@@ -844,7 +844,9 @@ function areaCheck(lines,points,opt){
                 const t=((a.x-ax)*dx+(a.y-ay)*dy)/l2;if(t<0||t>1)continue;if(Math.hypot(ax+t*dx-a.x,ay+t*dy-a.y)<0.01)onH=true;}}if(onH)break;}if(onH)continue;}
         let near=false;for(const L of lines){if(L===a.L||(L.r&AR_GATE)||!(L.r&AR_ADD)!==!(a.L.r&AR_ADD))continue;const p=L.p;for(let i=2;i<p.length&&!near;i+=2){const[s0,d0]=U(p[i-2],p[i-1]),[s1,d1]=U(p[i],p[i+1]);
           // 對面那一側、框邊 posTol 內有其他線的端點或線段經過
-          const sgn=side?-1:1;for(const[s,d]of[[s0,d0],[s1,d1]])if(Math.abs(s-a.s)<=posTol&&d*sgn>=-over&&d*sgn<=band)near=true;}if(near)break;}
+          // 2026-12-21 使用者：只看離「線端在框上那一點」實際距離 posTol 內的線（以前沿框 posTol、離框 1.5m 的窗，對面圓形屋線 0.9m 外經過也被當成有接，人行道中斷沒報）
+          const sgn=side?-1:1,ds=s1-s0,dd=d1-d0,l2=ds*ds+dd*dd;let t=l2?((a.s-s0)*ds+(0-d0)*dd)/l2:0;t=Math.max(0,Math.min(1,t));const cs=s0+t*ds,cd=d0+t*dd;
+          if(Math.hypot(cs-a.s,cd)<=posTol&&cd*sgn>=-over)near=true;}if(near)break;}
         if(near)continue;
         mk(q[0],q[1],`接邊：${nmOf(a.L)||'範圍線'}碰到圖框，對面沒有接著畫（中斷）`,[a.x,a.y,q[0],q[1]]);}
     }
