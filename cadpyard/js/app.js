@@ -1812,7 +1812,7 @@ function render(){
   raf=0;ctx.setTransform(DPR,0,0,DPR,0,0);if(NATIVE){ctx.clearRect(0,0,W,H);nativeSync();}else{ctx.fillStyle=st.bg==='white'?'#ffffff':'#15181c';ctx.fillRect(0,0,W,H);}
   if(areaFills.size&&areaTopo&&smallMarks&&smallMode==='area'){const T=areaTopo;ctx.save();ctx.globalAlpha=NATIVE?.35:.45;// 填色畫在最下層（原生模式底圖在下面，改用半透明）
     const path=(r,rev)=>{const n=r.length/2;for(let t=0;t<n;t++){const i=2*(rev?n-1-t:t),q=toS([r[i]+T.ox,r[i+1]+T.oy]);t?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);}ctx.closePath();};
-    for(const[k,c]of areaFills){ctx.beginPath();path(T.F[k].ring,false);for(const j of areaHoles(k))path(T.F[j].ring,true);ctx.fillStyle=c;ctx.fill('nonzero');}ctx.restore();}
+    for(const[k,c]of areaFills){ctx.beginPath();path(T.F[k].ring,false);for(const h of areaHoles(k))path(T.F[h.j].ring,h.rev);ctx.fillStyle=c;ctx.fill('nonzero');}ctx.restore();}
   const hl=st.bg==='white'?'rgba(0,140,200,.35)':'rgba(79,179,200,.45)';
   if(selE&&shown(selE)){const G=selBlock();if(G&&G.length>1){let n=0;for(const x of G){if(shown(x))drawEnt(x,hl,6,true);if(++n>5000)break;}}else drawEnt(selE,hl,6,true);
     if(G&&selIns){const q=toS(selIns),r=6;ctx.save();ctx.strokeStyle='#3d9bff';ctx.fillStyle='rgba(61,155,255,.35)';ctx.lineWidth=2;ctx.fillRect(q[0]-r,q[1]-r,2*r,2*r);ctx.strokeRect(q[0]-r,q[1]-r,2*r,2*r);// 插入點（藍色方塊，像 CAD 的夾點）
@@ -1955,7 +1955,8 @@ function onTap(sp){
   if(!cmd&&sheetPick){sheetTap(w);return;}
   if(!cmd&&fillMode&&areaTopo&&smallMode==='area'&&smallMarks){const T=areaTopo,k=T.locate(w[0]-T.ox,w[1]-T.oy);
     if(k<0){toast('那裡不在任何封閉區裡');return;}if(areaFills.has(k))areaFills.delete(k);else{const P=['#ff5a5a','#4fb3ff','#5ad16a','#ffb13d','#c77dff','#3de0d0'];areaFills.set(k,P[fillCi++%P.length]);}
-    const f=T.F[k];setHint(`區域面積 ${f.area<10?f.area.toFixed(2):f.area.toFixed(1)} m²　地物：${[...f.kinds.keys()].map(x=>x==='H'?'房屋':x).join('、')||'（無）'}`,true);schedule();return;}
+    const f=T.F[k],na=Math.max(0,f.area-areaHoles(k).reduce((t,h)=>t+T.F[h.j].area,0));// 面積扣掉裡面的小區（填色挖掉的）
+    setHint(`區域面積 ${na<10?na.toFixed(2):na.toFixed(1)} m²　地物：${[...f.kinds.keys()].map(x=>x==='H'?'房屋':x).join('、')||'（無）'}`,true);schedule();return;}
   if(!cmd&&tickOn&&tickTap(sp))return;// 勾選確認：點到註記就勾／取消
   // 區域檢查標記優先（30px 內有標記就處理標記），沒有標記才看門牌點
   // 2026-11-30：好幾個問題疊在同一點時，以前每次都選到同一個（確認了再點又取消），另一個點不到。
@@ -2703,12 +2704,21 @@ function areaInRing(r,x,y){let c=false;for(let i=0,j=r.length-2;i<r.length;j=i,i
 let areaTopo=null,areaFills=new Map(),fillMode=false,fillCi=0;// 填色：區域編號→顏色
 const areaHoleC=new Map();
 /** 區域裡的洞：外框裡面、不屬於這一區的其他區（只取最外層的，裡面再套的不算） */
+/* 填色的洞（2026-12-21 改）：別的區（小塊的圃、島）只要內點落在這區的外框裡（繞數≠0），就挖掉——
+   以前用「第一個頂點在外框裡（奇偶）」判斷，貼著外框或從外框分岔出去的小塊會漏掉，填色把它們蓋進來。
+   回傳 [{j,rev}]：rev＝這個洞要反著畫，讓繞數抵消（nonzero） */
+function arWind(r,x,y){let w=0;for(let i=0,q=r.length-2;i<r.length;q=i,i+=2){const ax=r[q],ay=r[q+1],bx=r[i],by=r[i+1];
+  if(ay<=y){if(by>y&&(bx-ax)*(y-ay)-(x-ax)*(by-ay)>0)w++;}else if(by<=y&&(bx-ax)*(y-ay)-(x-ax)*(by-ay)<0)w--;}return w;}
+function arSArea(r){let a=0;for(let i=0,q=r.length-2;i<r.length;q=i,i+=2)a+=r[q]*r[i+1]-r[i]*r[q+1];return a/2;}
+function arInPt(r){const sg=Math.sign(arSArea(r))||1;let best=null,bl=0;// 最長的邊中點往裡面一點點
+  for(let i=0,q=r.length-2;i<r.length;q=i,i+=2){const ax=r[q],ay=r[q+1],bx=r[i],by=r[i+1],L=Math.hypot(bx-ax,by-ay);if(L<=bl)continue;
+    const e=Math.min(0.01,L*0.05),mx=(ax+bx)/2,my=(ay+by)/2,nx=-(by-ay)/L*e*sg,ny=(bx-ax)/L*e*sg;if(arWind(r,mx+nx,my+ny)!==0){bl=L;best=[mx+nx,my+ny];}}return best;}
 function areaHoles(k){if(areaHoleC.has(k))return areaHoleC.get(k);const T=areaTopo,f=T.F[k],r=f.ring,C=[];
-  for(let j=0;j<T.F.length;j++){if(j===k)continue;const g=T.F[j];if(g.area>=f.area||g.bb[0]<f.bb[0]||g.bb[2]>f.bb[2]||g.bb[1]<f.bb[1]||g.bb[3]>f.bb[3])continue;
-    const x=g.ring[0],y=g.ring[1];let ins=false;for(let i=0,q=r.length-2;i<r.length;q=i,i+=2){if((r[i+1]>y)!==(r[q+1]>y)&&x<(r[q]-r[i])*(y-r[i+1])/(r[q+1]-r[i+1])+r[i])ins=!ins;}if(ins)C.push(j);}
-  const inR=(r,x,y)=>{let c=false;for(let i=0,q=r.length-2;i<r.length;q=i,i+=2){if((r[i+1]>y)!==(r[q+1]>y)&&x<(r[q]-r[i])*(y-r[i+1])/(r[q+1]-r[i+1])+r[i])c=!c;}return c;};
-  // 被別的洞（較大的）包住的不算：它本身在那個洞的外框裡
-  const H=C.filter(j=>{const g=T.F[j],x=g.ring[0]+1e-6,y=g.ring[1]+1e-6;return!C.some(o=>{if(o===j)return false;const h=T.F[o];return h.area>g.area&&h.bb[0]<=g.bb[0]&&h.bb[2]>=g.bb[2]&&h.bb[1]<=g.bb[1]&&h.bb[3]>=g.bb[3]&&inR(h.ring,(g.bb[0]+g.bb[2])/2,(g.bb[1]+g.bb[3])/2)&&inR(h.ring,x,y);});});
+  for(let j=0;j<T.F.length;j++){if(j===k)continue;const g=T.F[j];if(g.area>=f.area||g.bb[0]<f.bb[0]-1e-6||g.bb[2]>f.bb[2]+1e-6||g.bb[1]<f.bb[1]-1e-6||g.bb[3]>f.bb[3]+1e-6)continue;
+    const q=arInPt(g.ring);if(!q)continue;const w=arWind(r,q[0],q[1]);if(w)C.push({j,q,w,a:g.area});}
+  // 被別的洞（較大的）包住的不算
+  const H=C.filter(c=>!C.some(o=>o!==c&&o.a>c.a&&arWind(T.F[o.j].ring,c.q[0],c.q[1])!==0))
+    .map(c=>({j:c.j,rev:Math.sign(arSArea(T.F[c.j].ring))===Math.sign(c.w)}));
   areaHoleC.set(k,H);return H;}
 function areaRun(D){
   const keep=areaKeep(D);
