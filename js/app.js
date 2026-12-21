@@ -2069,12 +2069,13 @@ function parkParse(txt){txt=txt.replace(/^﻿/,'').trim();let rows=[];
     if(!(x>100000&&x<500000&&y>2000000))continue;
     const fee=g(o,/^payex$|費率|收費/i).replace(/;+\s*$/,'').replace(/;/g,'；');
     // 分類：可以臨停（計時／計次）＝paid；只有月租＝month；寫免費、沒有收錢的＝free；沒寫費率＝unk
-    const kind=!fee.replace(/[；\s]/g,'')?'unk':/計時|計次|元\s*\/\s*(時|次)|每小時|每次/.test(fee)?'paid':/月租/.test(fee)?'month':/免費/.test(fee)&&!/\d+\s*元/.test(fee)?'free':'paid';
-    out.push({x,y,n:g(o,/^name$|名稱/i),ad:g(o,/^address$|地址/i),fee,tm:g(o,/^servicetime$|時間/i),car:g(o,/^totalcar$|汽車/i),mo:g(o,/^totalmotor$|機車/i),ty:g(o,/^summary$/i).replace(/\s+/g,''),kind,free:kind==='free'||kind==='month'});}
+    const src=g(o,/^src$|^來源$/i),osm=/^OSM/i.test(src);// 2026-12-21 整合檔：SRC＝官方／官方-坐標修正／OSM
+    const kind=osm?'osm':!fee.replace(/[；\s]/g,'')?'unk':/計時|計次|元\s*\/\s*(時|次)|每小時|每次/.test(fee)?'paid':/月租/.test(fee)?'month':/免費/.test(fee)&&!/\d+\s*元/.test(fee)?'free':'paid';
+    out.push({x,y,n:g(o,/^name$|名稱/i),ad:g(o,/^address$|地址/i),fee,tm:g(o,/^servicetime$|時間/i),car:g(o,/^totalcar$|汽車/i),mo:g(o,/^totalmotor$|機車/i),ty:g(o,/^summary$/i).replace(/\s+/g,''),kind,free:kind==='free'||kind==='month',src,note:g(o,/^note$|^備註$/i),url:g(o,/^url$/i),veh:g(o,/^veh$/i)});}
   return out;}
 /* 2026-12-21 使用者：停車場分類顯示——只能停機車＝橘、建築附設（大樓裡面）＝紫＋B、名稱下一行寫臨停費率；點 P 可以按「現場沒有」隱藏（parkHide，記在手機） */
 const parkNum=v=>parseInt(String(v||'').replace(/,/g,''),10)||0;
-const parkMoto=p=>parkNum(p.car)===0&&parkNum(p.mo)>0,parkBld=p=>/附設/.test(p.ty||'');
+const parkMoto=p=>p.veh==='機車'||parkNum(p.car)===0&&parkNum(p.mo)>0,parkBld=p=>/附設/.test(p.ty||'');
 const parkKey=p=>(p.n||'')+'|'+Math.round(p.x)+','+Math.round(p.y);
 let parkHide=new Set();try{parkHide=new Set(JSON.parse(localStorage.getItem('parkHide')||'[]'));}catch(_){}
 function parkHideSave(){try{localStorage.setItem('parkHide',JSON.stringify([...parkHide]));}catch(_){}}
@@ -2085,7 +2086,7 @@ function parkFeeShort(fee){const out=[],seen=new Set(),NM={'小型車':'汽車',
   if(seen.has('重機')&&seen.has('機車')){const i=out.findIndex(x=>x.startsWith('重機'));if(i>=0)out.splice(i,1);}
   return out.join('｜');}
 const parkPaid=()=>park?park.filter(p=>!p.free&&!parkHide.has(parkKey(p))):[];
-function parkUpd(){const P=parkPaid();const c=k=>park.filter(p=>p.kind===k).length,nh=park?park.filter(p=>parkHide.has(parkKey(p))).length:0;$('parkInfo').textContent=park?`${parkName}：${park.length} 個停車場；畫出可以臨停（計時／計次）的 ${c('paid')} 個、沒寫費率的 ${c('unk')} 個（灰色）；不畫只有月租的 ${c('month')} 個、免費的 ${c('free')} 個。藍＝一般、紫＋B＝大樓裡面（建築附設）、橘＝只能停機車`+(nh?`；標「現場沒有」隱藏的 ${nh} 個`:''):'還沒載入';
+function parkUpd(){const P=parkPaid();const c=k=>park.filter(p=>p.kind===k).length,nh=park?park.filter(p=>parkHide.has(parkKey(p))).length:0;$('parkInfo').textContent=park?`${parkName}：${park.length} 個停車場；畫出可以臨停（計時／計次）的 ${c('paid')} 個、沒寫費率的 ${c('unk')} 個（灰色）`+(c('osm')?`、OSM 補的 ${c('osm')} 個（白底 P，© OpenStreetMap contributors）`:'')+`；不畫只有月租的 ${c('month')} 個、免費的 ${c('free')} 個。藍＝一般、紫＋B＝大樓裡面（建築附設）、橘＝只能停機車`+(nh?`；標「現場沒有」隱藏的 ${nh} 個`:''):'還沒載入';
   const u=$('parkUnhide');if(u)u.style.display=parkHide.size?'':'none';findIdx=null;}
 (async()=>{const v=await idbFileGet('park');if(v&&v.rows){park=v.rows;parkName=v.name||'停車場資料';}parkUpd();schedule();})();
 $('parkLoad').onclick=()=>{$('parkFile').value='';$('parkFile').click();};
@@ -2100,16 +2101,16 @@ $('parkUnhide').onclick=()=>{if(parkHide.size&&confirm(`還原標「現場沒有
 $('parkClear').onclick=()=>{if(park&&confirm(`要移除「${parkName}」嗎？`)){park=null;parkName='';idbFile('park',null);parkUpd();schedule();}};
 function drawPark(){if(!parkShow||!park)return;const a=toW([0,H]),b=toW([W,0]),m=40/st.view.s,sz=Math.max(9,Math.min(16,st.view.s*4));ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
   const lab=W/st.view.s<600;for(const p of park){if(p.free||!lifeIn(p)||p.x<a[0]-m||p.x>b[0]+m||p.y<a[1]-m||p.y>b[1]+m||parkHide.has(parkKey(p)))continue;const q=toS([p.x,p.y]),mo=parkMoto(p),bl=parkBld(p);
-    ctx.fillStyle=p.kind==='unk'?'#7a8591':mo?'#e67e22':bl?'#8e44ad':'#1e6fd9';ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.rect(q[0]-sz,q[1]-sz,sz*2,sz*2);ctx.fill();ctx.stroke();
-    ctx.fillStyle='#fff';ctx.font=`bold ${Math.round(sz*1.4)}px sans-serif`;ctx.fillText('P',q[0],q[1]+1);
+    const os=p.kind==='osm';ctx.fillStyle=os?'#f4f6f8':p.kind==='unk'?'#7a8591':mo?'#e67e22':bl?'#8e44ad':'#1e6fd9';ctx.strokeStyle=os?(mo?'#e67e22':'#1e6fd9'):'#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.rect(q[0]-sz,q[1]-sz,sz*2,sz*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle=os?(mo?'#e67e22':'#1e6fd9'):'#fff';ctx.font=`bold ${Math.round(sz*1.4)}px sans-serif`;ctx.fillText('P',q[0],q[1]+1);
     if(bl){const r=Math.max(6,sz*0.55),cx=q[0]+sz,cy=q[1]-sz;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.fill();ctx.fillStyle='#8e44ad';ctx.font=`bold ${Math.round(r*1.5)}px sans-serif`;ctx.fillText('B',cx,cy+1);}// 大樓裡面
-    if(lab&&p.n){const t1=p.n+(mo?'（機車）':''),t2=p.kind==='unk'?'費率未提供':parkFeeShort(p.fee);ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.75)';
-      const col=mo?'#ffc48a':bl?'#dcb6ff':'#8cc4ff';ctx.font='12px sans-serif';ctx.strokeText(t1,q[0],q[1]+sz+10);ctx.fillStyle=col;ctx.fillText(t1,q[0],q[1]+sz+10);
+    if(lab&&p.n){const t1=p.n+(mo?'（機車）':'')+(p.kind==='osm'?' ·OSM':''),t2=p.kind==='osm'?(/免費/.test(p.fee)?'免費':'費率不明'):p.kind==='unk'?'費率未提供':parkFeeShort(p.fee);ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeStyle='rgba(0,0,0,.75)';
+      const col=p.kind==='osm'?'#e8eef4':mo?'#ffc48a':bl?'#dcb6ff':'#8cc4ff';ctx.font='12px sans-serif';ctx.strokeText(t1,q[0],q[1]+sz+10);ctx.fillStyle=col;ctx.fillText(t1,q[0],q[1]+sz+10);
       if(t2){ctx.font='bold 12px sans-serif';ctx.strokeText(t2,q[0],q[1]+sz+25);ctx.fillStyle='#ffffff';ctx.fillText(t2,q[0],q[1]+sz+25);}}}
   ctx.restore();}
 function parkTap(sp){if(!parkShow||!park)return false;let bp=null,bd=22;for(const p of park){if(p.free||!lifeIn(p)||parkHide.has(parkKey(p)))continue;const q=toS([p.x,p.y]),d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<bd){bd=d;bp=p;}}
-  if(!bp)return false;const v=[bp.n,bp.ad,bp.ty,(bp.car&&bp.car!=='0'?`汽車 ${bp.car} 格`:'')+(bp.mo&&bp.mo!=='0'?`${bp.car&&bp.car!=='0'?'、':''}機車 ${bp.mo} 格`:''),bp.fee||'費率未提供',bp.tm].filter(Boolean);
-  setHint((parkBld(bp)?'【大樓裡面】':'')+(parkMoto(bp)?'【只能停機車】':'')+v.join('｜'),true,{t:'現場沒有',f:()=>{if(!confirm(`「${bp.n}」現場沒有，以後不畫？（可以在 生活資訊→匯入資料 還原）`))return;parkHide.add(parkKey(bp));parkHideSave();parkUpd();setHint(baseHintText(),!!selE);schedule();}});return true;}
+  if(!bp)return false;const v=[bp.n,bp.ad,bp.ty,(bp.car&&bp.car!=='0'?`汽車 ${bp.car} 格`:'')+(bp.mo&&bp.mo!=='0'?`${bp.car&&bp.car!=='0'?'、':''}機車 ${bp.mo} 格`:''),bp.kind==='osm'?(bp.fee||'費率不明'):(bp.fee||'費率未提供'),bp.tm,bp.note].filter(Boolean);
+  setHint((bp.kind==='osm'?'【OSM，不在官方資料】':'')+(parkBld(bp)?'【大樓裡面】':'')+(parkMoto(bp)?'【只能停機車】':'')+v.join('｜'),true,{t:'現場沒有',f:()=>{if(!confirm(`「${bp.n}」現場沒有，以後不畫？（可以在 生活資訊→匯入資料 還原）`))return;parkHide.add(parkKey(bp));parkHideSave();parkUpd();setHint(baseHintText(),!!selE);schedule();}});return true;}
 /* ---------- 生活資訊（2026-12-01）：廁所、停車場只顯示圖的實際範圍內的（底圖外框往外 50m）；沒開圖就照縮放顯示 ---------- */
 let lifeBBc=null,lifeKey=null;
 function lifeBox(){const k=nativeOn?'n'+(nFit?nFit.join(','):''):imp;const n=nativeOn?0:imp.length;if(lifeKey===k&&lifeBBc&&lifeBBc.n===n)return lifeBBc.b;
