@@ -749,9 +749,11 @@ function areaCheck(lines,points,opt){
             // 圓圈畫在沒註記那一塊裡面（不在框上，免得誤會框上有錯開）；要不要留看框上的點 kx,ky
             put({x:t[0],y:t[1],kx:m[0],ky:m[1],lvl:'area',type:'edge',msg:msgOne(has.s.txt),path:lb?[lb.x,lb.y,t[0],t[1]]:undefined});}
           continue;}
-        if(A.s.same(B.s))continue;const m=edgePt(f,e,q),la=near1(A.s.pts,m),lb=near1(B.s.pts,m);
-        const c=la&&lb?[(la.x+lb.x)/2,(la.y+lb.y)/2]:m;/* 兩側不同：圓圈畫在兩個註記中間 */
-        put({x:c[0],y:c[1],kx:m[0],ky:m[1],lvl:'area',type:'edge',msg:msgDiff(A.s.txt,B.s.txt),path:la&&lb?[la.x,la.y,lb.x,lb.y]:undefined});}};
+        if(A.s.same(B.s))continue;let m=edgePt(f,e,q);const la=near1(A.s.pts,m),lb=near1(B.s.pts,m);
+        /* 兩側不同（2026-12-21 使用者改）：圓圈畫在框上、區域真正跨過框的那一段中間（離兩個註記中點最近的一段），虛線連到兩邊註記；
+           以前畫在兩個註記中間，註記離框遠時圓圈落在一側，看起來像那邊沒有地物 */
+        {const R=runs(f,e,loc);if(R.length){const c=la&&lb?[(la.x+lb.x)/2,(la.y+lb.y)/2]:m,cs=e.ax?c[0]:c[1];let bs=R[0];for(const r of R)if(Math.abs(r-cs)<Math.abs(bs-cs))bs=r;m=e.ax?[bs,e.v]:[e.v,bs];}}
+        put({x:m[0],y:m[1],kx:m[0],ky:m[1],lvl:'area',type:'edge',msg:msgDiff(A.s.txt,B.s.txt),path:la&&lb?[la.x,la.y,m[0],m[1],lb.x,lb.y]:undefined});}};
     // (c) 一般區
     // 房屋裡面的區（只有房屋、樓層、增建註記或沒有註記）交給 (a)(b)；被房屋圍起來的中庭、空地照樣比
     const inHouse=f=>{if(!TH)return false;if(f.all.some(p=>p.k&&p.k!=='H'))return false;const c=arInner(f);return c&&TH.locate(c[0],c[1])>=0;};
