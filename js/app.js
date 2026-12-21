@@ -2098,14 +2098,64 @@ function parkTry(name,txt){let r;try{r=parkParse(txt);}catch(_){return 0;}if(!r.
   park=r;parkName=name;idbFile('park',{name,rows:r});parkUpd();schedule();return r.length;}
 $('parkUnhide').onclick=()=>{if(parkHide.size&&confirm(`還原標「現場沒有」隱藏的 ${parkHide.size} 個停車場？`)){parkHide.clear();parkHideSave();parkUpd();schedule();}};
 $('parkClear').onclick=()=>{if(park&&confirm(`要移除「${parkName}」嗎？`)){park=null;parkName='';idbFile('park',null);parkUpd();schedule();}};
+/* 停車場出入口（2026-12-21 使用者）：用拓樸找——只拿道路邊線建面，停車場（或名稱裡的學校／市場等在圖上的註記）所在的街廓裡、
+   或街廓邊線 5m 內的「停車場出入口」圖例＝候選；1 個＝名稱、費率搬到出入口旁邊，P 拉虛線過去；2～4 個＝都打亮；0 個或超過 4 個＝不畫 */
+const parkEnt=new Map();let parkEntQ=[],parkEntT=0,parkRoadLy=null,parkRoadKey='';
+// 街廓邊界：道路邊線＋人行道（第一輪）；找不到封閉的面再加圍牆、柵欄（第二輪）
+function parkRoadSet(){const k=drawKey+'|'+impLayers.length;if(parkRoadKey===k&&parkRoadLy)return parkRoadLy;parkRoadKey=k;parkRoadLy=new Map();
+  for(const l of impLayers){let r=null;try{r=areaRole(l.name);}catch(_){}if(!r||!r.b||/TXT/i.test(l.name)||(r.b&(AR_HOUSE|AR_ADD|AR_TEMP)))continue;
+    if(r.b&(AR_ROAD|AR_WALK))parkRoadLy.set(l.name,1);else if(r.b&AR_WALL)parkRoadLy.set(l.name,2);}return parkRoadLy;}
+function parkEntsIn(b){if(nativeOn)return nativeNear(b[0],b[1],b[2],b[3],400000);const out=[];for(const e of imp){if(e.t==='text')continue;const bb=e.bb||(e.bb=entBox(e));if(bb[2]<b[0]||bb[0]>b[2]||bb[3]<b[1]||bb[1]>b[3])continue;out.push(e);}return out;}
+function parkAnchor(p){const m=/^(.*?(國小|國中|高中|高工|高商|高職|大學|市場|公園|醫院|車站|運動中心|活動中心|圖書館|區公所))/.exec(p.n||'');if(!m)return null;
+  const dist0=(p.ad||'').match(/市(.{1,3}?)區/),keys=[m[1]];if(dist0&&m[1].startsWith(dist0[1])&&m[1].length>dist0[1].length+2)keys.push(m[1].slice(dist0[1].length));
+  const I=findTexts();let best=null,bd=1000;for(const k of keys){const q=findNorm(k);if(q.length<3)continue;for(const t of I.T){if(!t.n.includes(q))continue;const d=Math.hypot(t.x-p.x,t.y-p.y);if(d<bd){bd=d;best=[t.x,t.y];}}if(best)break;}return best;}
+/* 街廓：道路邊線、人行道畫進 1m 格網，往外加粗 6m（補起 12m 以內的缺口：車道口、路口斷開），從停車場（或學校等註記）那一格往外淹，淹到的＝街廓 */
+function parkEntFind(p){const T=parkAnchor(p)||[p.x,p.y],R0=320,ox=Math.round(T[0])-R0,oy=Math.round(T[1])-R0,N=2*R0,b=[ox,oy,ox+N,oy+N],RD=6;
+  const roads=parkRoadSet();if(!roads.size)return null;const E=parkEntsIn(b),cand=[],B=new Uint8Array(N*N);let nl=0;
+  const mark=(x,y)=>{const i=Math.floor(x-ox),j=Math.floor(y-oy);if(i>=0&&j>=0&&i<N&&j<N)B[j*N+i]=1;};
+  for(const e of E){const ly=e.ly||'';if(roads.get(ly)===1){for(const P of entPolys(e))for(let k=1;k<P.length;k++){const a=P[k-1],c=P[k],n=Math.ceil(Math.hypot(c[0]-a[0],c[1]-a[1])*2)+1;for(let t=0;t<=n;t++)mark(a[0]+(c[0]-a[0])*t/n,a[1]+(c[1]-a[1])*t/n);nl++;}}
+    else if(/停車場出入口/.test(ly)){const q=e.t==='circle'?e.o:(()=>{const bb=e.bb||entBox(e);return[(bb[0]+bb[2])/2,(bb[1]+bb[3])/2];})();cand.push({q,c:e.t==='circle'});}}
+  if(!nl||!cand.length)return{pts:[],anchor:T};
+  // 距離（chamfer 3-4，單位 1/3 m）
+  const D=new Uint16Array(N*N);const BIG=60000;for(let i=0;i<N*N;i++)D[i]=B[i]?0:BIG;
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i;let d=D[k];if(!d)continue;if(i>0)d=Math.min(d,D[k-1]+3);if(j>0){d=Math.min(d,D[k-N]+3);if(i>0)d=Math.min(d,D[k-N-1]+4);if(i<N-1)d=Math.min(d,D[k-N+1]+4);}D[k]=d;}
+  for(let j=N-1;j>=0;j--)for(let i=N-1;i>=0;i--){const k=j*N+i;let d=D[k];if(!d)continue;if(i<N-1)d=Math.min(d,D[k+1]+3);if(j<N-1){d=Math.min(d,D[k+N]+3);if(i<N-1)d=Math.min(d,D[k+N+1]+4);if(i>0)d=Math.min(d,D[k+N-1]+4);}D[k]=d;}
+  const free=k=>D[k]>RD*3;let s0=-1,sd=Infinity;const ci=Math.floor(T[0]-ox),cj=Math.floor(T[1]-oy);
+  for(let dj=-15;dj<=15;dj++)for(let di=-15;di<=15;di++){const i=ci+di,j=cj+dj;if(i<0||j<0||i>=N||j>=N)continue;const k=j*N+i;if(free(k)&&di*di+dj*dj<sd){sd=di*di+dj*dj;s0=k;}}
+  if(s0<0)return{pts:[],anchor:T};
+  const reg=new Uint8Array(N*N),Q=new Int32Array(N*N);let qh=0,qt=0,cnt=0;reg[s0]=1;Q[qt++]=s0;
+  while(qh<qt){const k=Q[qh++];cnt++;if(cnt>200000)return{pts:[],anchor:T};const i=k%N,j=(k/N)|0;
+    if(i===0||j===0||i===N-1||j===N-1)return{pts:[],anchor:T};// 淹到邊界＝沒封閉
+    for(const n of[k-1,k+1,k-N,k+N])if(!reg[n]&&free(n)){reg[n]=1;Q[qt++]=n;}}
+  const C=[];for(const c of cand){const g=C.find(k=>Math.hypot(k.q[0]-c.q[0],k.q[1]-c.q[1])<4);if(!g)C.push({q:c.q.slice(),c:c.c});else if(c.c&&!g.c){g.q=c.q.slice();g.c=true;}}
+  const near=q=>{const ci=Math.floor(q[0]-ox),cj=Math.floor(q[1]-oy),r=RD+4;for(let dj=-r;dj<=r;dj++)for(let di=-r;di<=r;di++){if(di*di+dj*dj>r*r)continue;const i=ci+di,j=cj+dj;if(i>=0&&j>=0&&i<N&&j<N&&reg[j*N+i])return true;}return false;};
+  const pts=C.filter(c=>near(c.q)).map(c=>c.q);
+  return{pts:pts.length>4?[]:pts,anchor:T,area:cnt};}
+// 同一個出入口被好幾個停車場找到：只算離它最近（停車場點或錨點）的那個（不搶別人的）
+let parkOwn=null,parkOwnN=-1;
+function parkOwner(){if(parkOwn&&parkOwnN===parkEnt.size)return parkOwn;parkOwnN=parkEnt.size;parkOwn=new Map();const best=new Map();
+  for(const p of park||[]){const r=parkEnt.get(drawKey+'|'+parkKey(p));if(!r||!r.pts.length)continue;for(const q of r.pts){const k=Math.round(q[0]*10)+','+Math.round(q[1]*10);
+    const d=Math.min(Math.hypot(q[0]-p.x,q[1]-p.y),r.anchor?Math.hypot(q[0]-r.anchor[0],q[1]-r.anchor[1]):Infinity);const b=best.get(k);if(!b||d<b){best.set(k,d);parkOwn.set(k,p);}}}
+  return parkOwn;}
+function parkEntMine(p){const r=parkEntGet(p);if(!r||!r.pts.length)return r;const O=parkOwner();return{pts:r.pts.filter(q=>O.get(Math.round(q[0]*10)+','+Math.round(q[1]*10))===p),anchor:r.anchor};}
+function parkEntGet(p){if(!(nativeOn||imp.length>200))return null;const k=drawKey+'|'+parkKey(p);if(parkEnt.has(k))return parkEnt.get(k);
+  if(!parkEntQ.some(x=>x===p))parkEntQ.push(p);if(!parkEntT)parkEntT=setTimeout(parkEntRun,30);return null;}
+function parkEntRun(){parkEntT=0;const t0=performance.now();let did=false;
+  while(parkEntQ.length&&performance.now()-t0<60){const p=parkEntQ.shift(),k=drawKey+'|'+parkKey(p);if(parkEnt.has(k))continue;let r=null;try{r=parkEntFind(p);}catch(err){console.log('parkEnt',err);r={pts:[]};}parkEnt.set(k,r||{pts:[]});did=true;}
+  if(parkEntQ.length)parkEntT=setTimeout(parkEntRun,30);if(did)schedule();}
 function drawPark(){if(!parkShow||!park)return;const a=toW([0,H]),b=toW([W,0]),m=40/st.view.s,sz=Math.max(9,Math.min(16,st.view.s*4));ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
   const lab=W/st.view.s<600;for(const p of park){if(p.free||!lifeIn(p)||p.x<a[0]-m||p.x>b[0]+m||p.y<a[1]-m||p.y>b[1]+m||parkHide.has(parkKey(p)))continue;const q=toS([p.x,p.y]),mo=parkMoto(p),bl=parkBld(p);
     ctx.fillStyle=p.kind==='unk'?'#7a8591':mo?'#e67e22':bl?'#8e44ad':'#1e6fd9';ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.rect(q[0]-sz,q[1]-sz,sz*2,sz*2);ctx.fill();ctx.stroke();
     ctx.fillStyle='#fff';ctx.font=`bold ${Math.round(sz*1.4)}px sans-serif`;ctx.fillText('P',q[0],q[1]+1);
     if(bl){const r=Math.max(6,sz*0.55),cx=q[0]+sz,cy=q[1]-sz;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.fill();ctx.fillStyle='#8e44ad';ctx.font=`bold ${Math.round(r*1.5)}px sans-serif`;ctx.fillText('B',cx,cy+1);}// 大樓裡面
+    let lq=[q[0],q[1]+sz+10];
+    if(lab){const en=parkEntMine(p);if(en&&en.pts.length){// 出入口：黃圈＋虛線；只有一個時名稱搬過去
+      for(const w of en.pts){const s2=toS(w);ctx.strokeStyle='#ffd23f';ctx.lineWidth=1.5;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(s2[0],s2[1]);ctx.stroke();ctx.setLineDash([]);
+        ctx.lineWidth=3;ctx.beginPath();ctx.arc(s2[0],s2[1],11,0,TAU);ctx.stroke();}
+      if(en.pts.length===1){const s2=toS(en.pts[0]);lq=[s2[0],s2[1]+24];}}}
     if(lab&&p.n){const t1=p.n+(mo?'（機車）':''),t2=p.kind==='unk'?'費率未提供':parkFeeShort(p.fee);ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.75)';
-      const col=mo?'#ffc48a':bl?'#dcb6ff':'#8cc4ff';ctx.font='12px sans-serif';ctx.strokeText(t1,q[0],q[1]+sz+10);ctx.fillStyle=col;ctx.fillText(t1,q[0],q[1]+sz+10);
-      if(t2){ctx.font='bold 12px sans-serif';ctx.strokeText(t2,q[0],q[1]+sz+25);ctx.fillStyle='#ffffff';ctx.fillText(t2,q[0],q[1]+sz+25);}}}
+      const col=mo?'#ffc48a':bl?'#dcb6ff':'#8cc4ff';ctx.font='12px sans-serif';ctx.strokeText(t1,lq[0],lq[1]);ctx.fillStyle=col;ctx.fillText(t1,lq[0],lq[1]);
+      if(t2){ctx.font='bold 12px sans-serif';ctx.strokeText(t2,lq[0],lq[1]+15);ctx.fillStyle='#ffffff';ctx.fillText(t2,lq[0],lq[1]+15);}}}
   ctx.restore();}
 function parkTap(sp){if(!parkShow||!park)return false;let bp=null,bd=22;for(const p of park){if(p.free||!lifeIn(p)||parkHide.has(parkKey(p)))continue;const q=toS([p.x,p.y]),d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<bd){bd=d;bp=p;}}
   if(!bp)return false;const v=[bp.n,bp.ad,bp.ty,(bp.car&&bp.car!=='0'?`汽車 ${bp.car} 格`:'')+(bp.mo&&bp.mo!=='0'?`${bp.car&&bp.car!=='0'?'、':''}機車 ${bp.mo} 格`:''),bp.fee||'費率未提供',bp.tm].filter(Boolean);
