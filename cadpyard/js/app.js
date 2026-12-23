@@ -1909,8 +1909,8 @@ cv.addEventListener('pointerdown',e=>{
   if((!cmd||cmd.kind==='select')&&boxArm){g={type:'box',start:sp};boxNow=[sp,sp];boxPath=st.boxLasso?[sp]:null;return;}
   if(cmd&&cmd.markAt){const m=cmd.markAt(sp);if(m){g={type:'smark',m,start:sp,moved:false,p0:cmd.markPos(m)};return;}}// 放樣：按住測站／後視拖
   g={type:'pending',start:sp,last:sp,moved:false};
-  // 選取模式長按（0.55 秒、手指沒動）：在那一點叫出經緯度／街景（2026-11-25）
-  if(!cmd&&!efPick&&!sheetPick){const G0=g;G0.lp=setTimeout(()=>{if(g===G0&&!G0.moved&&ptrs.size===1){g={type:'dead'};startPin(toW(sp));}},550);}
+  // 長按（2026-12-23 試做）：0.45 秒到了震一下＝「長按中」；放開＝經緯度／街景（選取模式），按著拖＝框選（選取模式、編輯指令選物件）
+  if((!cmd||cmd.kind==='select')&&!efPick&&!sheetPick){const G0=g;G0.lp=setTimeout(()=>{if(g===G0&&!G0.moved&&ptrs.size===1){G0.lpOn=true;try{navigator.vibrate&&navigator.vibrate(25);}catch(_){}}},450);}
 });
 cv.addEventListener('pointermove',e=>{
   const sp=evPt(e);if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,sp);
@@ -1921,6 +1921,7 @@ cv.addEventListener('pointermove',e=>{
   if(g.type==='erase'){eraseAt(toW(sp),g);return;}
   if(g.type==='box'){boxNow=[g.start,sp];if(boxPath){const l=boxPath[boxPath.length-1];if(dist(l,sp)>=4)boxPath.push(sp);}schedule();return;}
   if(g.type==='smark'){if(!g.moved){if(dist(sp,g.start)<=8)return;g.moved=true;cmd.markStart(g.m);}const s=st.view.s;setCursorRaw([g.p0[0]+(sp[0]-g.start[0])/s,g.p0[1]-(sp[1]-g.start[1])/s]);cmd.markMove();return;}
+  if(g.type==='pending'&&g.lpOn&&dist(sp,g.start)>8){const s0=g.start;g={type:'box',start:s0,lpBox:1};boxNow=[s0,sp];boxPath=st.boxLasso?[s0,sp]:null;schedule();return;}
   if(g.type==='pending'&&dist(sp,g.start)>8){g.moved=true;clearTimeout(g.lp);g.type=(cmd&&cmd.kind==='points'&&cur)?'cursor':'pan';}
   if(g.type==='pan'){const cs=carrying()?toS(cur.raw):null;st.view.ox+=sp[0]-g.last[0];st.view.oy+=sp[1]-g.last[1];g.last=sp;if(cs){const w=toW(cs);cur={raw:w,p:w.slice(),snap:null};}schedule();return;}
   if(g.type==='cursor'){const s=st.view.s,raw=[cur.raw[0]+(sp[0]-g.last[0])/s,cur.raw[1]-(sp[1]-g.last[1])/s];g.last=sp;setCursorRaw(raw);return;}
@@ -1934,6 +1935,8 @@ function endPtr(e,cancel){
     const poly=BP&&BP.length>=3?BP.map(q=>toW(q)):null;let big=false;if(BP){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const q of BP){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}big=x1-x0>8||y1-y0>8;}
     if(G.mk){if(poly?big:B&&dist(B[0],B[1])>8){markRegion(B,poly);}schedule();return;}/* 2026-12-23：框完不關，再按「框」才關（雙指移動畫面） */// 區域檢查列「框」：只框標記
     if(!cmd&&tickOn&&(poly?big:B&&dist(B[0],B[1])>8)){tickRegion(B,poly);updSelBar();schedule();return;}// 勾選確認中：框起來的一次勾
+    if(!cmd&&boxArm&&!G.lpBox&&!(poly?big:(B&&dist(B[0],B[1])>8))){/* 框選開著時點一下：點到物件照常選、點空白就關框選 */
+      if(pickEnt(toW(G.start))||(tickOn))onTap(G.start);else{boxArm=false;updSelBar();toast('框選關閉',1200);}schedule();return;}
     if(poly?big:(B&&dist(B[0],B[1])>8)){boxSelect(B[0],B[1],poly);if(cmd)boxArm=false;}/* 選取列的框選框完不關（2026-12-23），編輯指令裡的照舊框一次就回單選 */if(cmd)refreshCmd();else{const L=[...selSet];if(!selE&&L.length)selE=L[L.length-1];setHint(baseHintText(),!!selE);updSelBar();}schedule();return;}
   if(G.type==='ink'){const P=ink.pts,sh=ink.shape;ink=null;if(sh&&cmd&&cmd.hint)setHint(...[].concat(cmd.hint()));if(P.length===1)P.push([P[0][0]+0.3/st.view.s,P[0][1]]);snapshot();addEnt(Object.assign({t:'ink',pts:P,w:st.inkW/st.view.s,ci:st.penCi},sh?{sharp:1}:{}));saveDraw();schedule();return;}
   if(G.type==='erase'){if(G.did)saveDraw();return;}
@@ -1941,6 +1944,7 @@ function endPtr(e,cancel){
   if(G.type==='smark'){if(!cmd||!cmd.markEnd)return;if(G.moved)cmd.markEnd();else cmd.markTap(G.m);return;}
   if(G.type==='cursor'&&cur&&cur.snap)extTouch(cur.snap,true);// 拖曳放開時停在端點上＝記成延伸點
   if(G.type==='cursor'&&cmd&&cmd.dragEnd)cmd.dragEnd();
+  if(G.type==='pending'&&!G.moved&&G.lpOn){if(!cmd)startPin(toW(G.start));schedule();return;}// 長按放開：經緯度／街景
   if(G.type==='pending'&&!G.moved){if(G.grip){const c0=cmd&&cmd.name==='grip'?cmd:null;const e0=selE0,g0=gripHit0;endCmd();selE=e0;setHint(baseHintText(),true);if(e0&&g0)gripMenu(e0,g0,G.start);schedule();return;}onTap(G.start);}
 }
 cv.addEventListener('pointerup',e=>endPtr(e,false));
