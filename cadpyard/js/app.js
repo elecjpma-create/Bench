@@ -1936,6 +1936,7 @@ function endPtr(e,cancel){
   if(G.type==='erase'){if(G.did)saveDraw();return;}
   if(G.type==='pan'){saveSettings();return;}
   if(G.type==='smark'){if(!cmd||!cmd.markEnd)return;if(G.moved)cmd.markEnd();else cmd.markTap(G.m);return;}
+  if(G.type==='cursor'&&cur&&cur.snap)extTouch(cur.snap,true);// 拖曳放開時停在端點上＝記成延伸點
   if(G.type==='cursor'&&cmd&&cmd.dragEnd)cmd.dragEnd();
   if(G.type==='pending'&&!G.moved){if(G.grip){const c0=cmd&&cmd.name==='grip'?cmd:null;const e0=selE0,g0=gripHit0;endCmd();selE=e0;setHint(baseHintText(),true);if(e0&&g0)gripMenu(e0,g0,G.start);schedule();return;}onTap(G.start);}
 }

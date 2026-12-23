@@ -433,9 +433,14 @@ function entInfo(e){
 }
 /* ---------- 鎖點 ---------- */
 const near=(e,w,tol)=>{const b=e.bb||entBox(e);return w[0]>=b[0]-tol&&w[0]<=b[2]+tol&&w[1]>=b[1]-tol&&w[1]<=b[3]+tol;};
-let extAcq=[];// 延伸鎖點：游標碰過的端點 {p,dirs}，最多記 2 個，放下一點就清掉
-function extTouch(s){if(!s||s.kind!=='end'||!s.dirs||!s.dirs.length||!st.osm.ext)return;
-  if(extAcq.some(a=>dist(a.p,s.p)<1e-9))return;extAcq.push({p:s.p.slice(),dirs:s.dirs});if(extAcq.length>2)extAcq.shift();}
+let extAcq=[],extPend=null,extTmr=0;// 延伸鎖點：游標停過的端點 {p,dirs}，最多記 3 個，放下一點就清掉
+/* 2026-12-23 使用者：游標滑過路燈下端點也被記成延伸點，把要的那條擠掉，抓不到延伸交點。
+   改成要在端點上「停一下」（0.35 秒，或拖曳放開時停在端點上）才記；最多記 3 個 */
+function extAdd(s){if(extAcq.some(a=>dist(a.p,s.p)<1e-9))return false;extAcq.push({p:s.p.slice(),dirs:s.dirs});if(extAcq.length>3)extAcq.shift();return true;}
+function extTouch(s,now){if(!s||s.kind!=='end'||!s.dirs||!s.dirs.length||!st.osm.ext){extPend=null;return;}
+  if(now){extPend=null;if(extAdd(s)&&typeof schedule==='function')schedule();return;}
+  if(extPend&&dist(extPend.p,s.p)<1e-9)return;extPend={p:s.p.slice(),dirs:s.dirs};const P=extPend;clearTimeout(extTmr);
+  extTmr=setTimeout(()=>{if(extPend===P&&typeof cur!=='undefined'&&cur&&cur.snap&&cur.snap.kind==='end'&&dist(cur.snap.p,P.p)<1e-9){extPend=null;if(extAdd(P)&&typeof schedule==='function')schedule();}},350);}
 function drawExt(s){if(!st.osm.ext)return;ctx.save();ctx.strokeStyle='#ffcc00';ctx.lineWidth=1.5;
   for(const a of extAcq){const[x,y]=toS(a.p);ctx.beginPath();ctx.moveTo(x-5,y);ctx.lineTo(x+5,y);ctx.moveTo(x,y-5);ctx.lineTo(x,y+5);ctx.stroke();}
   if(s&&s.from){ctx.strokeStyle='#ff4d4d';ctx.setLineDash([6,5]);ctx.beginPath();const q=toS(s.p);for(const f of s.from){const a=toS(f);ctx.moveTo(a[0],a[1]);ctx.lineTo(q[0],q[1]);}ctx.stroke();}
