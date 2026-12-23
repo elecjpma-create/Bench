@@ -1932,9 +1932,9 @@ function endPtr(e,cancel){
   const G=g;g=null;clearTimeout(G.lp);if(ink)clearTimeout(ink.ht);if(cancel){ink=null;boxNow=null;schedule();return;}
   if(G.type==='box'){const B=boxNow,BP=boxPath;boxNow=null;boxPath=null;
     const poly=BP&&BP.length>=3?BP.map(q=>toW(q)):null;let big=false;if(BP){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const q of BP){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}big=x1-x0>8||y1-y0>8;}
-    if(G.mk){if(poly?big:B&&dist(B[0],B[1])>8){markRegion(B,poly);mkBoxSet(false);}schedule();return;}// 區域檢查列「框」：只框標記
-    if(!cmd&&tickOn&&(poly?big:B&&dist(B[0],B[1])>8)){tickRegion(B,poly);boxArm=false;updSelBar();schedule();return;}// 勾選確認中：框起來的一次勾
-    if(poly?big:(B&&dist(B[0],B[1])>8)){boxSelect(B[0],B[1],poly);boxArm=false;}if(cmd)refreshCmd();else{const L=[...selSet];if(!selE&&L.length)selE=L[L.length-1];setHint(baseHintText(),!!selE);updSelBar();}schedule();return;}
+    if(G.mk){if(poly?big:B&&dist(B[0],B[1])>8){markRegion(B,poly);}schedule();return;}/* 2026-12-23：框完不關，再按「框」才關（雙指移動畫面） */// 區域檢查列「框」：只框標記
+    if(!cmd&&tickOn&&(poly?big:B&&dist(B[0],B[1])>8)){tickRegion(B,poly);updSelBar();schedule();return;}// 勾選確認中：框起來的一次勾
+    if(poly?big:(B&&dist(B[0],B[1])>8)){boxSelect(B[0],B[1],poly);if(cmd)boxArm=false;}/* 選取列的框選框完不關（2026-12-23），編輯指令裡的照舊框一次就回單選 */if(cmd)refreshCmd();else{const L=[...selSet];if(!selE&&L.length)selE=L[L.length-1];setHint(baseHintText(),!!selE);updSelBar();}schedule();return;}
   if(G.type==='ink'){const P=ink.pts,sh=ink.shape;ink=null;if(sh&&cmd&&cmd.hint)setHint(...[].concat(cmd.hint()));if(P.length===1)P.push([P[0][0]+0.3/st.view.s,P[0][1]]);snapshot();addEnt(Object.assign({t:'ink',pts:P,w:st.inkW/st.view.s,ci:st.penCi},sh?{sharp:1}:{}));saveDraw();schedule();return;}
   if(G.type==='erase'){if(G.did)saveDraw();return;}
   if(G.type==='pan'){saveSettings();return;}
@@ -2473,7 +2473,7 @@ function lockBaseToggle(){st.lockBase=!st.lockBase;saveSettings();if(st.lockBase
   toast(st.lockBase?'底圖已鎖定：選取、框選只會選到自己畫的':'底圖解鎖：可以選到底圖',2200);updSelBar();schedule();}
 $('selLock').onclick=lockBaseToggle;
 $('selRep').onclick=repeatCmd;
-$('selBox').onclick=()=>{boxArm=!boxArm;updSelBar();if(boxArm)toast(tickOn?'拖曳框起來：框裡的一次勾選（全部勾過的話整批取消）':st.boxLasso?'套索：按住拖出範圍，放開自動封口，選整個在裡面的（累加）':'拖曳畫框：往右拉選框內的、往左拉碰到就選（累加）',2500);};
+$('selBox').onclick=()=>{boxArm=!boxArm;updSelBar();if(boxArm)toast(tickOn?'拖曳框起來：框裡的一次勾選（全部勾過的話整批取消）':st.boxLasso?'套索：按住拖出範圍，放開自動封口，選整個在裡面的（累加）':'拖曳畫框：往右拉選框內的、往左拉碰到就選（累加）'+'；框選會一直開著，再按一次才關，移動畫面用雙指',3000);};
 $('selLasso').onclick=()=>{st.boxLasso=!st.boxLasso;saveSettings();updSelBar();toast(st.boxLasso?'套索：按住拖出任意形狀':'矩形框選',1500);};
 // 改字高（2026-12-02）：選到的自己的文字、標註一起改；文字對齊點不動，標註的線不動
 $('selTh').onclick=()=>{const E=[...selSet].filter(e=>!e.imp&&(e.t==='text'||e.t==='dim'));if(!E.length)return;
@@ -2564,7 +2564,7 @@ function markRegion(B,poly){if(!smallMarks)return;let R;
   if(!C.length){toast('框裡沒有區域檢查的標記',1800);return;}
   const all=C.every(m=>m.ok),n=C.filter(m=>!m.ok).length;for(const m of C)m.ok=!all;okSave();updSmallBar();schedule();
   toast(all?`取消確認 ${C.length} 個標記`:`確認 ${n} 個標記`+(n<C.length?`（另外 ${C.length-n} 個本來就確認過）`:''),1800);}
-function mkBoxHint(){if(!mkBoxArm)return;setHint(st.boxLasso?'框選確認標記：按住拖出範圍（套索），放開就確認；全部確認過就整批取消':'框選確認標記：拖曳畫框，放開就確認；全部確認過就整批取消',true,
+function mkBoxHint(){if(!mkBoxArm)return;setHint(st.boxLasso?'框選確認標記：按住拖出範圍（套索），放開就確認；全部確認過就整批取消':'框選確認標記：拖曳畫框，放開就確認；全部確認過就整批取消（會一直開著，再按「框」才關，移動畫面用雙指）',true,
   {t:st.boxLasso?'套索':'矩形',f:()=>{st.boxLasso=!st.boxLasso;saveSettings();updSelBar();mkBoxHint();}});}
 function mkBoxSet(on){mkBoxArm=!!on;$('smBox').classList.toggle('on',mkBoxArm);if(mkBoxArm)mkBoxHint();else setHint(baseHintText(),!!selE);}
 function okToggle(){const m=smallMarks&&smallMarks[smallIdx];if(!m)return;m.ok=!m.ok;okSave();updSmallBar();schedule();}
