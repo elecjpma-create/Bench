@@ -1987,6 +1987,7 @@ function onTap(sp){
     const e=pickEnt(w,flt);if(e){const grp=grpOf(e);
       if(selSet.has(e)){for(const x of grp)selSet.delete(x);if(!selE||grp.includes(selE)){const L=[...selSet];selE=L.length?L[L.length-1]:null;}}
       else{for(const x of grp)selSet.add(x);selE=e;}}
+    else if(selSet.size||selE){selSet.clear();selE=null;}/* 點空白處＝清除選取（2026-12-23 使用者） */
     setHint(baseHintText(),!!selE,selSet.size===1&&selE&&!selE.imp&&selE.t==='text'?{t:'編輯文字',f:()=>openTextEdit(selE)}:null);updSelBar();schedule();return;}
   switch(cmd.kind){
     case'points':
