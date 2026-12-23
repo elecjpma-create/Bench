@@ -1432,16 +1432,19 @@ function blkMoveCmd(e,g){const G=st.ents.filter(x=>x.og===e.og);
 function gripCmd(e,g,base0){
   if(g.k==='blk')return blkMoveCmd(e,g);
   const ctr=(g.k==='rad'||g.k==='a0'||g.k==='a1')?e.o:null;
+  /* 拉端點時的基準＝線另一端不動的那點（2026-12-23 使用者：拉線頭去抓藍線的垂足，抓成原端點到藍線的垂足）；垂足、長度角度都從這點算 */
+  const fix=(()=>{if(e.t==='line'&&g.k==='a')return e.b;if(e.t==='line'&&g.k==='b')return e.a;
+    if(e.t==='pline'&&g.k==='v'&&!e.spl){const V=plVerts(e),n=V.length;if(n<2)return null;if(g.i>0)return V[g.i-1];if(e.closed)return V[n-1];return V[1];}return null;})();
   return pointsCmd({name:'grip',
     hint(){const t={move:'移動：點新位置',m:'拉伸這一段：點新位置',addv:'加入頂點：點新頂點的位置',lineadd:'加入頂點：點新頂點的位置',arcm:'轉換為弧：點弧要經過的點',linearc:'轉換為弧：點弧要經過的點'}[g.k]||'夾點：點新位置';return[cur?'拖曳微調位置（可鎖點、輸入長度角度），點一下或按 ✓ 確定':t,!!cur];},
-    base(){return ctr||g.p;},
+    base(){return ctr||fix||g.p;},
     onPoint(p){const c=applyGrip(e,g,p);const i=st.ents.indexOf(e);
       if(i>=0&&(dist(p,g.p)>1e-12||g.k==='addv'||g.k==='lineadd')){snapshot();st.ents[i]=c;saveDraw();}
       endCmd();selE=i>=0?st.ents[i]:null;setHint(baseHintText(),!!selE);schedule();},
     ok(){endCmd();selE=e;setHint(baseHintText(),true);},
     cancel(){endCmd();selE=e;setHint(baseHintText(),true);schedule();return false;},
     preview(){const p=cur?cur.p:g.p;const c=applyGrip(e,g,p);ctx.globalAlpha=.75;drawTemp(c);ctx.globalAlpha=1;
-      const q=toS(g.p);ctx.fillStyle='#ef4444';ctx.fillRect(q[0]-5,q[1]-5,10,10);if(cur)previewPath([ctr||g.p],cur.p,false,true);}
+      const q=toS(g.p);ctx.fillStyle='#ef4444';ctx.fillRect(q[0]-5,q[1]-5,10,10);if(cur)previewPath([ctr||fix||g.p],cur.p,false,true);}
   });
 }
 
