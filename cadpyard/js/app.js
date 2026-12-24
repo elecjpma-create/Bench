@@ -2468,8 +2468,8 @@ function lyIcon(k,act){
 $('addLy').onclick=()=>{const v=$('newLy').value.trim();if(!v)return;if(st.layers.some(l=>l.name===v)){toast('已經有這個圖層');return;}snapshot();st.layers.push({name:v,ci:7,lt:'CONTINUOUS',on:true});st.cur=v;$('newLy').value='';saveSettings();fillLayerSheet();};
 $('lyPStd').onclick=()=>lyColSet(()=>{st.lyPreset='std';});$('lyPCat').onclick=()=>lyColSet(()=>{st.lyPreset='cat';});
 $('lyPOrig').onclick=()=>{if(st.lyCol&&Object.keys(st.lyCol).length&&!confirm('也清掉一層一層手動設的顏色？\n（取消＝只關掉套色，手動設的保留）'))lyColSet(()=>{st.lyPreset='';});else lyColSet(()=>{st.lyPreset='';st.lyCol={};});};
-$('lyAll').onclick=()=>{offLy.clear();syncHid();fillLayerSheet();schedule();};// 全開不解除凍結
-$('lyNone').onclick=()=>{impLayers.forEach(l=>offLy.add(l.name));syncHid();fillLayerSheet();schedule();};
+$('lyAll').onclick=()=>{offLy.clear();for(const L of st.layers)L.on=true;saveSettings();syncHid();fillLayerSheet();schedule();};/* 自己加的圖層也一起開（2026-12-24） */// 全開不解除凍結
+$('lyNone').onclick=()=>{impLayers.forEach(l=>offLy.add(l.name));for(const L of st.layers)L.on=false;saveSettings();syncHid();fillLayerSheet();schedule();};
 
 /* ---------- 點到物件時：關閉這個圖層／到圖層列表找它 ---------- */
 function updSelBar(){const b=$('selBar');if(!b)return;const show=!cmd;b.style.display=show?'flex':'none';if(!show)return;
