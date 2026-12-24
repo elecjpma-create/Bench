@@ -395,6 +395,26 @@ function areaCheck(lines,points,opt){
   /* ---- 1. 一般拓樸（不含圖框） ---- */
   const G=arGraph(lines,tol,opt.edgeTol);
   if(!G.ns)return{marks:[],st:{seg:0,ms:Date.now()-t0}};
+  /* ---- 道路封口（2026-12-24 使用者，員山路486巷底那條 2.535m）：只拿道路、人行道邊線建網，找「橋」——
+     拿掉這條線，兩邊各自還有封閉的街廓（剪掉懸空線後還剩的橋，兩邊一定都有圈）。連續的橋併成一段，總長 ≤ 15m 才報 ---- */
+  const capM=[];if(opt.roadcap!==false){const RL=lines.filter(L=>!(L.r&(AR_ELEV|AR_FRAME))&&!L.odd);/* 街廓的邊：道路、人行道、房屋、圍牆、地類界…都算（街廓不一定靠路邊線圍） */
+    const GR=RL.length?arGraph(RL,AR_EXACT,AR_EXACT):null;/* 只用嚴格容差：5cm 容差會把 486 巷北邊 4.3cm 的縫接起來，兩街廓就不只一條相連 */if(GR&&GR.ns&&GR.NE){const al=arPrune(GR).alive,{NN:n,NE:m,eU:u,eV:v,aS:s0,aE:ae,nX:x,nY:y}=GR;
+      const disc=new Int32Array(n).fill(-1),low=new Int32Array(n),pe=new Int32Array(n).fill(-1),it=new Int32Array(n),br=new Uint8Array(m),dg=new Int32Array(n);let tm=0;
+      for(let e=0;e<m;e++)if(al[e]){dg[u[e]]++;dg[v[e]]++;}
+      for(let r=0;r<n;r++){if(disc[r]>=0||!dg[r])continue;disc[r]=low[r]=tm++;it[r]=s0[r];const S=[r];
+        while(S.length){const w=S[S.length-1];if(it[w]<s0[w+1]){const e=ae[it[w]++];if(!al[e]||e===pe[w])continue;const o=u[e]===w?v[e]:u[e];
+            if(disc[o]<0){disc[o]=low[o]=tm++;pe[o]=e;it[o]=s0[o];S.push(o);}else if(disc[o]<low[w])low[w]=disc[o];}
+          else{S.pop();const e=pe[w];if(e>=0){const p=u[e]===w?v[e]:u[e];if(low[w]<low[p])low[p]=low[w];if(low[w]>disc[p])br[e]=1;}}}}
+      const seen=new Uint8Array(m);
+      const isRd=e=>{const L=RL[GR.eL[e]];return L&&(L.r&(AR_ROAD|AR_WALK));};
+      for(let e0=0;e0<m;e0++){if(!br[e0]||seen[e0]||!isRd(e0))continue;seen[e0]=1;const ch=[e0];
+        for(const side of[0,1]){let e=e0,w=side?v[e0]:u[e0];// 沿度數 2 的點往兩頭接
+          while(dg[w]===2){let nx=-1;for(let k=s0[w];k<s0[w+1];k++){const f=ae[k];if(f!==e&&al[f]){nx=f;break;}}if(nx<0||!br[nx]||seen[nx]||!isRd(nx))break;seen[nx]=1;side?ch.push(nx):ch.unshift(nx);w=u[nx]===w?v[nx]:u[nx];e=nx;}}
+        let len=0;for(const e of ch)len+=Math.hypot(x[u[e]]-x[v[e]],y[u[e]]-y[v[e]]);if(len>15||len<1)continue;/* 1m 以下多半是房屋和房屋碰在一起的小接點，不是封巷口 */
+        let h=len/2,px=x[u[ch[0]]],py=y[u[ch[0]]];let nd=ch.length>1?((u[ch[0]]===u[ch[1]]||u[ch[0]]===v[ch[1]])?v[ch[0]]:u[ch[0]]):u[ch[0]];const P=[x[nd],y[nd]];
+        for(const e of ch){nd=u[e]===nd?v[e]:u[e];P.push(x[nd],y[nd]);}
+        for(const e of ch){const l=Math.hypot(x[u[e]]-x[v[e]],y[u[e]]-y[v[e]]);if(h<=l){const t=l?h/l:0;px=x[u[e]]+(x[v[e]]-x[u[e]])*t;py=y[u[e]]+(y[v[e]]-y[u[e]])*t;break;}h-=l;}
+        capM.push({x:px,y:py,type:'roadcap',msg:`路邊線封口：這條 ${len.toFixed(2)} m 的路邊線是兩個街廓之間唯一的連接（巷口被封住？）`,path:P});}}}
   const{nX,nY,eU,eV,eR,deg0,aS,aE,NN,NE,X0,Y0,X1,Y1,R,cells,bx0,by0,NX,NY,cs}=G;
   const P=arPrune(G),alive=P.alive;
   {const seen=new Set();for(let e=0;e<NE;e++){if(!alive[e])continue;const li=G.eL[e],L=lines[li];if(!L||!L.odd||seen.has(li))continue;seen.add(li);
@@ -418,7 +438,7 @@ function areaCheck(lines,points,opt){
       if((i1-i0+1)*(j1-j0+1)>400)continue;for(let a=i0;a<=i1;a++)for(let b=j0;b<=j1;b++){const l=EG.get(a*1e7+b);if(l)for(const k of l)cand.add(k);}
       for(const k of cand){const[bx,by,cx,cy]=EV[k],qx=cx-bx,qy=cy-by,d=rx*qy-ry*qx;if(Math.abs(d)<1e-12)continue;const wx=bx-ax,wy=by-ay,t=(wx*qy-wy*qx)/d,v=(wx*ry-wy*rx)/d;
         const Lq=Math.hypot(qx,qy);if(t<0||t>1||v<0||v>1||v*Lq<=tol||(1-v)*Lq<=tol)continue;
-        const x=ax+rx*t,y=ay+ry*t;if(Math.hypot(x-p[0],y-p[1])<=0.3||Math.hypot(x-p[p.length-2],y-p[p.length-1])<=0.3)continue;// 停在高架線上（線的頭尾）是正常的if(seen.some(q=>Math.hypot(q[0]-x,q[1]-y)<1))continue;seen.push([x,y]);
+        const x=ax+rx*t,y=ay+ry*t;if(Math.hypot(x-p[0],y-p[1])<=0.3||Math.hypot(x-p[p.length-2],y-p[p.length-1])<=0.3)continue;/* 停在高架線上（線的頭尾）是正常的 */if(seen.some(q=>Math.hypot(q[0]-x,q[1]-y)<1))continue;seen.push([x,y]);
         put({x,y,type:'elevcross',msg:`平面${L.nm||'道路'}跨越高架道路（應在高架處中斷）`});}}}}
   // 自由線：道路、人行道懸空要報（圖框邊、作業範圍外、碰到高架的不算；高架道路自己的橋頭不算）
   for(const c of arChains(G,P.cut,e=>(eR[e]&(AR_ROAD|AR_WALK))&&!(eR[e]&~(AR_ROAD|AR_WALK)))){
@@ -879,6 +899,7 @@ function areaCheck(lines,points,opt){
     const keepM=[];const sorted=marks.slice().sort((a,b)=>rank(a)-rank(b));
     for(const m of sorted){if(keepM.some(k=>(rank(k)<rank(m)&&Math.hypot((k.kx??k.x)-m.x,(k.ky??k.y)-m.y)<1)||(k.type==='edge'&&m.type==='edge'&&Math.hypot((k.kx??k.x)-(m.kx??m.x),(k.ky??k.y)-(m.ky??m.y))<0.5))){cnt[m.type]--;continue;}keepM.push(m);}// 同一點的接邊只留一筆
     marks.length=0;marks.push(...keepM);}
+  for(const m of capM)put(m);
   {/* 只看新圖相關：每個標記到最近「新圖」（數字開頭圖層）線或註記的距離 m.nd（公尺，最多算到 ND_MAX；0＝問題本身就用到新圖）
       量的是標記本身的範圍：有區域就用區域外框（新圖在區裡也算 0），有缺口用缺口線段，其他用標記點 */
     const ND_MAX=100,NS=20,NG=new Map(),NSeg=[];

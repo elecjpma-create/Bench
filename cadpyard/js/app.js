@@ -217,9 +217,12 @@ function pickEnt(w,filter){
 }
 
 /* ---------- 復原與儲存 ---------- */
-function snapshot(){undoS.push(JSON.stringify(st.ents));if(undoS.length>200)undoS.shift();redoS=[];}
-function doUndo(){if(cmd&&cmd.pts&&cmd.pts.length){cmdUndoPt();return;}if(!undoS.length)return;redoS.push(JSON.stringify(st.ents));st.ents=JSON.parse(undoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
-function doRedo(){if(!redoS.length)return;undoS.push(JSON.stringify(st.ents));st.ents=JSON.parse(redoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
+/* 復原連圖層一起記（2026-12-24 使用者：原座標貼上會順便加圖層，復原只退物件、圖層留著） */
+const undoPack=()=>JSON.stringify({e:st.ents,l:st.layers,c:st.cur});
+function undoApply(t){const o=JSON.parse(t);if(Array.isArray(o)){st.ents=o;return;}st.ents=o.e||[];if(o.l&&o.l.length){st.layers=o.l;st.cur=st.layers.some(l=>l.name===o.c)?o.c:st.layers[0].name;saveSettings();}}
+function snapshot(){undoS.push(undoPack());if(undoS.length>200)undoS.shift();redoS=[];}
+function doUndo(){if(cmd&&cmd.pts&&cmd.pts.length){cmdUndoPt();return;}if(!undoS.length)return;redoS.push(undoPack());undoApply(undoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
+function doRedo(){if(!redoS.length)return;undoS.push(undoPack());undoApply(redoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
 function addEnt(e){e.ly=e.ly||st.cur;st.ents.push(e);}
 let saveT=0,saveDT=0;
 function saveSettings(){clearTimeout(saveT);saveT=setTimeout(()=>{try{const o=Object.assign({},st);delete o.ents;localStorage.setItem('simplecad.v2',JSON.stringify(o));localStorage.setItem('simplecad.lts',JSON.stringify(lts.filter(l=>l.src)));}catch(_){}},250);}
@@ -994,7 +997,7 @@ function cmdPasteOrig(){
   if(!clip||!clip.ents||!clip.ents.length){toast('剪貼簿是空的，先用「複製到剪貼簿」');return null;}
   if(cmd)endCmd();snapshot();const was=st.ents.length;
   for(const L of clip.layers||[])if(!st.layers.some(l=>l.name===L.name))st.layers.push({name:L.name,ci:L.ci||7,lt:L.lt||'CONTINUOUS',on:true});
-  const add=JSON.parse(JSON.stringify(clip.ents)),gm=new Map();for(const e of add)if(e.og){if(!gm.has(e.og))gm.set(e.og,newOg());e.og=gm.get(e.og);}st.ents.push(...add);// 每次貼上都是新的一組saveSettings();saveDraw();
+  const add=JSON.parse(JSON.stringify(clip.ents)),gm=new Map();for(const e of add)if(e.og){if(!gm.has(e.og))gm.set(e.og,newOg());e.og=gm.get(e.og);}st.ents.push(...add);/* 每次貼上都是新的一組 */saveSettings();saveDraw();
   if(!was&&!imp.length&&!nativeOn)zoomFit();
   toast(`已在原座標貼上 ${add.length} 個`,2000);schedule();return null;
 }
@@ -2279,7 +2282,7 @@ function fillLayerSheet(){
     const ren=document.createElement('button');ren.textContent='改名';ren.onclick=()=>{const v=(prompt('圖層名稱',L.name)||'').trim();if(!v||v===L.name)return;
       if(st.layers.some(x=>x!==L&&x.name===v)){toast('名稱重複');return;}for(const e of st.ents)if(e.ly===L.name)e.ly=v;if(st.cur===L.name)st.cur=v;L.name=v;saveSettings();saveDraw();fillLayerSheet();};
     const del=document.createElement('button');del.className='danger';del.textContent='刪除這個圖層';del.onclick=()=>{if(st.layers.length<=1){toast('至少要留一個圖層');return;}if(st.ents.some(e=>e.ly===L.name)){toast('這層還有東西，先刪掉或改圖層');return;}
-      if(!confirm(`刪除圖層「${L.name}」？`))return;st.layers=st.layers.filter(x=>x!==L);if(st.cur===L.name)st.cur=st.layers[0].name;saveSettings();fillLayerSheet();};
+      if(!confirm(`刪除圖層「${L.name}」？`))return;snapshot();st.layers=st.layers.filter(x=>x!==L);if(st.cur===L.name)st.cur=st.layers[0].name;saveSettings();fillLayerSheet();};
     act.append(ren,del);more.onclick=()=>{act.style.display=act.style.display==='none'?'flex':'none';};
     r.append(rb,chip,mid,eye,more);box.append(r,act);
   }
@@ -2462,7 +2465,7 @@ function lyIcon(k,act){
   return act?'<svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="4.2" fill="#ffb84a"/><g stroke="#ffb84a" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></g></svg>'
     :'<svg viewBox="0 0 24 24" width="22" height="22"><g stroke="#7fd3ff" stroke-width="1.8" stroke-linecap="round"><path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6M9.5 4l2.5 2.5L14.5 4M9.5 20l2.5-2.5 2.5 2.5"/></g></svg>';
 }
-$('addLy').onclick=()=>{const v=$('newLy').value.trim();if(!v)return;if(st.layers.some(l=>l.name===v)){toast('已經有這個圖層');return;}st.layers.push({name:v,ci:7,lt:'CONTINUOUS',on:true});st.cur=v;$('newLy').value='';saveSettings();fillLayerSheet();};
+$('addLy').onclick=()=>{const v=$('newLy').value.trim();if(!v)return;if(st.layers.some(l=>l.name===v)){toast('已經有這個圖層');return;}snapshot();st.layers.push({name:v,ci:7,lt:'CONTINUOUS',on:true});st.cur=v;$('newLy').value='';saveSettings();fillLayerSheet();};
 $('lyPStd').onclick=()=>lyColSet(()=>{st.lyPreset='std';});$('lyPCat').onclick=()=>lyColSet(()=>{st.lyPreset='cat';});
 $('lyPOrig').onclick=()=>{if(st.lyCol&&Object.keys(st.lyCol).length&&!confirm('也清掉一層一層手動設的顏色？\n（取消＝只關掉套色，手動設的保留）'))lyColSet(()=>{st.lyPreset='';});else lyColSet(()=>{st.lyPreset='';st.lyCol={};});};
 $('lyAll').onclick=()=>{offLy.clear();syncHid();fillLayerSheet();schedule();};// 全開不解除凍結
@@ -2601,12 +2604,12 @@ $('newOnly').onclick=()=>{st.newOnly=!st.newOnly;saveSettings();updChk();chkAppl
 $('newDist').onchange=()=>{const v=parseFloat($('newDist').value);if(v>=0&&v<=100){st.newDist=v;saveSettings();chkApply();}else $('newDist').value=newDistV();};
 $('smallMax').onchange=()=>{const v=parseFloat($('smallMax').value);if(v>0){st.smallMax=v;saveSettings();updOldBtn();}else $('smallMax').value=smallMaxV();};
 /* ---------- 區域檢查：一區兩種屬性、房屋未封閉、增建註記位置、空白區（規則在 js/area.js） ---------- */
-const AREA_COL={oddly:'#ff9ecf',edge:'#3dff7a',edgechk:'#5fe0ff',road:'#b46bff',mix:'#ff2bd6',open:'#ff5a1f',addout:'#ffa31a',empty:'#2bd9ff',roadfree:'#c08bff',lbfree:'#ff7ad9',stray:'#ff4fa0',small:'#ffe14d',onroad:'#ff8a3d',elevcross:'#9f7bff',veg:'#7ddc4a',floor:'#ff3b3b',floorout:'#ff8f8f',openadd:'#ff9a5a',flooradd:'#ff6f91',roofsplit:'#ff4fd8',addside:'#ffd21a',addline:'#e0b000',facility:'#00d0a0',rname:'#4da3ff',rmiss:'#8ab4ff',nofloor:'#ffb3c1',noadd:'#ffc46b'};
+const AREA_COL={roadcap:'#ff3df0',oddly:'#ff9ecf',edge:'#3dff7a',edgechk:'#5fe0ff',road:'#b46bff',mix:'#ff2bd6',open:'#ff5a1f',addout:'#ffa31a',empty:'#2bd9ff',roadfree:'#c08bff',lbfree:'#ff7ad9',stray:'#ff4fa0',small:'#ffe14d',onroad:'#ff8a3d',elevcross:'#9f7bff',veg:'#7ddc4a',floor:'#ff3b3b',floorout:'#ff8f8f',openadd:'#ff9a5a',flooradd:'#ff6f91',roofsplit:'#ff4fd8',addside:'#ffd21a',addline:'#e0b000',facility:'#00d0a0',rname:'#4da3ff',rmiss:'#8ab4ff',nofloor:'#ffb3c1',noadd:'#ffc46b'};
 // 區域檢查結果分類（副圖層列表）：順序＝列表順序＝◀▶ 順序
 // nofloor 漏列（2026-12-15 使用者回報：全關還剩「房屋線圍出的範圍沒有房屋（樓層）註記」）；新加的 type 一定要同時加進 AREA_CAT 和 AREA_COL
 const AREA_CAT=[['edge','接邊不合／中斷'],['edgechk','請留意接邊地物一致性（7 碼）'],
   ['open','房屋未封閉'],['floor','永久樓層衝突'],['floorout','樓層註記在房屋外'],['nofloor','房屋範圍沒有樓層註記'],['noadd','增建範圍沒有增建屬性（7 碼）'],['openadd','關掉增建後房屋缺口（5 碼）'],['flooradd','關掉增建後樓層衝突（5 碼）'],['roofsplit','樓梯間／水塔間改永久線後缺樓層'],['addside','增建線找不到增建註記'],['addline','增建線越界／自由端點'],['addout','增建註記位置'],
-  ['mix','一區兩種屬性'],['road','和道路／人行道相通'],['onroad','圖例在土路上'],['stray','圖例插入點跑到範圍外'],['roadfree','道路線懸空'],['lbfree','地類界懸空'],['elevcross','平面道路跨越高架'],['facility','大型設施沒有範圍線'],['veg','範圍線用錯圖層（植被圖層）'],['oddly','範圍線用錯圖層（註記、圖例圖層）'],['small',`新圖小線段`],['rname','路名和附近門牌對不上'],['rmiss','門牌有、圖上沒寫路名'],['empty','區域內無地物']];
+  ['mix','一區兩種屬性'],['road','和道路／人行道相通'],['onroad','圖例在土路上'],['stray','圖例插入點跑到範圍外'],['roadfree','道路線懸空'],['lbfree','地類界懸空'],['elevcross','平面道路跨越高架'],['roadcap','路邊線封口（街廓間只靠一條路邊線相連）'],['facility','大型設施沒有範圍線'],['veg','範圍線用錯圖層（植被圖層）'],['oddly','範圍線用錯圖層（註記、圖例圖層）'],['small',`新圖小線段`],['rname','路名和附近門牌對不上'],['rmiss','門牌有、圖上沒寫路名'],['empty','區域內無地物']];
 let areaOff=new Set();try{areaOff=new Set(JSON.parse(localStorage.getItem('areaOff')||'[]'));}catch(_){}
 const newDistV=()=>{const v=+st.newDist;return v>=0&&st.newDist!==''&&st.newDist!=null?v:20;};
 const newHid=m=>!!(st.newOnly&&smallMode==='area'&&m.nd!=null&&m.nd>newDistV()+1e-9);// 只看新圖相關：離新圖太遠的舊圖問題藏起來
