@@ -145,7 +145,10 @@ function resize(){
   if(st.view&&W&&H){st.view.ox+=(nW-W)/2;
     if(Math.abs(nW-W)>1)st.view.oy+=(nH-H)/2;
     else if(nH<H&&cur){const y=-cur.p[1]*st.view.s+st.view.oy,lim=nH-60;if(y>lim)st.view.oy-=y-lim;}}
-  W=nW;H=nH;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+  W=nW;H=nH;{/* 2026-12-24 使用者：區域檢查、勾選確認切換時畫面一直閃——上方列高度一變畫布就被清空，大圖重畫要一下才出來。
+    大小沒變就不重設（重設 width 會清空）；有變就先把舊畫面貼回去，等新的一張畫好 */
+    const nw=Math.round(W*DPR),nh=Math.round(H*DPR);if(cv.width!==nw||cv.height!==nh){let tmp=null;try{if(cv.width&&cv.height){tmp=document.createElement('canvas');tmp.width=cv.width;tmp.height=cv.height;tmp.getContext('2d').drawImage(cv,0,0);}}catch(_){tmp=null;}
+      cv.width=nw;cv.height=nh;if(tmp)try{cv.getContext('2d').drawImage(tmp,0,0);}catch(_){}}}
   if(!st.view)st.view={s:20,ox:W/2,oy:H/2};
   schedule();
 }
