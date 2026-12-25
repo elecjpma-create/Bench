@@ -2384,12 +2384,13 @@ function drawGridWeb(){ctx.save();ctx.strokeStyle=GRID_COL;ctx.lineWidth=1;ctx.b
 /* ---------- 勾選確認（2026-11-27）：檢查時一個一個勾，亮的＝還沒勾 ----------
    範圍：區域檢查選的圖幅（沒選＝全部圖框；沒有圖框＝整張圖）。舊圖（a 開頭編號層、a增建）一律不算。
    兩種都不用勾：98 開頭（等高線、標高點和數字）、圖框／圖廓／方格線。
-   多維度（圖裡沒有舊圖層）：房屋的範圍線（永久、臨時、建築中、廢墟、分棟線、增建線）不用勾；其他線、圖例（一個圖塊算一個，門也是一個）、文字（所有房屋註記含臨時／建築中／廢墟、增建註記、路名、地名、中文註記）都要。
+   多維度（圖裡沒有舊圖層）：房屋的範圍線（永久、臨時、建築中、廢墟、廟宇、分棟線、增建線）不用勾；其他線、圖例（一個圖塊算一個，門也是一個）、文字（所有房屋註記含臨時／建築中／廢墟、增建註記、路名、地名、中文註記）都要。
    修正測繪（有舊圖層）：新畫的全部都要，房屋線也要。
    畫法：還沒勾的線疊亮黃色、圖例畫黃圈、文字黃框；勾過的恢復原樣（圖例、文字旁邊小 ✓）。只畫畫面裡的，太多就先不畫（放大才出現）。
    每張圖各自記（DS 的 tick:drawKey）。 */
 let tickOn=false,tickList=null,tickDone=new Set(),tickFor='',tickGrid=null,tickModeNow='';
 const TICK_CELL=40;
+const TICK_BLD=/^(9390002|99701\d\d|93902|9361[1-4]|93691|93432)$/;// 七碼：廢墟、教堂寺廟及宗祠；五碼：廢墟、教堂～宗祠、土地廟、孔廟
 function tickOldLy(ly){return /^a(\d|增建)/i.test(ly||'');}
 function tickIsRev(){return impLayers.some(l=>tickOldLy(l.name)&&!/^a98/i.test(l.name));}// 只有舊等高線（a98…）不算修正測繪
 function tickMode(){const m=st.tickMode||'';return m||(tickIsRev()?'rev':'multi');}
@@ -2399,6 +2400,8 @@ function tickLyOk(ly,kind,mode){ly=ly||'';if(tickOldLy(ly))return false;if(FRAME
   if(m){const c=m[1];if(c.startsWith('98'))return false;
     if(c.startsWith('931')){// 2026-11-27 使用者：房屋（含臨時、建築中、廢墟）的註記都要勾；多維度不用勾房屋的範圍線（永久、臨時、建築中、廢墟、分棟線、增建線）
       const txt=/TXT|X$/i.test(m[2]);if(kind==='line'&&mode==='multi'&&!txt)return false;}
+    // 2026-12-25 使用者：廟宇（寺廟、教堂、宗祠…）、廢墟的範圍線多維度也不用勾（圖例、名稱照樣要）；編號不在 931，以前沒認到
+    if(kind==='line'&&mode==='multi'&&TICK_BLD.test(c)&&!/TXT|X$/i.test(m[2]))return false;
     return true;}
   if(/增建/.test(ly))return !(kind==='line'&&mode==='multi');// 多維度：增建線不用勾（增建註記要）
   if(kind==='txt'&&/註記|地名|路名/.test(ly))return true;
