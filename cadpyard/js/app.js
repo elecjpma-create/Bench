@@ -228,9 +228,27 @@ function doUndo(){if(cmd&&cmd.pts&&cmd.pts.length){cmdUndoPt();return;}if(!undoS
 function doRedo(){if(!redoS.length)return;undoS.push(undoPack());undoApply(redoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
 function addEnt(e){e.ly=e.ly||st.cur;st.ents.push(e);}
 let saveT=0,saveDT=0;
-function saveSettings(){clearTimeout(saveT);saveT=setTimeout(()=>{try{const o=Object.assign({},st);delete o.ents;localStorage.setItem('simplecad.v2',JSON.stringify(o));localStorage.setItem('simplecad.lts',JSON.stringify(lts.filter(l=>l.src)));}catch(_){}},250);}
+function saveSettings(){clearTimeout(saveT);saveT=setTimeout(saveSetNow,250);}
+function saveSetNow(){clearTimeout(saveT);saveT=0;const o=Object.assign({},st);delete o.ents;DS.lsSet('simplecad.v2',JSON.stringify(o),'設定');DS.lsSet('simplecad.lts',JSON.stringify(lts.filter(l=>l.src)),'線型');}
+let drawReady=false;// 存檔的資料庫準備好以前不存
 function saveDraw(){try{leaderSync();}catch(_){}clearTimeout(saveDT);saveDT=setTimeout(saveDrawNow,200);}
-function loadDraw(key){drawKey=key;try{st.ents=JSON.parse(localStorage.getItem('simplecad.draw:'+key)||'[]');}catch(_){st.ents=[];}for(const e of st.ents)delete e.bb;undoS=[];redoS=[];selE=null;selSet.clear();
+/** 換圖以前先把那張圖存著的東西讀進來（畫的、勾選、區域檢查的確認）；讀好才換，換的時候一次換完 */
+function openKey(key,name){return DS.load(['draw:'+key,'tick:'+key].concat(name?['ok:'+name]:[]));}
+/** 存著的 JSON 陣列；讀不出來就鎖住不准存，把原始內容收好再說（絕對不能當成沒畫過） */
+function dsArr(k){const v=DS.get(k);if(v==null)return[];try{const a=JSON.parse(v);if(Array.isArray(a))return a;}catch(_){}
+  DS.lock(k);setTimeout(()=>dsRecover(k),50);return[];}
+const dsBusy=new Set();
+async function dsRecover(k){if(dsBusy.has(k))return;dsBusy.add(k);const isDraw=k.startsWith('draw:'),nm=isDraw?'你畫的東西':k.startsWith('tick:')?'勾選確認':'區域檢查的確認';
+  try{const b=await DS.quarantine(k);let use=false;
+    if(b)use=confirm(`這張圖存的「${nm}」讀不出來。原始資料已經另外收好，沒有蓋掉。\n\n有一份自動備份（${dsTime(b.t)}，${b.n} 個），要用它嗎？`);
+    else alert(`這張圖存的「${nm}」讀不出來，也沒有自動備份。\n\n原始資料已經另外收好，沒有蓋掉，可以從「檔案 → 匯出全部備份」帶出來。`);
+    if(use){if(isDraw&&k==='draw:'+drawKey){const mine=st.ents;st.ents=JSON.parse(b.v).concat(mine);for(const e of st.ents)delete e.bb;}
+      DS.set(k,isDraw&&k==='draw:'+drawKey?JSON.stringify(st.ents):b.v);if(k==='tick:'+drawKey){tickFor=null;if(tickOn)tickBuild();}if(k==='ok:'+impName)okApply();}
+    else DS.set(k,isDraw&&k==='draw:'+drawKey?JSON.stringify(st.ents):'[]');// 原始內容已經收好、比對過，才從空的開始；不然每次開都會再問
+    schedule();
+  }catch(e){DS.lock(k);alert(`這張圖存的「${nm}」讀不出來，原始資料也沒辦法另外收好（${e.message||e}）。\n\n為了不蓋掉它，這張圖現在不能存。請先匯出你剛畫的，再關掉 App 重開。`);}
+  finally{dsBusy.delete(k);}}
+function loadDraw(key){drawKey=key;st.ents=dsArr('draw:'+key);for(const e of st.ents)delete e.bb;undoS=[];redoS=[];selE=null;selSet.clear();
   // 修 v0.9.47～0.9.63 的錯：複製／插入底圖的東西沒轉成自己的線（還帶底圖記號，畫面上看不到），開圖時轉回來
   let fx=0;for(const e of st.ents)if(e.imp){delete e.imp;delete e.g;delete e.c;delete e._sg;delete e.rc;e.ly=st.cur;if(e.lt==='BYLAYER'||e.lt==='BYBLOCK')delete e.lt;fx++;}
   if(fx){saveDraw();setTimeout(()=>toast(`修正了 ${fx} 個之前複製／插入後看不到的物件，放在「${st.cur}」圖層`,5000),800);}}
@@ -992,11 +1010,11 @@ function clipCopy(e,gm){const c=JSON.parse(JSON.stringify(e));const og=ogOf(e,gm
 function cmdCopyClip(){return selectStage({title:'複製到剪貼簿',verb:'複製',next(){
   const gm=new Map(),ents=[...selSet].map(e=>clipCopy(e,gm)),lys=new Map();
   for(const e of ents)if(!lys.has(e.ly)){const L=st.layers.find(l=>l.name===e.ly),I=impLayers.find(l=>l.name===e.ly);lys.set(e.ly,L?{name:L.name,ci:L.ci,lt:L.lt}:{name:e.ly,ci:I?hexAci(I.c):(e.ci||7),lt:'CONTINUOUS'});}
-  clip={ents,layers:[...lys.values()]};try{localStorage.setItem('simplecad.clip',JSON.stringify(clip));}catch(_){}
+  clip={ents,layers:[...lys.values()]};DS.set('clip',JSON.stringify(clip),ents.length);
   toast(`已複製 ${ents.length} 個到剪貼簿（換到別張圖用「原座標貼上」）`,3000);endCmd();
 },extra:{name:'copyclip',group:true,filter:e=>!0}});}
 function cmdPasteOrig(){
-  if(!clip){try{clip=JSON.parse(localStorage.getItem('simplecad.clip')||'null');}catch(_){}}
+  if(!clip){try{clip=JSON.parse(DS.get('clip')||'null');}catch(_){}}
   if(!clip||!clip.ents||!clip.ents.length){toast('剪貼簿是空的，先用「複製到剪貼簿」');return null;}
   if(cmd)endCmd();snapshot();const was=st.ents.length;
   for(const L of clip.layers||[])if(!st.layers.some(l=>l.name===L.name))st.layers.push({name:L.name,ci:L.ci||7,lt:L.lt||'CONTINUOUS',on:true});
@@ -1008,11 +1026,11 @@ function cmdPasteOrig(){
 /* ---------- 空白圖：不載底圖、自己命名，畫的東西另外存 ---------- */
 let blankName='';
 function dropBase(){if(NATIVE){nativeOn=false;nFit=null;nCache.clear();try{CadNative.clearBase();}catch(_){}}imp=[];grpIdx=null;insCache.clear();blkCache.clear();grid=null;impLayers=[];hidLy.clear();offLy.clear();frzLy.clear();impName='';syncHid();invalidateBase();}
-function openBlank(name){
-  saveDrawNow();dropBase();blankName=name;const key='blank:'+name;loadDraw(key);endCmd();
+async function openBlank(name){
+  const key0='blank:'+name;await openKey(key0);saveDrawNow();dropBase();blankName=name;const key='blank:'+name;loadDraw(key);endCmd();
   let L=recentList().filter(x=>x.key!==key);L=[{key,name,blank:true,size:0,t:Date.now()},...L];
-  for(const x of L.slice(RECENT_MAX))if(!x.native&&!x.blank)idbFile('f:'+x.key,null);
-  recentSave(L.slice(0,RECENT_MAX));localStorage.setItem('simplecad.lastKey',key);
+  const C=recentCut(L);for(const x of C.drop)if(!x.native)idbFile('f:'+x.key,null);
+  recentSave(C.keep);DS.lsSet('simplecad.lastKey',key);
   if(st.ents.length)zoomFit();else schedule();
   if($('drawInfo'))$('drawInfo').textContent='空白圖：'+name;toast('已開空白圖「'+name+'」',1500);
 }
@@ -1801,6 +1819,7 @@ async function nativeLoaded(m){
   busy(true,'載入文字…');
   const T=await (await fetch('/__native/texts.json?t='+Date.now())).json();
   const ents=T.map((t,ti)=>{const e={t:'text',imp:1,ti,p:t.p,h:t.h,rot:t.r,lines:String(t.t).split('\n'),ha:t.ha,y0:t.y0,ls:t.ls,wf:t.wf,vert:!!t.v,c:t.c,ly:t.l,font:t.f||'',big:t.b||''};if(t.g)e.g=t.g;e.bb=entBox(e);return e;});
+  await openKey(m.key,m.name);
   buildGrid(ents);saveDrawNow();
   imp=ents;grpIdx=null;insCache.clear();blkCache.clear();nCache.clear();nativeOn=true;nFit=m.fit;_nv='';
   impLayers=m.layers.filter(l=>l.n>0).map(l=>({name:l.name,c:l.c,off:l.off,frozen:l.frozen,hidden:l.off||l.frozen,n:l.n}));
@@ -1808,10 +1827,10 @@ async function nativeLoaded(m){
   if(Array.isArray(m.lts)&&m.lts.length){const usable=x=>x.els.filter(e=>e.k==='shape').every(e=>e.file&&findShape(e));
     mergeLT(m.lts.filter(x=>x.els.some(e=>e.k==='len'&&e.v)).map(finishLT).filter(x=>{const o=lts.find(y=>y.name===x.name);return!(o&&o.src==='support')||usable(x);}));}
   nLtNames=m.ltn||[];ltDrawDesc=m.ltd||{};nLtSig='';nTxSig='';st.ltscale=m.ltscale||st.ltscale||1;
-  impName=m.name;blankName='';loadDraw(m.key);endCmd();
+  impName=m.name;blankName='';loadDraw(m.key);endCmd();carryAsk(m.key,m.name);
   let L=recentList();L=[{key:m.key,name:m.name,size:m.size,t:Date.now(),native:1},...L.filter(x=>x.key!==m.key)];
-  for(const x of L.slice(RECENT_MAX))if(!x.native)await idbFile('f:'+x.key,null);
-  recentSave(L.slice(0,RECENT_MAX));localStorage.setItem('simplecad.lastKey',m.key);
+  const C=recentCut(L);for(const x of C.drop)if(!x.native)await idbFile('f:'+x.key,null);
+  recentSave(C.keep);DS.lsSet('simplecad.lastKey',m.key);
   busy(false);if(!viewRestore())zoomFit();openDone();
   toast(`已開啟「${m.name}」：${m.strips} 條線、${m.texts} 個文字（${m.how}）`+(st.ents.length?`，載回你畫的 ${st.ents.length} 個`:''),4000);
 }
@@ -1986,7 +2005,7 @@ function onTap(sp){
   if(!cmd&&!smallMarks&&(parkTap(sp)||wcTap(sp)||addrTap(sp)))return;
   if(!cmd&&smallMarks&&smallHl&&smallIdx>=0){smallHl=false;schedule();setHint(baseHintText(),false);return;}// 點旁邊空白處：收起目前這筆的範圍標示
   // 勾選確認中：附近沒有要勾的（或都勾過）就照一般選取，可以點底圖的線看圖層（2026-11-30 使用者；以前一律不選）；點到空白清掉選取、顯示勾選進度
-  if(!cmd&&tickOn&&!pickEnt(w,st.lockBase?ownOnly:null)){if(selSet.size){selSet.clear();selE=null;updSelBar();schedule();}tickHintShow();return;}
+  if(!cmd&&tickOn&&!pickEnt(w,st.lockBase?ownOnly:null)){if(selSet.size||selE){selSet.clear();selE=null;/* 拖過夾點後 selE 有值、selSet 是空的，以前這裡不清（2026-12-25） */updSelBar();schedule();}tickHintShow();return;}
   if(!cmd){const flt=st.lockBase?ownOnly:null,cy=pickCycle(sp,w,flt,selE);
     if(cy){const[nx,old]=cy;for(const x of grpOf(old))selSet.delete(x);for(const x of grpOf(nx))selSet.add(x);selE=nx;selGrpKey=null;
       setHint(baseHintText(),true,selSet.size===1&&!selE.imp&&selE.t==='text'?{t:'編輯文字',f:()=>openTextEdit(selE)}:null);updSelBar();schedule();return;}
@@ -2024,7 +2043,7 @@ const TABS=[
   ['life','生活資訊',[['wc','廁所',()=>{lifeToggle('wc');}],['park','停車場',()=>{lifeToggle('park');}],['imp','匯入資料',()=>{lifeOpen();}]]]
 ];
 /** 方格線：關 → 100×100 → 1/4 圖幅線 → 關（設定裡的下拉選單也跟著變） */
-function gridCycle(){const M=['','100','q'],N={'':'關','100':'100×100 方格','q':'1/4 圖幅線'};st.gridMode=M[(M.indexOf(st.gridMode||'')+1)%3];
+function gridCycle(){const M=['','100','q'],N={'':'關','100':'100×100 方格','q':'分幅線'};st.gridMode=M[(M.indexOf(st.gridMode||'')+1)%3];
   try{$('sGrid').value=st.gridMode;}catch(_){}saveSettings();gridSync();
   toast(`方格線：${N[st.gridMode]}`+(st.gridMode&&!sheetBoxes().length?'（只畫區域檢查選的圖幅：先到「檢查設定」選圖幅）':''),st.gridMode&&!sheetBoxes().length?3500:1500);}
 function buildTabs(){
@@ -2242,7 +2261,7 @@ $('findGo').onclick=findRun;$('findIn').onkeydown=e=>{if(e.key==='Enter'){e.prev
 $('osqMine').onclick=()=>setOsnaps(OSN_MINE);$('osqAll').onclick=()=>setOsnaps(OSN.map(x=>x[0]));$('osqNone').onclick=()=>setOsnaps([]);
 $('tOrtho').onclick=()=>{st.ortho=!st.ortho;saveSettings();updateUI();toast(st.ortho?'正交：開':'正交：關',1000);};
 $('tSet').onclick=()=>{fillSettings();openSheet('setSheet');};
-$('tFile').onclick=()=>{fillRecent();$('drawInfo').textContent=impName?`目前底圖：${impName}（${imp.length} 個物件）　我畫的：${st.ents.length} 個`:`尚未開啟底圖　我畫的：${st.ents.length} 個`;openSheet('fileSheet');};
+$('tFile').onclick=()=>{fillRecent();dsInfo();$('drawInfo').textContent=impName?`目前底圖：${impName}（${imp.length} 個物件）　我畫的：${st.ents.length} 個`:`尚未開啟底圖　我畫的：${st.ents.length} 個`;openSheet('fileSheet');};
 window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;
   if(e.key==='Escape')cancelCmd();else if(e.key==='Enter')cmdOk();else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();doUndo();}
   else if(cmd&&kp.shown&&/^[0-9.\-]$/.test(e.key))kp.key(e.key);else if(cmd&&kp.shown&&e.key==='Backspace')kp.key('⌫');else if(cmd&&kp.shown&&e.key==='Delete')kp.clearAll();});
@@ -2350,8 +2369,8 @@ const FRAME_RE=/圖框|^a?9010101/;
 /* ---------- 方格線（2026-11-27）：只畫區域檢查選的圖幅；st.gridMode＝''（關）｜'100'（100×100 方格）｜'q'（1/4 圖幅線）
    畫在底圖最下層：App 交給原生（CadNative.setGrid），網頁版在底圖快取一開始先畫。只有選的圖幅的幾十條線，不會卡。 */
 let gridSegs=[],gridSig='';const GRID_COL='#505050';// 2026-11-30 使用者：ACI 251（80,80,80）；舊圖是 252，方格線要比舊圖暗一階
-function gridBuild(){const S=[];if(!st.gridMode)return S;
-  for(const f of sheetBoxes()){const[x0,y0,x1,y1]=f.b;
+function gridBuild(){const S=[];if(!st.gridMode)return S;let F=sheetBoxes();if(!F.length&&st.gridMode==='q')F=sheetFrames();// 分幅線：沒選圖幅＝全部圖框都畫（一幅才兩條線）
+  for(const f of F){const[x0,y0,x1,y1]=f.b;
     if(st.gridMode==='q'){const cx=(x0+x1)/2,cy=(y0+y1)/2;S.push(cx,y0,cx,y1,x0,cy,x1,cy);continue;}
     for(let x=Math.ceil((x0+0.01)/100)*100;x<x1-0.01;x+=100)S.push(x,y0,x,y1);
     for(let y=Math.ceil((y0+0.01)/100)*100;y<y1-0.01;y+=100)S.push(x0,y,x1,y);}
@@ -2368,7 +2387,7 @@ function drawGridWeb(){ctx.save();ctx.strokeStyle=GRID_COL;ctx.lineWidth=1;ctx.b
    多維度（圖裡沒有舊圖層）：房屋的範圍線（永久、臨時、建築中、廢墟、分棟線、增建線）不用勾；其他線、圖例（一個圖塊算一個，門也是一個）、文字（所有房屋註記含臨時／建築中／廢墟、增建註記、路名、地名、中文註記）都要。
    修正測繪（有舊圖層）：新畫的全部都要，房屋線也要。
    畫法：還沒勾的線疊亮黃色、圖例畫黃圈、文字黃框；勾過的恢復原樣（圖例、文字旁邊小 ✓）。只畫畫面裡的，太多就先不畫（放大才出現）。
-   每張圖各自記在 localStorage（simplecad.tick:drawKey）。 */
+   每張圖各自記（DS 的 tick:drawKey）。 */
 let tickOn=false,tickList=null,tickDone=new Set(),tickFor='',tickGrid=null,tickModeNow='';
 const TICK_CELL=40;
 function tickOldLy(ly){return /^a(\d|增建)/i.test(ly||'');}
@@ -2407,13 +2426,13 @@ function tickBuild(){const mode=tickMode();tickModeNow=mode;let S=sheetBoxes();i
   L.forEach((it,i)=>{const b=it.bb;const cx0=Math.floor(b[0]/TICK_CELL),cy0=Math.floor(b[1]/TICK_CELL),cx1=Math.floor(b[2]/TICK_CELL),cy1=Math.floor(b[3]/TICK_CELL);
     if((cx1-cx0+1)*(cy1-cy0+1)>400){const k='big';(tickGrid.get(k)||tickGrid.set(k,[]).get(k)).push(i);return;}
     for(let cx=cx0;cx<=cx1;cx++)for(let cy=cy0;cy<=cy1;cy++){const k=cx+','+cy;(tickGrid.get(k)||tickGrid.set(k,[]).get(k)).push(i);}});
-  if(tickFor!==drawKey){tickFor=drawKey;tickDone=new Set();try{for(const k of JSON.parse(localStorage.getItem('simplecad.tick:'+drawKey)||'[]'))tickDone.add(k);}catch(_){}}}
+  if(tickFor!==drawKey){tickFor=drawKey;tickDone=new Set();for(const k of dsArr('tick:'+drawKey))tickDone.add(k);}}
 function tickQuery(x0,y0,x1,y1){const out=new Set();if(!tickGrid)return[];const cx0=Math.floor(x0/TICK_CELL),cy0=Math.floor(y0/TICK_CELL),cx1=Math.floor(x1/TICK_CELL),cy1=Math.floor(y1/TICK_CELL);
   if((cx1-cx0+1)*(cy1-cy0+1)>20000)return null;// 太遠：不查
   for(let cx=cx0;cx<=cx1;cx++)for(let cy=cy0;cy<=cy1;cy++){const a=tickGrid.get(cx+','+cy);if(a)for(const i of a)out.add(i);}
   const big=tickGrid.get('big');if(big)for(const i of big)out.add(i);
   return[...out].filter(i=>{const b=tickList[i].bb;return b[2]>=x0&&b[0]<=x1&&b[3]>=y0&&b[1]<=y1;});}
-function tickSave(){try{localStorage.setItem('simplecad.tick:'+drawKey,JSON.stringify([...tickDone]));}catch(_){}}
+function tickSave(){DS.set('tick:'+drawKey,JSON.stringify([...tickDone]),tickDone.size);}
 function tickCount(){let n=0;for(const e of tickList)if(tickDone.has(e.k))n++;return n;}
 function tickHint(){const n=tickList?tickList.length:0,nm=tickModeNow==='rev'?'修正測繪':'多維度';return n?`勾選確認（${nm}）：已勾 ${tickCount()}／${n}（點線、圖例、文字勾選；取消用框選）`:`勾選確認（${nm}）：選的範圍裡沒有要勾的東西`;}
 function tickToggleMode(){tickOn=!tickOn;if(tickOn){busy(true,'整理要勾的東西…');setTimeout(()=>{try{tickBuild();}finally{busy(false);}if(!tickList.length)toast('選的範圍裡沒有要勾的東西',2500);tickUi();},30);return;}
@@ -2563,8 +2582,8 @@ function markCluster(M){const cell=new Map(),key=(x,y)=>Math.floor(x/0.05)+','+M
   return out;}
 /** 標記在畫面上的位置：同一點不同種類的左右錯開 38px */
 function markQ(m){const q=toS(m.p);if(m.cn>1)q[0]+=(m.cl-(m.cn-1)/2)*38;return q;}
-function okLoad(){try{return new Set(JSON.parse(localStorage.getItem('markOk:'+impName)||'[]'));}catch(_){return new Set();}}
-function okSave(){if(!smallMarks)return;const S=okLoad(),Y=new Set();for(const m of smallMarks)if(m.ok)Y.add(okKey(m));for(const m of smallMarks){const k=okKey(m);if(Y.has(k))S.add(k);else S.delete(k);}/* 同一把鑰匙有一個確認就算（以前後面沒確認的會把前面的刪掉） */try{localStorage.setItem('markOk:'+impName,JSON.stringify([...S]));}catch(_){}}
+function okLoad(){return new Set(dsArr('ok:'+impName));}
+function okSave(){if(!smallMarks)return;const S=okLoad(),Y=new Set();for(const m of smallMarks)if(m.ok)Y.add(okKey(m));for(const m of smallMarks){const k=okKey(m);if(Y.has(k))S.add(k);else S.delete(k);}/* 同一把鑰匙有一個確認就算（以前後面沒確認的會把前面的刪掉） */DS.set('ok:'+impName,JSON.stringify([...S]),S.size);}
 function okApply(){const S=okLoad();if(smallMarks)for(const m of smallMarks)m.ok=S.has(okKey(m));}
 /** 區域檢查列「框」：框（螢幕兩點）或套索（世界多邊形）裡看得到的標記（點 m.p 在裡面就算，同點不同種類一起）；
    有沒確認的＝全部確認；全部確認過＝整批取消（2026-12-11 使用者，跟勾選確認的框選分開） */
@@ -2599,9 +2618,11 @@ function drawSmall(){updSelBar();if(smallMarks&&smallKey!==impName){smallMarks=n
 $('edgeTol').onchange=()=>{const v=parseFloat($('edgeTol').value);if(v>0&&v<=1){st.edgeTol=v;saveSettings();}else $('edgeTol').value=edgeTolV();};
 $('areaTol').onchange=()=>{const v=parseFloat($('areaTol').value);if(v>0&&v<=1){st.areaTol=v;saveSettings();}else $('areaTol').value=areaTolV();};
 function updChk(){const b=$('newOnly');if(b){b.textContent='只看新圖相關：'+(st.newOnly?'開':'關');b.classList.toggle('on',!!st.newOnly);}
+  {const q=$('qGrid'),on=st.gridMode==='q';q.textContent='分幅線：'+(on?'開':'關');q.classList.toggle('on',on);}
   if(document.activeElement!==$('newDist'))$('newDist').value=newDistV();}
 function chkApply(){if(smallMarks&&smallMarks[smallIdx]&&!markVis(smallMarks[smallIdx]))smallIdx=-1;if(smallMode==='area'){updSmallBar();schedule();}}
 $('chkBtn').onclick=()=>{updOldBtn();updChk();updSheetInfo();updAddrInfo();openSheet('chkSheet');};
+$('qGrid').onclick=()=>{st.gridMode=st.gridMode==='q'?'':'q';try{$('sGrid').value=st.gridMode;}catch(_){}saveSettings();updChk();gridSync();if(st.gridMode&&!gridSegs.length)toast('這張圖沒有圖框，畫不出分幅線',2500);};
 $('newOnly').onclick=()=>{st.newOnly=!st.newOnly;saveSettings();updChk();chkApply();
   if(smallMode==='area'&&smallMarks){const h=smallMarks.filter(newHid).length;toast(st.newOnly?`藏了 ${h} 處離新圖超過 ${newDistV()}m 的舊圖問題`:'全部顯示',2000);}};
 $('newDist').onchange=()=>{const v=parseFloat($('newDist').value);if(v>=0&&v<=100){st.newDist=v;saveSettings();chkApply();}else $('newDist').value=newDistV();};
@@ -3143,30 +3164,32 @@ async function openDrawing(name,bytes,store){
     busy(true,`解析「${name}」中…`);await sleep(30);
     const r=await mod.readCad(bytes.slice().buffer,ext);if(ext==='dwg')libLoaded=true;
     for(const x of r.ents)x.bb=entBox(x);
+    await openKey(name+'|'+bytes.length,name);
     buildGrid(r.ents);
     saveDrawNow();
     imp=r.ents;grpIdx=null;insCache.clear();blkCache.clear();impLayers=r.layers;offLy=new Set(r.layers.filter(l=>l.off||(l.hidden&&!l.frozen)).map(l=>l.name));frzLy=new Set(r.layers.filter(l=>l.frozen).map(l=>l.name));syncHid();
     if(r.lts.length){const usable=x=>x.els.filter(e=>e.k==='shape').every(e=>e.file&&findShape(e));
       mergeLT(r.lts.map(finishLT).filter(x=>{const o=lts.find(y=>y.name===x.name);return!(o&&o.src==='support')||usable(x);}));}
-    st.ltscale=r.ltscale||1;impName=name;blankName='';loadDraw(name+'|'+bytes.length);endCmd();
+    st.ltscale=r.ltscale||1;impName=name;blankName='';loadDraw(name+'|'+bytes.length);endCmd();carryAsk(name+'|'+bytes.length,name);
     await addRecent(name,bytes);
     const sk=Object.entries(r.skipped);busy(false);if(!viewRestore())zoomFit();
     toast(`已開啟「${name}」：${imp.length} 個物件`+(st.ents.length?`，載回你畫的 ${st.ents.length} 個`:'')+(sk.length?`（未顯示：${sk.map(([k,v])=>k+' '+v).join('、')}）`:''),4000);
   }catch(err){busy(false);toast('開檔失敗：'+(err&&err.message||err),5000);console.error(err);}
 }
 /* ---------- 最近開過的檔案 ---------- */
-const RECENT_MAX=6;
+const RECENT_MAX=6;/* 只限底圖；空白圖全部留著（2026-12-25：以前第 7 張起會從清單消失，東西還在卻找不到） */
+function recentCut(L){let n=0;const keep=[],drop=[];for(const x of L)(x.blank||n++<RECENT_MAX?keep:drop).push(x);return{keep,drop};}
 function recentList(){try{return JSON.parse(localStorage.getItem('simplecad.recent')||'[]');}catch(_){return[];}}
-function recentSave(L){try{localStorage.setItem('simplecad.recent',JSON.stringify(L));}catch(_){}}
+function recentSave(L){DS.lsSet('simplecad.recent',JSON.stringify(L),'最近的檔案清單');}
 async function addRecent(name,bytes){
   const key=name+'|'+bytes.length;let L=recentList();const had=L.find(x=>x.key===key);
   if(!had)await idbFile('f:'+key,bytes.slice().buffer);
   L=[{key,name,size:bytes.length,t:Date.now()},...L.filter(x=>x.key!==key)];
-  for(const x of L.slice(RECENT_MAX))if(!x.native)await idbFile('f:'+x.key,null);
-  recentSave(L.slice(0,RECENT_MAX));localStorage.setItem('simplecad.lastKey',key);
+  const C=recentCut(L);for(const x of C.drop)if(!x.native)await idbFile('f:'+x.key,null);
+  recentSave(C.keep);DS.lsSet('simplecad.lastKey',key);
 }
 async function openRecent(key,quiet){
-  {const x=recentList().find(r=>r.key===key);if(x&&x.blank){openBlank(x.name);return;}}
+  {const x=recentList().find(r=>r.key===key);if(x&&x.blank){await openBlank(x.name);return;}}
   {const x=recentList().find(r=>r.key===key);if(x&&x.native){if(!NATIVE)return;try{busy(true,`開啟「${x.name}」…`);openMark(x.name);const m=await CadCall('Cad','openCache',{name:x.name,size:x.size});await nativeLoaded(m);}catch(err){openClear();busy(false);if(!quiet)toast('這張圖的暫存不見了，請重新從手機選檔');recentSave(recentList().filter(r=>r.key!==key));fillRecent();}return;}}
   const x=recentList().find(r=>r.key===key);const v=x&&await idbFileGet('f:'+key);
   if(!v){if(!quiet)toast('這個檔案的暫存不見了，請重新從手機選檔');recentSave(recentList().filter(r=>r.key!==key));fillRecent();return;}
@@ -3177,7 +3200,7 @@ function fillRecent(){
   $('recentSec').style.display=L.length?'block':'none';
   const z=n=>String(n).padStart(2,'0');
   for(const x of L){
-    const d=new Date(x.t),cur=(impName||x.blank)&&drawKey===x.key;let n=0;try{n=JSON.parse(localStorage.getItem('simplecad.draw:'+x.key)||'[]').length;}catch(_){}
+    const d=new Date(x.t),cur=(impName||x.blank)&&drawKey===x.key;const n=(DS.meta('draw:'+x.key)||{}).n||0;
     const r=document.createElement('div');r.className='rct';
     const b=document.createElement('button');b.className='rcb'+(cur?' cur':'');
     b.innerHTML=`<div class="rcn"></div><div class="rcm">${d.getMonth()+1}/${d.getDate()} ${z(d.getHours())}:${z(d.getMinutes())}　${x.blank?'空白圖':(x.size/1048576).toFixed(1)+' MB'}${n?`　我畫的 ${n} 個`:''}${cur?'　（目前開著）':''}</div>`;
@@ -3185,13 +3208,96 @@ function fillRecent(){
     b.onclick=()=>{closeSheet('fileSheet');if(!cur)openRecent(x.key);};
     const del=document.createElement('button');del.className='rcx';del.textContent='✕';del.title='從清單移除（你畫的東西會保留）';
     if(x.blank)del.title='刪除這張空白圖（裡面畫的東西也會刪掉）';
-    del.onclick=async()=>{if(x.blank){if(!window.confirm('刪除空白圖「'+x.name+'」和裡面畫的東西？'))return;if(drawKey===x.key){blankName='';loadDraw('(無底圖)');schedule();}localStorage.removeItem('simplecad.draw:'+x.key);}else await idbFile('f:'+x.key,null);recentSave(recentList().filter(r=>r.key!==x.key));fillRecent();};
+    del.onclick=async()=>{if(x.blank){if(!window.confirm('刪除空白圖「'+x.name+'」和裡面畫的東西？'))return;if(drawKey===x.key){await openKey('(無底圖)');blankName='';loadDraw('(無底圖)');schedule();}await DS.remove('draw:'+x.key);}else await idbFile('f:'+x.key,null);recentSave(recentList().filter(r=>r.key!==x.key));fillRecent();};
     r.append(b,del);box.appendChild(r);
   }
 }
-function saveDrawNow(){clearTimeout(saveDT);try{localStorage.setItem('simplecad.draw:'+drawKey,JSON.stringify(st.ents));}catch(_){toast('手機空間存不下這麼多東西，請先匯出 DXF 備份',5000);}}
+function saveDrawNow(){clearTimeout(saveDT);saveDT=0;if(!drawReady)return;if(!st.ents.length&&DS.get('draw:'+drawKey)==null)return;DS.set('draw:'+drawKey,JSON.stringify(st.ents),st.ents.length);}
 $('newBlank').onclick=newBlank;
-$('impClear').onclick=()=>{blankName='';if(NATIVE){nativeOn=false;nFit=null;nCache.clear();try{CadNative.clearBase();}catch(_){}}saveDrawNow();imp=[];grpIdx=null;insCache.clear();blkCache.clear();grid=null;impLayers=[];hidLy.clear();offLy.clear();frzLy.clear();impName='';localStorage.removeItem('simplecad.lastKey');loadDraw('(無底圖)');closeSheet('fileSheet');schedule();};
+$('impClear').onclick=async()=>{await openKey('(無底圖)');blankName='';if(NATIVE){nativeOn=false;nFit=null;nCache.clear();try{CadNative.clearBase();}catch(_){}}saveDrawNow();imp=[];grpIdx=null;insCache.clear();blkCache.clear();grid=null;impLayers=[];hidLy.clear();offLy.clear();frzLy.clear();impName='';localStorage.removeItem('simplecad.lastKey');loadDraw('(無底圖)');closeSheet('fileSheet');schedule();};
+
+/* ==================== 我畫的資料：警告、備份、帶入（2026-12-25，儲存在 store.js 的 DS） ==================== */
+const dsTime=t=>{if(!t)return'以前';const d=new Date(t),z=n=>String(n).padStart(2,'0');return`${d.getMonth()+1}/${d.getDate()} ${z(d.getHours())}:${z(d.getMinutes())}`;};
+const dsName=k=>{const n=k.replace(/^draw:/,'');return n.startsWith('blank:')?n.slice(6):n.replace(/\|\d+$/,'');};
+// 存失敗的警告：一直掛著，真的存成功才會收起來
+DS.onAlarm=A=>{const b=$('saveBar');b.style.display=A.size?'block':'none';if(A.size)$('saveMsg').textContent='⚠ '+[...A.values()].join('\n⚠ ');};
+$('saveRetry').onclick=()=>{saveDrawNow();saveSettings();DS.retry().then(()=>{if(!DS.info().pending)toast('已經存好了');},()=>toast('還是存不進去，請先匯出',3000));};
+$('saveExp').onclick=()=>exportDXF(true);
+async function storeBoot(){busy(true,'讀取你畫的東西…');let r={};
+  try{r=await DS.init();await DS.load(['clip','draw:(無底圖)','tick:(無底圖)']);}catch(e){console.error(e);}
+  drawReady=true;loadDraw('(無底圖)');recentFix();busy(false);schedule();
+  if(r.mode==='ls')toast(`新的存放方式用不了（${r.err}），照舊存在原本的地方，資料都還在`,6000);
+  else if(r.replayed)toast(`補存了上次關掉前還沒存完的 ${r.replayed} 筆`,4000);
+  if(r.clash&&r.clash.length)setTimeout(()=>alert(`退回舊版的那段時間，這些圖也改過：\n${[...new Set(r.clash.map(k=>k.replace(/^(draw|tick|ok):/,'').replace(/^blank:/,'').replace(/\|\d+$/,'')))].join('\n')}\n\n現在用的是新版存的；舊版存的那份收在「檔案 → 這張圖的自動備份」，沒有不見。`),400);}
+/** 以前被擠出清單的空白圖補回來 */
+function recentFix(){const L=recentList(),H=new Set(L.map(x=>x.key));let n=0;
+  for(const k of DS.keys('draw:blank:')){const key=k.slice(5),m=DS.meta(k);if(H.has(key)||!(m.n>0||m.n==null))continue;L.push({key,name:key.slice(6),blank:true,size:0,t:m.t||0});n++;}
+  if(n)recentSave(L);return n;}
+/** 開的圖以前沒畫過，但有同檔名、不同大小的（底圖換新版）：問要不要帶過來 */
+function carryAsk(key,name){if(!key||DS.get('draw:'+key)!=null||DS.locked('draw:'+key))return;
+  const C=DS.keys('draw:').filter(k=>k!=='draw:'+key&&!k.startsWith('draw:blank:')&&dsName(k)===name&&DS.meta(k).n>0).sort((a,b)=>DS.meta(b).t-DS.meta(a).t);if(!C.length)return;
+  const from=C[0],m=DS.meta(from);
+  setTimeout(async()=>{if(drawKey!==key)return;
+    if(!confirm(`「${name}」換過新的檔案（大小不一樣）。\n\n你在之前那份畫了 ${m.n} 個${m.t?`（最後 ${dsTime(m.t)}）`:''}，要帶到這份來嗎？\n\n之前那份不會動。`)){if(drawKey===key&&!st.ents.length)DS.set('draw:'+key,'[]',0);return;}
+    const n=await carryFrom(from,true);if(n)toast(`帶過來 ${n} 個。底圖有改的地方請再看一次`,4500);},600);}
+/** 從別張圖把畫的東西複製到目前這張（原座標；來源不動；可復原）；tick＝勾選也帶 */
+async function carryFrom(k,tick){const key=drawKey,src=k.slice(5);await DS.load([k,'tick:'+src]);if(drawKey!==key)return 0;
+  let E;try{E=JSON.parse(DS.get(k)||'[]');}catch(_){toast('那張圖存的東西讀不出來',3000);return 0;}
+  if(!Array.isArray(E)||!E.length)return 0;if(cmd)endCmd();snapshot();
+  const gm=new Map();for(const e of E){delete e.bb;if(e.og){if(!gm.has(e.og))gm.set(e.og,newOg());e.og=gm.get(e.og);}}
+  layersFor(E);st.ents.push(...E);saveDraw();
+  if(tick&&DS.get('tick:'+drawKey)==null){const v=DS.get('tick:'+src);if(v){DS.set('tick:'+drawKey,v);tickFor=null;if(tickOn)tickBuild();}}
+  updateUI();schedule();return E.length;}
+/** 物件用到、但設定裡沒有的圖層補上 */
+function layersFor(E,from){const H=new Set(st.layers.map(l=>l.name));let n=0;for(const e of E)if(e.ly&&!H.has(e.ly)){H.add(e.ly);const o=(from||[]).find(l=>l.name===e.ly);st.layers.push(Object.assign({name:e.ly,ci:e.ci||7,lt:'CONTINUOUS',on:true},o||{}));n++;}if(n)saveSettings();return n;}
+function dsRow(title,sub,btns){const r=document.createElement('div');r.className='rct';const b=document.createElement('div');b.className='rcb';b.innerHTML='<div class="rcn"></div><div class="rcm"></div>';b.querySelector('.rcn').textContent=title;b.querySelector('.rcm').textContent=sub;r.appendChild(b);
+  for(const[t,f]of btns){const x=document.createElement('button');x.className='rcg';x.textContent=t;x.onclick=f;r.appendChild(x);}return r;}
+function dsInfo(){const e=$('dsInfo');if(!e)return;const i=DS.info();e.textContent=(i.mode==='idb'?'':i.mode==='ls'?'（目前存在舊的地方，最多約 5 MB）':'（資料庫打不開）')+`有畫東西的圖 ${i.draws} 張，共 ${(i.bytes/1048576).toFixed(1)} MB。`+(i.pending?'還有沒存完的。':i.last?`最後存好：${dsTime(i.last)}`:'');}
+$('dsAll').onclick=()=>{const box=$('dsList');box.innerHTML='';$('dsTitle').textContent='我畫過的所有圖';
+  const K=DS.keys('draw:').filter(k=>{const n=DS.meta(k).n;return n>0||n==null;}).sort((a,b)=>DS.meta(b).t-DS.meta(a).t);
+  if(!K.length)box.textContent='還沒有畫過東西';
+  for(const k of K){const m=DS.meta(k),cur=k==='draw:'+drawKey,bl=k.startsWith('draw:blank:'),B=[];
+    if(bl&&!cur)B.push(['開',()=>{closeSheet('dsSheet');closeSheet('fileSheet');openBlank(dsName(k));}]);
+    if(!cur)B.push(['帶入',async()=>{if(!confirm(`把「${dsName(k)}」的 ${m.n??'?'} 個，照原座標複製到目前這張圖？\n\n原本那張不會動；帶錯可以按復原。`))return;const n=await carryFrom(k,false);if(n){closeSheet('dsSheet');closeSheet('fileSheet');toast(`帶入 ${n} 個`,3000);}}]);
+    box.appendChild(dsRow(dsName(k)+(cur?'（目前開著）':''),`${bl?'空白圖　':''}${m.n==null?'讀不出來':m.n+' 個'}　${dsTime(m.t)}`+(bl||k==='draw:(無底圖)'?'':`　${(+(k.match(/\|(\d+)$/)||[0,0])[1]/1048576).toFixed(1)} MB 的底圖`),B));}
+  openSheet('dsSheet');};
+$('dsBak').onclick=async()=>{const box=$('dsList'),k='draw:'+drawKey;box.innerHTML='';$('dsTitle').textContent='這張圖的自動備份';let B=[];
+  try{B=await DS.backups(k);}catch(e){box.textContent='備份讀不出來：'+(e.message||e);openSheet('dsSheet');return;}
+  if(!B.length)box.textContent='這張圖還沒有自動備份。每次開圖後第一次改、清空或還原以前，會自動留一份。';
+  for(const b of B)box.appendChild(dsRow(`${dsTime(b.t)}　${b.n==null?'讀不出來':b.n+' 個'}`,b.why,b.n==null?[]:[['還原',async()=>{
+    if(!confirm(`換成這份備份（${dsTime(b.t)}，${b.n} 個）？\n\n現在的 ${st.ents.length} 個會先留一份備份，也可以按復原。`))return;
+    try{saveDrawNow();await DS.keepNow(k,'還原之前');}catch(e){toast('現在的沒辦法先留備份，先不還原：'+(e.message||e),4000);return;}
+    if('draw:'+drawKey!==k)return;if(cmd)endCmd();snapshot();st.ents=JSON.parse(b.v);for(const e of st.ents)delete e.bb;layersFor(st.ents);selE=null;selSet.clear();saveDrawNow();closeSheet('dsSheet');closeSheet('fileSheet');updateUI();schedule();toast(`已還原 ${st.ents.length} 個`);}]]));
+  openSheet('dsSheet');};
+async function saveFileOut(name,bytes,mime,share){const P=NP(),data=()=>b64(bytes);
+  if(!share&&P.SupportFolder&&P.SupportFolder.saveAs){await P.SupportFolder.saveAs({name,data:data(),mime});return;}
+  if(P.Filesystem&&P.Share){const r=await P.Filesystem.writeFile({path:name,data:data(),directory:'CACHE'});await P.Share.share({title:name,files:[r.uri],dialogTitle:'分享備份'});return;}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:mime}));a.download=name;document.body.appendChild(a);a.click();a.remove();}
+async function bakExport(share){try{busy(true,'整理備份…');saveDrawNow();const kv=await DS.dump(),B={};// 讀不出來的原始資料也帶著
+    for(const k of DS.keys('draw:'))for(const b of await DS.backups(k))if(b.keep)(B[k]=B[k]||[]).push({t:b.t,why:b.why,v:b.v});
+    const o=Object.assign({},st);delete o.ents;const d=new Date(),z=n=>String(n).padStart(2,'0');
+    const txt=JSON.stringify({app:'cadpyard',fmt:1,t:Date.now(),kv,keep:B,settings:o});busy(false);
+    const name=`Cadpyard備份_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.json`;
+    await saveFileOut(name,new TextEncoder().encode(txt),'application/json',share);toast('備份已匯出：'+name,3500);
+  }catch(e){busy(false);if(!/cancel/i.test(e.message||''))toast('備份沒有匯出成功：'+(e.message||e),5000);}}
+$('bakSave').onclick=()=>bakExport(false);$('bakShare').onclick=()=>bakExport(true);
+$('bakFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)try{await bakImport(JSON.parse(await f.text()));}catch(err){busy(false);alert('這個檔讀不出來，什麼都沒有改。\n\n'+(err.message||err));}};
+async function bakImport(o){if(!o||o.app!=='cadpyard'||!o.kv||typeof o.kv!=='object')throw new Error('不是 Cadpyard 的備份檔');
+  const K=Object.keys(o.kv).filter(k=>/^(draw|tick|ok):/.test(k)&&o.kv[k]&&typeof o.kv[k].v==='string');
+  for(const k of K)if(!Array.isArray(JSON.parse(o.kv[k].v)))throw new Error('內容不對：'+k);// 有一筆壞的就整份不匯入
+  busy(true,'比對備份…');saveDrawNow();await DS.load(K);busy(false);
+  const add=K.filter(k=>DS.get(k)==null&&!DS.locked(k)),dif=K.filter(k=>DS.get(k)!=null&&DS.get(k)!==o.kv[k].v&&!DS.locked(k)),same=K.length-add.length-dif.length,nd=A=>A.filter(k=>k.startsWith('draw:')).length;
+  if(!add.length&&!dif.length){alert('備份裡的東西手機上都有，沒有要匯入的。');return;}
+  if(!confirm(`備份檔（${dsTime(o.t)}）：\n・手機上沒有的 ${nd(add)} 張圖\n・跟手機上不一樣的 ${nd(dif)} 張圖\n\n要匯入嗎？（不一樣的下一步再問）`))return;
+  let use=[];if(dif.length)use=confirm(`有 ${nd(dif)} 張圖跟備份不一樣：\n${dif.filter(k=>k.startsWith('draw:')).slice(0,8).map(k=>`${dsName(k)}：手機 ${(DS.meta(k)||{}).n??'?'} 個、備份 ${JSON.parse(o.kv[k].v).length} 個`).join('\n')}\n\n確定＝換成備份的（手機上的會先留自動備份）\n取消＝保留手機上的`)?dif:[];
+  busy(true,'匯入中…');try{for(const k of use)await DS.keepNow(k,'匯入備份之前');for(const k of [...add,...use]){DS.set(k,o.kv[k].v);if(k.startsWith('draw:'))layersFor(JSON.parse(o.kv[k].v),(o.settings||{}).layers);}
+    const M=(o.settings||{}).stakeMaps;if(M&&typeof M==='object'){st.stakeMaps=Object.assign({},M,st.stakeMaps||{});saveSettings();}
+    await DS.flush();}finally{busy(false);}
+  if(add.concat(use).includes('draw:'+drawKey))loadDraw(drawKey);tickFor=null;if(tickOn)tickBuild();okApply();recentFix();fillRecent();dsInfo();updateUI();schedule();alert(`匯入好了：新增 ${nd(add)} 張、換掉 ${nd(use)} 張。`);}
+// 切到別的 App、關掉、重新載入：馬上存；來不及的先寫一份，下次開起來補
+const saveOut=()=>{if(!drawReady)return;if(saveDT)saveDrawNow();DS.panic();if(saveT)saveSetNow();};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveOut();});window.addEventListener('pagehide',saveOut);
+window.addEventListener('beforeunload',e=>{saveOut();if(!NATIVE&&DS.info().pending&&$('saveBar').style.display==='block'){e.preventDefault();e.returnValue='';}});
 
 /* ---------- IndexedDB（最後開的圖） ---------- */
 function idb2(){return new Promise((res,rej)=>{try{const r=indexedDB.open('simplecad',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('shx'))d.createObjectStore('shx');if(!d.objectStoreNames.contains('files'))d.createObjectStore('files');};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}});}
@@ -3378,13 +3484,14 @@ function loadAll(){
   applyHfs();
   if(!st.layers||!st.layers.length)st.layers=[{name:'補繪',ci:1,lt:'CONTINUOUS',on:true}];
   if(!st.layers.some(l=>l.name===st.cur))st.cur=st.layers[0].name;
-  st.view=null;loadDraw('(無底圖)');
+  st.view=null;st.ents=[];// 你畫的東西等資料庫好了才讀（boot）
 }
 loadAll();
 buildTabs();
 window.addEventListener('resize',resize);try{new ResizeObserver(resize).observe($('wrap'));}catch(_){}
 resize();setHint(baseHintText());updateUI();
 (async()=>{
+  await storeBoot();
   await loadShxStore();
   if(NP().SupportFolder&&localStorage.getItem('simplecad.supUri'))await scanSupport(false);
   // 舊版只存一個 'last'：搬進最近檔案清單

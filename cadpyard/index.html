@@ -64,7 +64,7 @@ button{font-family:inherit;color:var(--text)}
 #tabs.mr{-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
 #tabs.ml{-webkit-mask-image:linear-gradient(90deg,transparent,#000 15%);mask-image:linear-gradient(90deg,transparent,#000 15%)}
 #tabs.ml.mr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent);mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent)}
-#tabs button{flex:1 0 60px;min-width:60px;white-space:nowrap;border:0;background:none;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--muted)}
+#tabs button{flex:1 0 50px;min-width:50px;white-space:nowrap;border:0;background:none;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--muted)}
 #tabs button svg{width:24px;height:24px}
 #tabs button.on{color:var(--acc)}
 #panel{display:none;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px;border-bottom:1px solid var(--line)}
@@ -124,6 +124,8 @@ button{font-family:inherit;color:var(--text)}
 .rcn{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rcm{font-size:12px;color:var(--muted);margin-top:2px}
 .rcx{flex:none;width:40px;padding:0!important}
+.rcg{flex:none;min-width:52px;min-height:44px}div.rcb{background:var(--panel2);border:1px solid var(--line);border-radius:8px}
+#saveBar{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:60;display:none;background:#a32020;color:#fff;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.45;box-shadow:0 4px 16px rgba(0,0,0,.5)}#saveMsg{white-space:pre-wrap;margin-bottom:8px}#saveBar button{min-height:40px;border:1px solid rgba(255,255,255,.6);border-radius:8px;background:rgba(0,0,0,.25);color:#fff;font-size:14px}
 .blyr{display:flex;gap:6px;align-items:center;font-size:14px;margin:2px 0}
 .lyb{width:36px;height:34px;padding:0!important;display:flex;align-items:center;justify-content:center;flex:none}
 .lyn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -191,7 +193,7 @@ button{font-family:inherit;color:var(--text)}
   <div class="sec" id="recentSec" style="display:none">
     <div class="lab">最近開過的檔案（點一下直接開）</div>
     <div id="recentList"></div>
-    <div class="small">最多記 6 個。移除只會刪掉 App 裡的暫存，你畫的東西還在，之後重新開同一張圖就會載回來。</div>
+    <div class="small">底圖最多記 6 個，空白圖全部留著。移除底圖只會刪掉 App 裡的暫存，你畫的東西還在，之後重新開同一張圖就會載回來。</div>
   </div>
   <div class="sec">
     <div class="lab">交件：匯出我畫的東西（DXF）</div>
@@ -200,7 +202,20 @@ button{font-family:inherit;color:var(--text)}
     <button class="big" id="expByFr">依圖幅匯出…</button>
     <div class="small">只輸出你畫的線、文字、手寫，圖層照你訂的名稱。座標跟原圖相同，編輯人員用插入或外部參考疊上去就對齊。</div>
   </div>
+  <div class="sec">
+    <div class="lab">我畫的資料</div><div class="small" id="dsInfo" style="margin:0 0 6px"></div>
+    <button class="big" id="dsAll">我畫過的所有圖…（開、帶入這張）</button>
+    <button class="big" id="dsBak">這張圖的自動備份…</button>
+    <div class="row2 eq"><button id="bakSave">匯出全部備份</button><button id="bakShare">分享備份</button></div>
+    <label class="fbtn big" style="border:1px solid var(--line);border-radius:8px;background:var(--panel2);margin-top:8px">匯入備份檔…<input type="file" id="bakFile"></label>
+    <div class="small">備份檔裡有每張圖你畫的東西、勾選確認、區域檢查的確認，不含底圖。換手機或重裝以前先匯出一份。</div>
+  </div>
   <div class="sec"><button class="big danger" id="impClear">移除底圖</button></div>
+</div></div>
+
+<div id="dsSheet" class="sheet"><div class="sh">
+  <div class="shh"><b id="dsTitle"></b><button data-close>關閉</button></div>
+  <div class="sec" id="dsList"></div>
 </div></div>
 
 <div id="expFrSheet" class="sheet"><div class="sh">
@@ -232,7 +247,7 @@ button{font-family:inherit;color:var(--text)}
     <div><div class="lab">文字字高</div><input id="sTh" type="number" step="any" inputmode="decimal"></div>
     <div><div class="lab">手寫粗細(px)</div><input id="sInk" type="number" step="any" inputmode="decimal"></div>
     <div><div class="lab">狀態列字體(px，9～40)</div><input id="sHfs" type="number" step="any" inputmode="decimal"></div>
-    <div><div class="lab">方格線（只畫區域檢查選的圖幅）</div><select id="sGrid"><option value="">關</option><option value="100">100×100 方格</option><option value="q">1/4 圖幅線</option></select></div>
+    <div><div class="lab">方格線（只畫區域檢查選的圖幅）</div><select id="sGrid"><option value="">關</option><option value="100">100×100 方格</option><option value="q">分幅線（一幅分四張）</option></select></div>
   </div>
   <div class="sec"><div class="lab">鎖點模式</div><div id="osnaps"></div></div>
   <div class="sec" id="verSec" style="display:none"><div class="lab">程式版本</div>
@@ -303,6 +318,8 @@ button{font-family:inherit;color:var(--text)}
     <div class="small" style="margin-bottom:10px">只用在圖內懸空的線頭：已經封閉的範圍不會被這個差距接起來切開。</div>
     <div class="row2" style="margin-bottom:6px;align-items:center"><span class="small" style="flex:none">接邊差距小於</span><input type="number" id="edgeTol" step="0.001" min="0.001" max="1" value="0.001" inputmode="decimal" style="width:80px;flex:none"><span class="small" style="flex:none">公尺才算接上</span></div>
     <div class="small" style="margin-bottom:10px">只用在圖框上：兩幅在框上的接點（舊圖沿框封口拿掉後的斷點、線碰到圖框處）差超過這個就報接不上／錯開，不被上面的差距順手接起來。改了要重跑區域檢查。</div>
+    <button class="big" id="qGrid">分幅線：關</button>
+    <div class="small" style="margin-bottom:8px">每幅中間畫十字線分成四張（左下 1、左上 2、右上 3、右下 4）。選了圖幅只畫選的，沒選就全部圖框都畫。</div>
     <button class="big" id="newOnly">只看新圖相關：關</button>
     <div class="row2" style="margin:8px 0 6px;align-items:center"><span class="small" style="flex:none">新圖線或註記</span><input type="number" id="newDist" step="1" min="0" max="100" value="20" inputmode="decimal" style="width:80px;flex:none"><span class="small" style="flex:none">公尺內的問題才顯示</span></div>
     <div class="small">0＝只看本身就用到新圖（數字開頭圖層）的問題；舊圖（a 開頭）自己的問題離新圖超過這個距離就藏起來。切換不用重跑。</div>
@@ -377,8 +394,10 @@ button{font-family:inherit;color:var(--text)}
 
 <div id="busy"><div id="busyBox"><div class="spin"></div><div id="busyMsg">讀取中…</div></div></div>
 <div id="toast"></div>
+<div id="saveBar"><div id="saveMsg"></div><div class="row2 eq"><button id="saveRetry">再存一次</button><button id="saveExp">匯出 DXF</button></div></div>
 
 <script src="native-shim.js"></script>
+<script src="js/store.js"></script>
 <script src="js/core.js"></script>
 <script src="js/area.js"></script>
 <script src="js/app.js"></script>
