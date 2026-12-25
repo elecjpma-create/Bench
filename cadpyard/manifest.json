@@ -1,6 +1,6 @@
 {
-"ver": "1.2.0",
-"code": 223,
+"ver": "1.2.1",
+"code": 224,
 "minApk": 75,
 "files": {
 "dwg.js": {
@@ -13,7 +13,7 @@
 },
 "index.html": {
 "s": 36861,
-"h": "fd8dc8d13631f35dfaa911dfddcf3bff7c63fc8a02a48b365b0d789cd05080c0"
+"h": "70e1d65e240f67be0c21887773e0d83d898950df80361ad560bee865f9af9280"
 },
 "js/app.js": {
 "s": 394718,
