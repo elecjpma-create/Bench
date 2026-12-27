@@ -299,7 +299,7 @@ function arcSPts(e){const sw=sweepOf(e.a0,e.a1),n=Math.max(8,Math.min(720,Math.c
 function visible(e){const b=e.bb||entBox(e),p0=toS([b[0],b[3]]),p1=toS([b[2],b[1]]),m=60;return !(p1[0]<-m||p0[0]>W+m||p1[1]<-m||p0[1]>H+m);}
 const FONT='"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
 function drawEnt(e,col,width,solid,ltName){
-  const k=st.view.s*st.ltscale*(e.lts||1);ctx.lineWidth=width||(e.imp?1:1.5);
+  const k=st.view.s*st.ltscale*(e.lts||1);ctx.lineWidth=width||1;// 自己畫的線原本 1.5，2026-12-27 使用者改成跟標註一樣 1
   const lt=solid?null:getLT(ltName!==undefined?ltName:e.lt);
   switch(e.t){
     case'line':strokeLT([toS(e.a),toS(e.b)],lt,k,col);break;

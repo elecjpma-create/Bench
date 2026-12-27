@@ -1594,7 +1594,7 @@ function fillPenW(){$('penWr').value=st.inkW;$('penWv').textContent=st.inkW;cons
 $('penWr').oninput=()=>{st.inkW=+$('penWr').value;fillPenW();saveSettings();buildPenBar();};
 
 /* ---------- 預覽繪圖 ---------- */
-function drawTemp(e,col){drawEnt(e,col||colorFor(aciHex(curLayer().ci)),1.5,false,e.lt||curLayer().lt);}
+function drawTemp(e,col){drawEnt(e,col||colorFor(aciHex(curLayer().ci)),1,false,e.lt||curLayer().lt);}
 function previewPath(pts,cp,closed,thin,col){
   const P=pts.concat(cp?[cp]:[]);if(P.length<2)return;
   ctx.strokeStyle=col||colorFor(aciHex(curLayer().ci));ctx.lineWidth=thin?1.2:1.8;ctx.setLineDash(cp?[]:[]);ctx.beginPath();
