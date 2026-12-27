@@ -359,7 +359,7 @@ function startCmd(c){
   refreshCmd();updateUI();
   if(pre){if(skip)toast(`略過底圖或不適用的 ${skip} 個`,2000);if(selSet.size&&cmd===c)c.ok();}
 }
-function endCmd(){if(cmd&&cmd.cleanup)cmd.cleanup();cmd=null;extAcq=[];cur=null;selSet.clear();kp.hide();$('penbar').style.display='none';$('penW').style.display='none';$('cmdbar').style.display='none';setHint(baseHintText());updateUI();schedule();}
+function endCmd(){if(cmd&&cmd.cleanup)cmd.cleanup();cmd=null;extAcq=[];cur=null;selSet.clear();kp.hide();$('penbar').style.display='none';$('penW').style.display='none';setHint(baseHintText());updateUI();schedule();}
 function cancelCmd(){if(cmd&&cmd.cancel&&cmd.cancel()===false){refreshCmd();return;}endCmd();}
 function cmdPlus(){if(!cmd)return;if(cmd.kind==='points'){if(cur)commitPoint();}else if(cmd.plus)cmd.plus();}
 function cmdOk(){if(!cmd)return;if(cmd.kind==='points'&&cur&&cur.typed&&Object.keys(kp.lock).length&&!cmd.live){const last=cmdBase();if(!last||dist(last,cur.p)>1e-9){commitPoint();return;}}// 有打數字：✓＝放這一點、繼續（取代原本的＋）
@@ -379,17 +379,20 @@ function selBlock(){
 function baseHintText(){if(tickOn&&!selE)return tickHint();if(selE&&selBlock()&&selGrp.length>1){const ly=`［${selE.ly}］`,nm=selE.gn||(selGrp.find(x=>x.gn)||{}).gn||(selGrp.find(x=>x.gb&&x.gb.n)||{gb:{}}).gb.n;
     return`${ly}圖塊${nm?'「'+nm+'」':''}（${selGrp.length} 個物件）`+(selIns?`　插入點 X ${fmt(selIns[0])}　Y ${fmt(selIns[1])}`:'');}
   return selE?entInfo(selE):'單指拖曳平移、雙指縮放；點物件看資訊。下方選工具開始畫。';}
+/* 指令的按鈕（2026-12-27 使用者：上面的功能鍵整合到下面的鍵盤）：全部放在鍵盤上面那一排，圖上面那條拿掉了。
+   鍵盤開著時 ✗ ✓ 只有鍵盤右下角那組；鍵盤收起來、或指令沒有鍵盤時，✗ ✓ 固定在這一排右邊 */
 function updateCmdBar(){
-  const bar=$('cmdbar');bar.innerHTML='';
-  if(!cmd||cmd.kind==='pen'){bar.style.display='none';$('hintRow').innerHTML='';$('hint').classList.remove('rowmode');return;}
-  const add=(t,f,cls)=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.onclick=f;bar.appendChild(b);};
-  if(kp.shown===false&&cmd.keypad||kp.hidden&&cmd.keypad)add('⌨',()=>{kp.hidden=false;kp.show();updateCmdBar();});
-  if(cmd.pts&&cmd.pts.length)add('↶',cmdUndoPt);
-  const below=!!(cmd.btnsBelow&&cmd.btnsBelow()),row=$('hintRow');row.innerHTML='';$('hint').classList.toggle('rowmode',below);$('hint').classList.toggle('rowhint',below&&!!(cmd.rowHint&&cmd.rowHint()));// 2026-12-18：放樣留線的按鈕放到鍵盤上面（取代大字顯示）
-  if(cmd.extraBtns)for(const x of cmd.extraBtns()){if(below){const b=document.createElement('button');b.textContent=x.t;if(x.c)b.className=x.c;b.onclick=x.f;row.appendChild(b);}else add(x.t,x.f,x.c);}
-  if(cmd.kind==='points'&&GEO_OK.test(cmd.name||'')&&!cmd.geo){add('交會',()=>geoStart('x'),'mode');add('支距',()=>geoStart('o'),'mode');}
-  add('✗',cancelCmd);add('✓',cmdOk,'ok');
-  bar.style.display='flex';
+  const H=$('hint'),row=$('hintRow'),ok=$('hintOk'),x0=row.scrollLeft,on=!!cmd&&cmd.kind!=='pen';row.innerHTML='';ok.innerHTML='';
+  H.classList.toggle('rowmode',on);H.classList.toggle('nohint',on&&!!cmd.rowHint&&!cmd.rowHint());hintMoreUpd();if(!on)return;
+  const add=(box,t,f,cls,dis)=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.disabled=!!dis;b.onclick=f;box.appendChild(b);};
+  const kpOn=kp.shown&&!kp.hidden;row.classList.toggle('wrap',!cmd.keypad);
+  if(cmd.keypad&&!kpOn)add(row,'⌨',()=>{if(tab)closePanel();kp.hidden=false;kp.show();updateCmdBar();});
+  if(cmd.kind==='points'&&!cmd.live&&!cmd.rowHint&&cmd.keypad)add(row,'↶',cmdUndoPt,'',!(cmd.pts&&cmd.pts.length));// 一直留著（沒點時變淡），按鈕才不會跳來跳去
+  else if(cmd.pts&&cmd.pts.length)add(row,'↶',cmdUndoPt);
+  if(cmd.extraBtns)for(const x of cmd.extraBtns())add(row,x.t,x.f,x.c,x.d);
+  if(cmd.kind==='points'&&GEO_OK.test(cmd.name||'')&&!cmd.geo){add(row,'交會',()=>geoStart('x'),'mode');add(row,'支距',()=>geoStart('o'),'mode');}
+  if(!kpOn){add(ok,'✗',cancelCmd);add(ok,'✓',cmdOk,'ok');}
+  row.scrollLeft=x0;
 }
 
 /* ---------- 交會、支距取點（2026-12-03）：在要點一點的指令裡用，算出來的點交給原本的指令；自動留量距標註（C 單箭頭；支距的支距段用 A 兩端箭頭）
@@ -450,7 +453,7 @@ function pointsCmd(o){return Object.assign({kind:'points',keypad:'la',pts:[],bas
 /* 多段線 */
 function cmdPline(){return pointsCmd(perMix({name:'pline',
   init(){kp.setMode('la');},
-  hint(){return this.pts.length?[`多段線：已 ${this.pts.length} 點。點下一點（拖曳微調），或輸入長度、角度（負值＝反方向）。✓ 完成`,!!cur]:[cur?'拖曳游標微調，再點下一點或按 ＋ 確定':'多段線：點擊第一點',!!cur];},
+  hint(){return this.pts.length?[`多段線：已 ${this.pts.length} 點。點下一點（拖曳微調），或輸入長度、角度（負值＝反方向）。✓ 完成`,!!cur]:[cur?'拖曳游標微調，再點下一點確定':'多段線：點擊第一點',!!cur];},
   onPoint(p){this.pts.push(p);this.per=null;},
   extraBtns(){return this.perBtn().concat(this.pts.length>=2?[{t:'閉合',f:()=>{this.closed=true;this.finish();}}]:[]);},
   ok(){this.finish();},
@@ -465,11 +468,11 @@ function cmdWide(again){if(!again&&!askWide())return null;const C=!!st.wideC,mk=
   const btns=c=>[{t:`寬 ${st.wideW}m`,c:'mode',f:()=>{if(askWide()){refreshCmd();schedule();}}},...modeBtns([['p','多段線'],['c','圓']],C?'c':'p',k=>{st.wideC=k==='c';saveSettings();startCmd(cmdWide(true));})];
   const ghost=e=>{if(!e)return;ctx.save();ctx.globalAlpha=.5;drawTemp(e);ctx.restore();};// 畫的時候半透明，才看得到下面的圖好點下一點
   if(C)return pointsCmd({name:'wide',init(){kp.setMode('la');},extraBtns(){return btns();},
-    hint(){return this.pts.length?[`粗圓：點半徑上的一點，或輸入長度＝半徑。${cur?'半徑 '+fmt(dist(this.pts[0],cur.p)):''}`,true]:[`粗圓（寬 ${st.wideW}m）：點圓心`,!!cur];},
+    hint(){return this.pts.length?[`粗圓：${cur?'半徑 '+fmt(dist(this.pts[0],cur.p))+'　':''}點半徑上的一點，或輸入長度＝半徑`,true]:[`粗圓（寬 ${st.wideW}m）：點圓心`,!!cur];},
     onPoint(p){if(!this.pts.length){this.pts.push(p);return;}const e=ring(this.pts[0],p);if(e){snapshot();addEnt(e);saveDraw();}startCmd(cmdWide(true));},
     ok(){},preview(){if(this.pts.length&&cur){ghost(ring(this.pts[0],cur.p));previewPath(this.pts,cur.p,false,true);}}});
   return pointsCmd(perMix({name:'wide',init(){kp.setMode('la');},
-    hint(){return this.pts.length?[`粗多段線：已 ${this.pts.length} 點，點下一點。✓ 完成`,!!cur]:[cur?'拖曳游標微調，再點下一點或按 ＋ 確定':`粗多段線（寬 ${st.wideW}m）：點擊第一點`,!!cur];},
+    hint(){return this.pts.length?[`粗多段線：已 ${this.pts.length} 點，點下一點。✓ 完成`,!!cur]:[cur?'拖曳游標微調，再點下一點確定':`粗多段線（寬 ${st.wideW}m）：點擊第一點`,!!cur];},
     onPoint(p){const P=this.pts;if(!P.length||dist(P[P.length-1],p)>1e-9)P.push(p);this.per=null;},
     extraBtns(){return this.pts.length?[...(this.pts.length>=3?[{t:'閉合',f:()=>{this.closed=true;this.finish();}}]:[]),...this.perBtn(),btns()[0]]:btns();},
     ok(){this.finish();},
@@ -550,8 +553,8 @@ function cmdCircle(){const M=st.circM||'cen';return pointsCmd({name:'circle',
   init(){kp.setMode('la');},
   extraBtns(){return modeBtns([['cen','中心'],['2p','2P'],['3p','3P']],M,k=>{st.circM=k;saveSettings();startCmd(cmdCircle());});},
   hint(){const n=this.pts.length;
-    if(M==='cen')return n?[`圓：點半徑上的一點，或輸入長度＝半徑。${cur?'半徑 '+fmt(dist(this.pts[0],cur.p)):''}`,true]:['圓（中心）：點圓心',!!cur];
-    if(M==='2p')return n?[`圓：點直徑的另一端，或輸入長度＝直徑。${cur?'直徑 '+fmt(dist(this.pts[0],cur.p)):''}`,true]:['圓（2P）：點直徑的第一端',!!cur];
+    if(M==='cen')return n?[`圓：${cur?'半徑 '+fmt(dist(this.pts[0],cur.p))+'　':''}點半徑上的一點，或輸入長度＝半徑`,true]:['圓（中心）：點圓心',!!cur];
+    if(M==='2p')return n?[`圓：${cur?'直徑 '+fmt(dist(this.pts[0],cur.p))+'　':''}點直徑的另一端，或輸入長度＝直徑`,true]:['圓（2P）：點直徑的第一端',!!cur];
     return[['圓（3P）：點圓上第一點','圓（3P）：點圓上第二點','圓（3P）：點圓上第三點'][n]+(n===2&&cur&&this.tmp()?`　半徑 ${fmt(this.tmp().r)}`:''),!!cur];},
   tmp(){const P=this.pts,c=cur&&cur.p;if(!c)return null;
     if(M==='cen'&&P.length===1){const r=dist(P[0],c);return r>1e-9?{t:'circle',o:P[0],r}:null;}
@@ -601,8 +604,8 @@ function cmdPolygon(){const M=st.polyM||'i',N=st.polyN||4;return pointsCmd({name
   extraBtns(){return[{t:`${N}邊`,c:'mode',f:()=>{const v=askNum('邊數（3–1024）',N,3,1024);if(v){st.polyN=v;saveSettings();startCmd(cmdPolygon());}}},
     ...modeBtns([['i','內接'],['c','外切'],['e','邊']],M,k=>{st.polyM=k;saveSettings();startCmd(cmdPolygon());})];},
   hint(){const n=this.pts.length;
-    if(M==='e')return[n?`多邊形（邊）：點這條邊的第二點（多邊形在左側）${cur?'　邊長 '+fmt(dist(this.pts[0],cur.p)):''}`:'多邊形（邊）：點一條邊的第一點',!!cur];
-    return[n?`多邊形（${M==='i'?'內接於圓：點頂點':'外切於圓：點邊的中點'}），或輸入半徑${cur?'　半徑 '+fmt(dist(this.pts[0],cur.p)):''}`:`多邊形 ${N} 邊：點中心`,!!cur];},
+    if(M==='e')return[n?`多邊形：${cur?'邊長 '+fmt(dist(this.pts[0],cur.p))+'　':''}點這條邊的第二點（多邊形在左側）`:'多邊形（邊）：點一條邊的第一點',!!cur];
+    return[n?`多邊形：${cur?'半徑 '+fmt(dist(this.pts[0],cur.p))+'　':''}${M==='i'?'點頂點（內接）':'點邊的中點（外切）'}，或輸入半徑`:`多邊形 ${N} 邊：點中心`,!!cur];},
   verts(c){const P=this.pts;if(!P.length||!c)return null;return M==='e'?polyEdge(P[0],c,N):polyVerts(P[0],c,N,M);},
   onPoint(p){if(!this.pts.length){this.pts.push(p);return;}const v=this.verts(p);
     if(v){snapshot();addEnt({t:'pline',pts:v,closed:true});saveDraw();}startCmd(cmdPolygon());},
@@ -705,7 +708,6 @@ function cmdStake(){stakeSync();const S=st.stake||{};return pointsCmd({name:'sta
     if(Math.hypot(p[0]-st.stake.S[0],p[1]-st.stake.S[1])<1e-6){toast('後視不能跟測站同一點');return;}
     st.stake.B=p;st.stake.Bn=nm;this.stage='P';cur=null;kp.unlockAll();saveSettings();
     toast(`後視距離 ${Math.hypot(p[0]-st.stake.S[0],p[1]-st.stake.S[1]).toFixed(3)} m，後視歸零`,2500);refreshCmd();schedule();},
-  btnsBelow(){return true;},
   rowHint(){return this.stage!=='P'||!stakeShown()||!!this.del;},
   tapLive(sp){if(this.stage!=='P'||!cur)return;
     if(stakeShown()&&!this.del&&sp){const m=this.markAt(sp);if(m){cur=null;this.markTap(m);return;}
@@ -952,14 +954,14 @@ function cmdCoord(ll,pin,back){return pointsCmd({name:pin?'pin':ll?'ll':'xy',liv
   extraBtns(){return cur?[{t:'複製',f:()=>{const p=cur.p;let t;if(ll){const[la,lo]=tm2ll(p[0],p[1],st.lon0);t=`${dmsLL(la,'N','S')} ${dmsLL(lo,'E','W')}`;}else t=`${fmt(p[0])},${fmt(p[1])}`;
       (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('已複製：'+t)).catch(()=>toast(t,4000));}},
     ...(ll?[{t:'導航',f:()=>{const[la,lo]=tm2ll(cur.p[0],cur.p[1],st.lon0);openNav(la,lo);}},{t:'街景',f:()=>{const[la,lo]=tm2ll(cur.p[0],cur.p[1],st.lon0);openPano(la,lo);}}]:[]),
-    ...(pin?[{t:'地球',f:()=>{const[la,lo]=tm2ll(cur.p[0],cur.p[1],st.lon0);openEarth(la,lo);}},{t:'文字',f:()=>{openTextDlg(cur.p.slice());textCtx.after=()=>this.done();}},{t:'引線',f:()=>{const p=cur.p.slice(),b=this.back;startCmd(cmdLeader(p,b));}}]:[])].sort((a,b)=>{if(!pin)return 0;const r=t=>({街景:0,地球:1})[t]??2;return r(a.t)-r(b.t);}):[];},
+    ...(pin?[{t:'地球',f:()=>{const[la,lo]=tm2ll(cur.p[0],cur.p[1],st.lon0);openEarth(la,lo);}},{t:'文字',f:()=>{openTextDlg(cur.p.slice());textCtx.after=()=>this.done();}},{t:'引線',f:()=>{const p=cur.p.slice(),b=this.back;startCmd(cmdLeader(p,b));}}]:[])].sort((a,b)=>{if(!pin)return 0;const r=t=>({街景:0,地球:1})[t]??2;return r(a.t)-r(b.t);}):pin?[]:[{t:'複製',d:1},...(ll?[{t:'導航',d:1},{t:'街景',d:1}]:[])];},
   onPoint(){},done(){if(this.back==='pen')startCmd(cmdPen());else endCmd();},ok(){this.done();},cancel(){if(this.back==='pen'){startCmd(cmdPen());return false;}}
 });}
 
 /* ---- 選取物件的共用步驟 ---- */
 function selectStage(o){const x=o.extra||{};boxArm=false;return{kind:'select',name:x.name||o.name,filter:x.filter||o.filter,group:!!x.group,
-  extraBtns(){return[{t:boxArm?(st.boxLasso?'框選：圈範圍':'框選：拖曳畫框'):'框選',c:'mode'+(boxArm?' on':''),f:()=>{boxArm=!boxArm;refreshCmd();}},...(boxArm?[{t:st.boxLasso?'套索':'矩形',c:'mode'+(st.boxLasso?' on':''),f:()=>{st.boxLasso=!st.boxLasso;saveSettings();refreshCmd();}}]:[]),{t:st.lockBase?'底圖已鎖':'鎖定底圖',c:'mode'+(st.lockBase?' on':''),f:()=>{lockBaseToggle();refreshCmd();}},...(o.extraBtns?o.extraBtns():[])];},
-  hint:o.hint||function(){return[`${o.title}：點選要${o.verb}的物件${x.group?'（底圖也可以，圖塊會整個選起來）':''}（再點一次取消；按「框選」再拖曳可一次選一片：往右拉選框內的、往左拉碰到就選），選好按 ✓　已選 ${selCount()}`,selSet.size>0];},
+  extraBtns(){return[{t:boxArm?'框選中':'框選',c:'mode'+(boxArm?' on':''),f:()=>{boxArm=!boxArm;refreshCmd();}},...(boxArm?[{t:st.boxLasso?'套索':'矩形',c:'mode'+(st.boxLasso?' on':''),f:()=>{st.boxLasso=!st.boxLasso;saveSettings();refreshCmd();}}]:[]),{t:st.lockBase?'底圖已鎖':'鎖定底圖',c:'mode'+(st.lockBase?' on':''),f:()=>{lockBaseToggle();refreshCmd();}},...(o.extraBtns?o.extraBtns():[])];},
+  hint:o.hint||function(){return[`${o.title}：${boxArm?(st.boxLasso?'按住圈範圍':'拖曳畫框'):'點選物件'}，已選 ${selCount()}，選好按 ✓\n${x.group?'底圖也可以，圖塊會整個選起來。':''}再點一次取消。按「框選」再拖曳可一次選一片：往右拉選框內的、往左拉碰到就選`,selSet.size>0];},
   ok:o.ok||function(){if(!selSet.size){toast('還沒選物件');return;}o.next();}};}
 const ownOnly=e=>!e.imp;
 // 圖塊（從底圖複製來、帶 gb 的一組）裡的線不能單獨改：修剪、延伸、打斷、接合、夾點都擋（2026-11-23 使用者：除非進圖塊編輯，不然圖塊不能動）
@@ -1084,7 +1086,7 @@ function cmdMove(copy){
   return selectStage({title,verb:title,next(){
     const sel=[...selSet];
     startCmdKeep(pointsCmd({name:copy?'copy':'move',init(){kp.setMode('la');},
-      hint(){return this.pts.length?[`${title}：點目的點，或輸入距離、角度`+(copy?'（可連續複製，✓ 結束）':''),true]:[cur?`${title}：拖曳微調，再點一下或按 ＋ 確定基準點`:`${title}：點基準點`,!!cur];},
+      hint(){return this.pts.length?[`${title}：點目的點，或輸入距離、角度`+(copy?'（可連續複製，✓ 結束）':''),true]:[cur?`${title}：拖曳微調，再點一下確定基準點`:`${title}：點基準點`,!!cur];},
       onPoint(p){if(!this.pts.length){this.pts.push(p);return;}const b=this.pts[0],dx=p[0]-b[0],dy=p[1]-b[1];
         snapshot();if(copy){const gm=new Map();for(const e of sel){const c=ownCopy(e,gm);xform(c,q=>[q[0]+dx,q[1]+dy],0);st.ents.push(c);}}
         else for(const e of sel)xform(e,q=>[q[0]+dx,q[1]+dy],0);
@@ -1104,7 +1106,7 @@ function cmdRotate(){return selectStage({title:'旋轉',verb:'旋轉',next(){
   const angAt=(b,p)=>{const A=kp.num('A');if(A!=null)return rad(A)-(refA??0);return Math.atan2(p[1]-b[1],p[0]-b[0])-(refA??0);};
   const apply=a=>{snapshot();for(const e of sel)rotEnt(e,b0(),a);saveDraw();endCmd();toast('已旋轉');};let b0=()=>null;
   startCmdKeep(pointsCmd({name:'rot',init(){kp.setMode('xy');b0=()=>this.pts[0];},
-    hint(){if(!this.pts.length)return[cur?'旋轉：拖曳微調，再點一下或按 ＋ 確定旋轉中心':'旋轉：點旋轉中心',!!cur];
+    hint(){if(!this.pts.length)return[cur?'旋轉：拖曳微調，再點一下確定旋轉中心':'旋轉：點旋轉中心',!!cur];
       if(ref&&ref.length===0)return['旋轉（參考）：點參考第一點',!!cur];if(ref&&ref.length===1)return['旋轉（參考）：點參考第二點',!!cur];
       if(ref)return['旋轉（參考）：點新的方向點，或在「角度」輸入新方向的角度',true];
       return['旋轉：點一點決定角度，或在「角度」輸入旋轉度數（逆時針為正）；要對齊就按「參考」',true];},
@@ -1131,7 +1133,7 @@ function mirEnt(e,p1,p2){const dx=p2[0]-p1[0],dy=p2[1]-p1[1],L=dx*dx+dy*dy;if(L<
 function cmdMirror(){return selectStage({title:'鏡射',verb:'鏡射',next(){
   const sel=[...selSet];let del=localStorage.getItem('mirDel')==='1';
   startCmdKeep(pointsCmd({name:'mirror',init(){kp.setMode('la');},
-    hint(){return this.pts.length?['鏡射：點鏡射線的第二點，或輸入距離、角度'+(del?'（會刪除原物件）':'（保留原物件）'),true]:[cur?'鏡射：拖曳微調，再點一下或按 ＋ 確定鏡射線第一點':'鏡射：點鏡射線的第一點',!!cur];},
+    hint(){return this.pts.length?['鏡射：點鏡射線的第二點，或輸入距離、角度'+(del?'（會刪除原物件）':'（保留原物件）'),true]:[cur?'鏡射：拖曳微調，再點一下確定鏡射線第一點':'鏡射：點鏡射線的第一點',!!cur];},
     extraBtns(){return[{t:del?'刪除原物件':'保留原物件',c:'mode'+(del?' on':''),f:()=>{del=!del;localStorage.setItem('mirDel',del?'1':'0');refreshCmd();}}];},
     onPoint(p){if(!this.pts.length){this.pts.push(p);return;}const a=this.pts[0];if(dist(a,p)<1e-6){toast('兩點太近');return;}
       snapshot();const gm=new Map();for(const e of sel){if(del){mirEnt(e,a,p);}else{const c=ownCopy(e,gm);mirEnt(c,a,p);st.ents.push(c);}}
@@ -1148,7 +1150,7 @@ function cmdScale(){return selectStage({title:'縮放',verb:'縮放',next(){
   const facAt=p=>{if(refL){const D=kp.num('D');return D!=null?D/refL:dist(B,p)/refL;}const K=kp.num('K');return K!=null?K:null;};
   const apply=k=>{if(!(k>0)){toast('比例要大於 0');return;}snapshot();for(const e of sel)scaleEnt(e,B,k);saveDraw();endCmd();toast(`已縮放 ×${+k.toFixed(4)}`);};
   startCmdKeep(pointsCmd({name:'scale',init(){kp.setMode('xy');},
-    hint(){if(!B)return[cur?'縮放：拖曳微調，再點一下或按 ＋ 確定基準點':'縮放：點基準點（縮放時這一點不動，圖塊通常點插入點）',!!cur];
+    hint(){if(!B)return[cur?'縮放：拖曳微調，再點一下確定基準點':'縮放：點基準點（縮放時這一點不動，圖塊通常點插入點）',!!cur];
       if(ref&&ref.length===0)return['縮放（參考）：點參考第一點',!!cur];if(ref&&ref.length===1)return['縮放（參考）：點參考第二點（量出原長度）',!!cur];
       if(ref)return[`縮放（參考）：原長 ${fmt(refL)}，點新長度的點，或在「距離」輸入新長度`,true];
       return['縮放：在「比例」輸入倍數（2＝放大兩倍、0.5＝一半）按 ✓；要用長度對就按「參考」',true];},
@@ -1483,7 +1485,7 @@ function cmdLength(e,g){const f=lenFix(e,g),L0=dist(f,g.p);return{kind:'dist',na
 function hideGripMenu(){const m=$('gripMenu');if(m)m.style.display='none';}
 // 圖塊的插入點夾點：拖＝整個圖塊移動（2026-11-23 使用者：圖塊原則上只能抓插入點）
 function blkMoveCmd(e,g){const G=st.ents.filter(x=>x.og===e.og);
-  return pointsCmd({name:'grip',hint(){return[cur?'移動圖塊：拖曳微調位置，再點一下或按 ＋ 確定':'移動圖塊：點新位置（插入點會放在那裡）',!!cur];},
+  return pointsCmd({name:'grip',hint(){return[cur?'移動圖塊：拖曳微調位置，再點一下確定':'移動圖塊：點新位置（插入點會放在那裡）',!!cur];},
     base(){return g.p;},
     onPoint(p){const dx=p[0]-g.p[0],dy=p[1]-g.p[1];if(Math.hypot(dx,dy)>1e-12){snapshot();for(const x of G)xform(x,q=>[q[0]+dx,q[1]+dy],0);saveDraw();}
       endCmd();selE=e;selGrpKey=null;setHint(baseHintText(),true);schedule();},
@@ -1513,7 +1515,7 @@ function gripCmd(e,g,base0){
 /* 修剪 / 延伸 */
 function cmdTrimExt(ext){
   const title=ext?'延伸':'修剪';
-  return selectStage({title,verb:'當邊界',hint(){return[`${title}：點選邊界線（底圖的線也可以），按 ✓。不選直接按 ✓＝畫面上全部都當邊界　已選 ${selSet.size}`,selSet.size>0];},
+  return selectStage({title,verb:'當邊界',hint(){return[`${title}：${boxArm?(st.boxLasso?'按住圈範圍':'拖曳畫框'):'點選邊界線'}，已選 ${selSet.size}，不選＝全部，按 ✓\n底圖的線也可以當邊界。不選直接按 ✓＝畫面上全部都當邊界`,selSet.size>0];},
     ok(){const bounds=selSet.size?[...selSet]:st.ents.filter(e=>ownShown(e)&&visible(e)).concat(visibleImp().filter(shown),nativeView(30000));startCmd(trimPick(ext,bounds));},extra:{name:ext?'extend':'trim'}});
 }
 function trimPick(ext,bounds){
@@ -1906,9 +1908,9 @@ function render(){
   const p=cur?cur.p:null;$('hintC').textContent=p?`X ${fmt(p[0])}\nY ${fmt(p[1])}`:'';
   placeSmallBar();
 }
-/** 區域檢查／小線段那條列：指令列、選取列開著時往下排，不要蓋住它們的按鈕 */
+/** 區域檢查／小線段那條列：選取列開著時往下排，不要蓋住它們的按鈕 */
 function placeSmallBar(){const b=$('smallBar');if(b.style.display==='none')return;let t=58;
-  for(const id of['cmdbar','selBar']){const e=$(id);if(e&&getComputedStyle(e).display!=='none'){const r=e.getBoundingClientRect();if(r.height&&r.top<140)t=Math.max(t,r.bottom+6);}}
+  for(const id of['selBar']){const e=$(id);if(e&&getComputedStyle(e).display!=='none'){const r=e.getBoundingClientRect();if(r.height&&r.top<140)t=Math.max(t,r.bottom+6);}}
   if(b.style.top!==t+'px')b.style.top=t+'px';}
 
 /* ---------- 指標事件 ---------- */
@@ -2409,7 +2411,9 @@ const FRAME_RE=/圖框|^a?9010101/;
    畫在底圖最下層：App 交給原生（CadNative.setGrid），網頁版在底圖快取一開始先畫。只有選的圖幅的幾十條線，不會卡。 */
 let gridSegs=[],gridSig='';const GRID_COL='#505050';// 2026-11-30 使用者：ACI 251（80,80,80）；舊圖是 252，方格線要比舊圖暗一階
 // 分幅線要亮（使用者 2026-12-27）：比舊圖灰（132）亮、比圖框白線暗一點；白底時反過來用深灰。100×100 方格線不變
-const gridCol=()=>st.gridMode==='q'?(st.bg==='white'?'#606060':'#c8c8c8'):GRID_COL;
+// 可以自己選（使用者 2026-12-27）：st.qCol＝''（亮灰，白底自動換深灰）或 #rrggbb，只管分幅線
+const Q_COLS=[['','亮灰'],['#ff9a3c','橘'],['#ffe14d','黃'],['#2fd6b5','青綠'],['#4fa8ff','藍'],['#ff6ad5','粉紅']];
+const gridCol=()=>st.gridMode==='q'?(st.qCol||(st.bg==='white'?'#606060':'#c8c8c8')):GRID_COL;
 function gridBuild(){const S=[];if(!st.gridMode)return S;let F=sheetBoxes();if(!F.length&&st.gridMode==='q')F=sheetFrames();// 分幅線：沒選圖幅＝全部圖框都畫（一幅才兩條線）
   for(const f of F){const[x0,y0,x1,y1]=f.b;
     if(st.gridMode==='q'){const cx=(x0+x1)/2,cy=(y0+y1)/2;S.push(cx,y0,cx,y1,x0,cy,x1,cy);continue;}
@@ -2662,7 +2666,9 @@ function drawSmall(){updSelBar();if(smallMarks&&smallKey!==impName){smallMarks=n
 $('edgeTol').onchange=()=>{const v=parseFloat($('edgeTol').value);if(v>0&&v<=1){st.edgeTol=v;saveSettings();}else $('edgeTol').value=edgeTolV();};
 $('areaTol').onchange=()=>{const v=parseFloat($('areaTol').value);if(v>0&&v<=1){st.areaTol=v;saveSettings();}else $('areaTol').value=areaTolV();};
 function updChk(){const b=$('newOnly');if(b){b.textContent='只看新圖相關：'+(st.newOnly?'開':'關');b.classList.toggle('on',!!st.newOnly);}
-  {const q=$('qGrid'),on=st.gridMode==='q';q.textContent='分幅線：'+(on?'開':'關');q.classList.toggle('on',on);}
+  {const q=$('qGrid'),on=st.gridMode==='q';q.textContent='分幅線：'+(on?'開':'關');q.classList.toggle('on',on);
+   const C=$('qCols');for(const b of[...C.querySelectorAll('button')])b.remove();for(const[c,n]of Q_COLS){const b=document.createElement('button'),sel=(st.qCol||'')===c;b.title=n;b.style.cssText=`flex:1 1 0;min-width:0;height:34px;padding:0;border-radius:9px;background:${c||'#c8c8c8'};border:3px solid ${sel?'#fff':'transparent'};color:#15181c;font-weight:700`;b.textContent=sel?'✓':'';
+     b.onclick=()=>{st.qCol=c;saveSettings();updChk();gridSync();if(st.gridMode!=='q')toast('分幅線還沒打開',1500);};C.appendChild(b);}}
   if(document.activeElement!==$('newDist'))$('newDist').value=newDistV();}
 function chkApply(){if(smallMarks&&smallMarks[smallIdx]&&!markVis(smallMarks[smallIdx]))smallIdx=-1;if(smallMode==='area'){updSmallBar();schedule();}}
 $('chkBtn').onclick=()=>{updOldBtn();updChk();updSheetInfo();updAddrInfo();openSheet('chkSheet');};

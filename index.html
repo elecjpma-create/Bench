@@ -23,7 +23,6 @@ button{font-family:inherit;color:var(--text)}
 .fl button:disabled{opacity:.35}
 #topbar{top:8px;left:8px}
 #topbar button{width:min(42px,calc((100vw - 40px)/9))}
-#cmdbar{top:58px;right:8px;display:none}
 #smallBar{top:58px;left:8px;right:8px;display:none;align-items:center}
 #selBar{top:58px;right:8px;display:none}
 #gripMenu{display:none;flex-direction:column;padding:4px;gap:2px;z-index:30}
@@ -33,10 +32,6 @@ button{font-family:inherit;color:var(--text)}
 .lyhl{outline:2px solid #ffcc00;border-radius:6px;background:#ffcc0022}
 #smallTxt{font-size:13px;padding:2px 8px 6px;flex:1 1 100%;order:-1;min-width:0;line-height:1.3}/* 2026-11-30：窄手機 6 顆按鈕把訊息擠成一小欄，訊息改成自己一行在上面 */
 #smallBar{flex-wrap:wrap}#smallBar>button{flex:1 1 0}
-#cmdbar button{width:auto;min-width:44px;padding:0 10px;font-size:14px}
-#cmdbar .ok{background:var(--acc2)}
-#cmdbar .mode{font-size:13px;min-width:40px;padding:0 8px;opacity:.75}
-#cmdbar .mode.on{opacity:1;outline:2px solid var(--acc);outline-offset:-2px;background:var(--panel2)}
 #penbar{right:8px;top:58px;flex-direction:column;display:none}
 #penbar button{width:44px;height:44px}
 .dot{width:24px;height:24px;border-radius:50%;border:2px solid #fff3}
@@ -56,8 +51,15 @@ button{font-family:inherit;color:var(--text)}
 #hintT.full{display:block;-webkit-line-clamp:unset;max-height:45vh;overflow:auto;white-space:pre-line}
 #hintMore{display:none;flex:none;background:none;border:0;color:var(--muted);font-size:var(--hfs,13px);padding:0 4px;cursor:pointer}
 #hintT.big{font-size:calc(var(--hfs,13px)*1.55);font-weight:600;line-height:1.3;white-space:pre-line;font-variant-numeric:tabular-nums;letter-spacing:.3px}
-#hintRow{display:none;flex:1;gap:6px;overflow-x:auto;padding:2px 0}#hint.rowmode #hintRow{display:flex}#hint.rowmode #hintT,#hint.rowmode #hintC,#hint.rowmode #hintMore,#hint.rowmode #hintBtn{display:none}
-#hint.rowhint{flex-wrap:wrap}#hint.rowmode.rowhint #hintT{display:-webkit-box;flex-basis:100%}#hint.rowmode.rowhint #hintT.big{display:block}
+/* 指令中（rowmode，2026-12-27）：說明縮成一行（點一下展開），下面一排指令按鈕；鍵盤沒開時右邊固定 ✗ ✓ */
+#hint.rowmode{flex-wrap:wrap;row-gap:3px}#hint.rowmode #hintC{display:none}
+#hint.rowmode #hintT{flex:1 1 0;min-width:0;-webkit-line-clamp:1;white-space:pre-line}#hint.rowmode #hintT.big{display:block}
+#hint.rowmode.nohint #hintT,#hint.rowmode.nohint #hintMore{display:none!important}
+#hintBar{display:none;flex:1 1 100%;min-width:0;align-items:center;gap:6px;min-height:42px}#hint.rowmode #hintBar{display:flex}
+#hintRow{display:flex;flex:1 1 0;min-width:0;gap:6px;overflow-x:auto;padding:2px 0}#hintRow.wrap{flex-wrap:wrap}
+#hintOk{display:flex;flex:none;gap:6px;align-self:flex-end;padding:2px 0}#hintOk:empty{display:none}
+#hintOk button{border:0;border-radius:9px;height:38px;min-width:52px;font-size:16px;background:#84504f}#hintOk button.ok{min-width:88px;background:var(--acc2)}
+#hintRow button:disabled{opacity:.35}
 #hintRow button{flex:0 0 auto;min-width:44px;height:38px;padding:0 12px;font-size:14px;white-space:nowrap;border:0;border-radius:9px;background:rgba(255,255,255,.06)}#hintRow button.on{background:var(--acc2)}
 #hintC{font-size:calc(var(--hfs,13px)*.85);font-variant-numeric:tabular-nums;white-space:pre;text-align:right;color:var(--muted)}
 #hintBtn{display:none;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:4px 10px;font-size:13px}
@@ -167,7 +169,6 @@ button{font-family:inherit;color:var(--text)}
       <button id="tOrtho" title="正交"></button>
       <button id="tSet" title="設定"></button>
     </div>
-    <div id="cmdbar" class="fl"></div>
     <div id="gripMenu" class="fl"></div>
     <div id="selBar" class="fl"><button id="selRep" style="display:none" title="重複指令">↻</button><button id="selBox">框選</button><button id="selLasso" style="display:none">矩形</button><button id="selLock">鎖定底圖</button><button id="selClr">清除</button><button id="selTh" style="display:none">字高</button><button id="selOff">關此圖層</button><button id="selList">圖層列表</button></div>
     <div id="smallBar" class="fl"><button id="smPrev">◀</button><button id="smNext">▶</button><span id="smallTxt"></span><button id="smOk" title="已確認">✓</button><button id="smBox" title="框選確認（只框區域檢查的標記）">框</button><button id="smFill" title="填色：點一個區域上色">🪣</button><button id="smList" title="檢查結果分類">☰</button><button id="smOff">✕</button></div>
@@ -175,7 +176,7 @@ button{font-family:inherit;color:var(--text)}
     <div id="penW" class="fl"><div class="pwh"><span>手寫粗細</span><b id="penWv"></b></div><input type="range" id="penWr" min="0.5" max="20" step="0.5"><div class="pwp"><div id="penWp"></div></div><div class="pwq"><button data-w="1">1</button><button data-w="2">2</button><button data-w="3">3</button><button data-w="5">5</button><button data-w="8">8</button><button data-w="12">12</button></div></div>
   </div>
   <div id="bottom">
-    <div id="hint"><div id="hintT"></div><div id="hintRow"></div><button id="hintMore">▾</button><button id="hintBtn"></button><div id="hintC"></div></div>
+    <div id="hint"><div id="hintT"></div><button id="hintMore">▾</button><button id="hintBtn"></button><div id="hintC"></div><div id="hintBar"><div id="hintRow"></div><div id="hintOk"></div></div></div>
     <div id="keypad">
       <div id="kfields"></div>
       <div id="kkeys"></div>
@@ -321,6 +322,7 @@ button{font-family:inherit;color:var(--text)}
     <div class="row2" style="margin-bottom:6px;align-items:center"><span class="small" style="flex:none">接邊差距小於</span><input type="number" id="edgeTol" step="0.001" min="0.001" max="1" value="0.001" inputmode="decimal" style="width:80px;flex:none"><span class="small" style="flex:none">公尺才算接上</span></div>
     <div class="small" style="margin-bottom:10px">只用在圖框上：兩幅在框上的接點（舊圖沿框封口拿掉後的斷點、線碰到圖框處）差超過這個就報接不上／錯開，不被上面的差距順手接起來。改了要重跑區域檢查。</div>
     <button class="big" id="qGrid">分幅線：關</button>
+    <div id="qCols" class="row2" style="margin:8px 0 6px;align-items:center;gap:8px"><span class="small" style="flex:none">線的顏色</span></div>
     <div class="small" style="margin-bottom:8px">每幅中間畫十字線分成四張（左下 1、左上 2、右上 3、右下 4）。選了圖幅只畫選的，沒選就全部圖框都畫。</div>
     <button class="big" id="newOnly">只看新圖相關：關</button>
     <div class="row2" style="margin:8px 0 6px;align-items:center"><span class="small" style="flex:none">新圖線或註記</span><input type="number" id="newDist" step="1" min="0" max="100" value="20" inputmode="decimal" style="width:80px;flex:none"><span class="small" style="flex:none">公尺內的問題才顯示</span></div>
@@ -399,9 +401,9 @@ button{font-family:inherit;color:var(--text)}
 <div id="saveBar"><div id="saveMsg"></div><div class="row2 eq"><button id="saveRetry">再存一次</button><button id="saveExp">匯出 DXF</button></div></div>
 
 <script src="native-shim.js"></script>
-<script src="js/store.js?v=1.2.7"></script>
-<script src="js/core.js?v=1.2.7"></script>
-<script src="js/area.js?v=1.2.7"></script>
-<script src="js/app.js?v=1.2.7"></script>
+<script src="js/store.js?v=1.2.8"></script>
+<script src="js/core.js?v=1.2.8"></script>
+<script src="js/area.js?v=1.2.8"></script>
+<script src="js/app.js?v=1.2.8"></script>
 </body>
 </html>
