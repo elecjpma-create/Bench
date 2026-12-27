@@ -75,6 +75,7 @@ const IC={
   wc:'<circle cx="8" cy="5" r="1.8"/><circle cx="16" cy="5" r="1.8"/><path d="M6 9h4l-1 6v5M8 15v5M14 9h4l2 7h-8l2-7M15 16v4M17 16v4"/>',
   grid:'<path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/>',
   chkset:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  wide:'<path d="M4 18l6-9 5 5 5-8" stroke-width="4.5"/>',
   ldr:'<path d="M4 20l7-8h9"/><path d="M13 8h7M13 5h5"/>',
   area:'<path d="M4 18l3-12 13 3-3 10z"/><path d="M9 13h5" stroke-dasharray="2 2"/>',
   polar:'<circle cx="6" cy="18" r="2"/><path d="M6 18L19 6M6 18h14"/><path d="M12 18a6 6 0 00-1.8-4.2"/><circle cx="19" cy="6" r="1.5"/>',
@@ -216,7 +217,10 @@ function pickEnt(w,filter){
   if(oi){let top=-1;for(const[d,e]of own)if(d<=od+6/st.view.s){const i=st.ents.indexOf(e);if(i>top){top=i;oi=e;}}}
   // 自己畫的線在最上層（2026-11-20）：和底圖重疊時，自己的線只要不比底圖遠 6 像素以上就選自己的
   if(oi&&od<=bd+6/st.view.s)return oi;
-  return bi||oi;
+  if(bi||oi)return bi||oi;
+  // 粗多段線：旁邊沒有別的線時，點在色帶裡就算
+  for(let i=st.ents.length-1;i>=0;i--){const e=st.ents[i];if(isWide(e)&&ownShown(e)&&(!filter||filter(e))&&hitDist(e,w)<=e.w/2)return e;}
+  return null;
 }
 
 /* ---------- 復原與儲存 ---------- */
@@ -227,11 +231,10 @@ function snapshot(){undoS.push(undoPack());if(undoS.length>200)undoS.shift();red
 function doUndo(){if(cmd&&cmd.pts&&cmd.pts.length){cmdUndoPt();return;}if(!undoS.length)return;redoS.push(undoPack());undoApply(undoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
 function doRedo(){if(!redoS.length)return;undoS.push(undoPack());undoApply(redoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
 function addEnt(e){e.ly=e.ly||st.cur;st.ents.push(e);}
-/* 線粗（使用者 2026-12-27：圈範圍時想畫粗一點，不影響前面畫的）：st.lw＝之後畫的線粗（螢幕像素，拉遠拉近一樣粗），畫的當下記在物件上 e.lw（1 不記）。
-   只有多段線、直線、圓、弧、雲形線、多邊形；標註維持 1（使用者「細點好」），手寫用自己的筆粗 */
-const LW_CMD=new Set(['pline','line','circle','arc','spline','polygon']),LW_LIST=[1,2,3,5,8,12];
-const lwNow=()=>{const v=+st.lw;return v>0?v:1;};const lwCmd=()=>cmd&&LW_CMD.has(cmd.name)?lwNow():1;
-function addDrawn(e){const w=lwNow();if(w!==1)e.lw=w;addEnt(e);}
+/* 粗多段線（使用者 2026-12-27：圈範圍用，繪製前先輸入整體寬度，寬度不設上限，像 donut；取代 1.2.6 的「線粗」設定）：
+   t:'pline' 加 w＝寬度（公尺，跟著圖縮放），畫面上最細 3 像素；一律實線、墊在底圖最下層（App 要有 CadNative.setWide 的 APK，沒有就先畫在底圖上面）。
+   DXF 用聚合線寬度（群碼 40／41），排在最前面。1.2.6 畫的 e.lw（螢幕像素）照樣顯示，不再產生新的 */
+const isWide=e=>!e.imp&&e.t==='pline'&&e.w>0;
 let saveT=0,saveDT=0;
 function saveSettings(){clearTimeout(saveT);saveT=setTimeout(saveSetNow,250);}
 function saveSetNow(){clearTimeout(saveT);saveT=0;const o=Object.assign({},st);delete o.ents;DS.lsSet('simplecad.v2',JSON.stringify(o),'設定');DS.lsSet('simplecad.lts',JSON.stringify(lts.filter(l=>l.src)),'線型');}
@@ -451,16 +454,46 @@ function cmdPline(){return pointsCmd(perMix({name:'pline',
   onPoint(p){this.pts.push(p);this.per=null;},
   extraBtns(){return this.perBtn().concat(this.pts.length>=2?[{t:'閉合',f:()=>{this.closed=true;this.finish();}}]:[]);},
   ok(){this.finish();},
-  finish(){if(this.pts.length>=2){snapshot();addDrawn({t:'pline',pts:this.pts.map(p=>p.slice()),closed:!!this.closed});saveDraw();toast('已畫好多段線');}
+  finish(){if(this.pts.length>=2){snapshot();addEnt({t:'pline',pts:this.pts.map(p=>p.slice()),closed:!!this.closed});saveDraw();toast('已畫好多段線');}
     startCmd(cmdPline());},
   preview(){this.perDraw();previewPath(this.pts,cur&&cur.p,this.closed);}
 }));}
+/* 粗多段線、粗圓（donut）：從繪製點進來先問寬度，畫完接著畫不再問 */
+function askWide(){const r=window.prompt('粗多段線寬度（公尺）',String(st.wideW||1));if(r==null)return false;const n=parseFloat(r);if(!(n>0)||!isFinite(n)){toast('寬度要大於 0');return false;}st.wideW=n;saveSettings();return true;}
+function cmdWide(again){if(!again&&!askWide())return null;const C=!!st.wideC,mk=o=>Object.assign({t:'pline',lt:'CONTINUOUS',w:st.wideW},o);
+  const ring=(o,p)=>{const r=dist(o,p);return r>1e-9?plBuild(mk({av:[[o[0]-r,o[1]],[o[0]+r,o[1]]],bu:[1,1],closed:true})):null;};
+  const btns=c=>[{t:`寬 ${st.wideW}m`,c:'mode',f:()=>{if(askWide()){refreshCmd();schedule();}}},...modeBtns([['p','多段線'],['c','圓']],C?'c':'p',k=>{st.wideC=k==='c';saveSettings();startCmd(cmdWide(true));})];
+  const ghost=e=>{if(!e)return;ctx.save();ctx.globalAlpha=.5;drawTemp(e);ctx.restore();};// 畫的時候半透明，才看得到下面的圖好點下一點
+  if(C)return pointsCmd({name:'wide',init(){kp.setMode('la');},extraBtns(){return btns();},
+    hint(){return this.pts.length?[`粗圓：點半徑上的一點，或輸入長度＝半徑。${cur?'半徑 '+fmt(dist(this.pts[0],cur.p)):''}`,true]:[`粗圓（寬 ${st.wideW}m）：點圓心`,!!cur];},
+    onPoint(p){if(!this.pts.length){this.pts.push(p);return;}const e=ring(this.pts[0],p);if(e){snapshot();addEnt(e);saveDraw();}startCmd(cmdWide(true));},
+    ok(){},preview(){if(this.pts.length&&cur){ghost(ring(this.pts[0],cur.p));previewPath(this.pts,cur.p,false,true);}}});
+  return pointsCmd(perMix({name:'wide',init(){kp.setMode('la');},
+    hint(){return this.pts.length?[`粗多段線：已 ${this.pts.length} 點，點下一點。✓ 完成`,!!cur]:[cur?'拖曳游標微調，再點下一點或按 ＋ 確定':`粗多段線（寬 ${st.wideW}m）：點擊第一點`,!!cur];},
+    onPoint(p){const P=this.pts;if(!P.length||dist(P[P.length-1],p)>1e-9)P.push(p);this.per=null;},
+    extraBtns(){return this.pts.length?[...(this.pts.length>=3?[{t:'閉合',f:()=>{this.closed=true;this.finish();}}]:[]),...this.perBtn(),btns()[0]]:btns();},
+    ok(){this.finish();},
+    finish(){if(this.pts.length>=2){snapshot();addEnt(mk({pts:this.pts.map(p=>p.slice()),closed:!!this.closed}));saveDraw();toast('已畫好粗多段線');}startCmd(cmdWide(true));},
+    preview(){const P=this.pts.concat(cur?[cur.p]:[]);if(P.length>1)ghost(mk({pts:P,closed:false}));this.perDraw();previewPath(this.pts,cur&&cur.p,false,true);}
+  }));}
+/* 粗多段線交給原生畫在底圖下面：每個頂點 x,y,偏移方向x,y（單位＝半寬）,半寬,顏色 0xRRGGBB，三個一組。最細幾像素由原生依比例算 */
+const WIDE_MIN=3,WIDE_MITER=4;let wideSig='',wideNat=false;
+function wideTris(e,rgb,out){const P=e.pts.filter((p,i,a)=>!i||dist(p,a[i-1])>1e-9);if(e.closed&&P.length>2&&dist(P[0],P[P.length-1])<=1e-9)P.pop();const n=P.length;if(n<2)return;
+  const h=e.w/2,cl=e.closed&&n>2,m=cl?n:n-1,N=[];const v=(p,x,y)=>out.push(p[0],p[1],x,y,h,rgb);
+  for(let i=0;i<m;i++){const a=P[i],b=P[(i+1)%n],L=dist(a,b),x=-(b[1]-a[1])/L,y=(b[0]-a[0])/L;N.push([x,y]);v(a,x,y);v(a,-x,-y);v(b,x,y);v(b,x,y);v(a,-x,-y);v(b,-x,-y);}
+  for(let i=cl?0:1;i<m;i++){const p=P[i],u=N[(i-1+m)%m],w=N[i],cr=u[0]*w[1]-u[1]*w[0],d=1+u[0]*w[0]+u[1]*w[1];if(Math.abs(cr)<1e-9&&d>1)continue;const s=cr>0?-1:1;
+    v(p,0,0);v(p,s*u[0],s*u[1]);v(p,s*w[0],s*w[1]);
+    if(d>2/(WIDE_MITER*WIDE_MITER)){v(p,s*u[0],s*u[1]);v(p,s*(u[0]+w[0])/d,s*(u[1]+w[1])/d);v(p,s*w[0],s*w[1]);}}}
+function wideNative(L){// 回傳 true＝原生已經在底圖下面畫了，這裡不用畫
+  if(!nativeOn||typeof CadNative.setWide!=='function'){wideSig='';wideNat=false;return false;}
+  const sig=drawKey+'|'+DPR+L.map(e=>'|'+ownColor(e)+','+e.w+','+(e.closed?1:0)+','+e.pts.join(',')).join('');if(sig===wideSig)return wideNat;wideSig=sig;
+  const T=[];for(const e of L)wideTris(e,parseInt(ownColor(e).slice(1),16)||0,T);try{wideNat=CadNative.setWide(JSON.stringify(T),WIDE_MIN*DPR)===true;}catch(_){wideNat=false;}return wideNat;}
 /* 直線（連續） */
 function cmdLine(){return pointsCmd(perMix({name:'line',
   init(){kp.setMode('la');},
   extraBtns(){return this.perBtn();},
   hint(){return[this.pts.length?'直線：點下一點（可輸入長度、角度），✓ 結束':(cur?'拖曳微調，再點下一點':'直線：點擊第一點'),!!cur];},
-  onPoint(p){if(this.pts.length){const a=this.pts[this.pts.length-1];if(dist(a,p)>1e-9){snapshot();addDrawn({t:'line',a:a.slice(),b:p.slice()});saveDraw();}}this.pts.push(p);this.per=null;},
+  onPoint(p){if(this.pts.length){const a=this.pts[this.pts.length-1];if(dist(a,p)>1e-9){snapshot();addEnt({t:'line',a:a.slice(),b:p.slice()});saveDraw();}}this.pts.push(p);this.per=null;},
   ok(){startCmd(cmdLine());},
   preview(){this.perDraw();if(this.pts.length&&cur)previewPath([this.pts[this.pts.length-1]],cur.p);}
 }));}
@@ -530,7 +563,7 @@ function cmdCircle(){const M=st.circM||'cen';return pointsCmd({name:'circle',
     if(M==='cen'){const r=dist(P[0],P[1]);if(r>1e-9)e={t:'circle',o:P[0].slice(),r};}
     else if(M==='2p'){const r=dist(P[0],P[1])/2;if(r>1e-9)e={t:'circle',o:midp(P[0],P[1]),r};}
     else{const k=circ3(P[0],P[1],P[2]);if(k)e={t:'circle',o:k.o,r:k.r};else{toast('三點在同一直線上，畫不出圓');return;}}
-    if(e){snapshot();addDrawn(e);saveDraw();}startCmd(cmdCircle());},
+    if(e){snapshot();addEnt(e);saveDraw();}startCmd(cmdCircle());},
   ok(){},
   preview(){const t=this.tmp();if(t)drawTemp(t);if(this.pts.length&&cur)previewPath(this.pts,cur.p,false,true);}
 });}
@@ -545,7 +578,7 @@ function cmdArc(){const M=st.arcM||'3p';return pointsCmd({name:'arc',
     if(M==='3p')return arc3(P[0],P[1],c);const r=dist(P[0],P[1]);if(r<1e-9||dist(P[0],c)<1e-9)return null;return{t:'arc',o:P[0],r,a0:angOf(P[0],P[1]),a1:angOf(P[0],c)};},
   onPoint(p){if(this.pts.length<2){this.pts.push(p);return;}const keep=cur;cur={p};const e=this.tmp();cur=keep;
     if(!e){toast(M==='3p'?'三點在同一直線上，畫不出弧':'終點不能跟圓心重合');return;}
-    snapshot();addDrawn({t:'arc',o:e.o.slice(),r:e.r,a0:e.a0,a1:e.a1});saveDraw();startCmd(cmdArc());},
+    snapshot();addEnt({t:'arc',o:e.o.slice(),r:e.r,a0:e.a0,a1:e.a1});saveDraw();startCmd(cmdArc());},
   ok(){},
   preview(){const t=this.tmp();if(t)drawTemp(t);if(cur)previewPath(this.pts,cur.p,false,true);}
 });}
@@ -557,7 +590,7 @@ function cmdSpline(){return pointsCmd({name:'spline',
   extraBtns(){return this.pts.length>=3?[{t:'閉合',f:()=>{this.closed=true;this.finish();}}]:[];},
   ok(){this.finish();},
   finish(){const F=this.pts;if(F.length>=2){const s=splinePts(F,!!this.closed&&F.length>=3);snapshot();
-      addDrawn({t:'pline',pts:s.pts,kv:s.kv,closed:!!this.closed&&F.length>=3,spl:{fit:F.map(p=>p.slice())}});saveDraw();toast('已畫好雲形線');}
+      addEnt({t:'pline',pts:s.pts,kv:s.kv,closed:!!this.closed&&F.length>=3,spl:{fit:F.map(p=>p.slice())}});saveDraw();toast('已畫好雲形線');}
     startCmd(cmdSpline());},
   preview(){const F=this.pts.concat(cur?[cur.p]:[]);if(F.length>=2){const s=splinePts(F,false);drawTemp({t:'pline',pts:s.pts,closed:false});}
     for(const p of this.pts){const q=toS(p);ctx.fillStyle='#4fb3c8';ctx.fillRect(q[0]-2.5,q[1]-2.5,5,5);}}
@@ -572,7 +605,7 @@ function cmdPolygon(){const M=st.polyM||'i',N=st.polyN||4;return pointsCmd({name
     return[n?`多邊形（${M==='i'?'內接於圓：點頂點':'外切於圓：點邊的中點'}），或輸入半徑${cur?'　半徑 '+fmt(dist(this.pts[0],cur.p)):''}`:`多邊形 ${N} 邊：點中心`,!!cur];},
   verts(c){const P=this.pts;if(!P.length||!c)return null;return M==='e'?polyEdge(P[0],c,N):polyVerts(P[0],c,N,M);},
   onPoint(p){if(!this.pts.length){this.pts.push(p);return;}const v=this.verts(p);
-    if(v){snapshot();addDrawn({t:'pline',pts:v,closed:true});saveDraw();}startCmd(cmdPolygon());},
+    if(v){snapshot();addEnt({t:'pline',pts:v,closed:true});saveDraw();}startCmd(cmdPolygon());},
   ok(){},
   preview(){const v=this.verts(cur&&cur.p);if(v)drawTemp({t:'pline',pts:v,closed:true});if(this.pts.length&&cur)previewPath(this.pts,cur.p,false,true);}
 });}
@@ -1109,7 +1142,7 @@ function cmdMirror(){return selectStage({title:'鏡射',verb:'鏡射',next(){
   }));
 },extra:{name:'mirror',filter:ownOnly}});}
 /* 縮放：點基準點（不動的點），輸入比例；「參考」＝點兩點量出原長度，再點（或輸入）新長度 */
-function scaleEnt(e,b,k){xform(e,q=>[b[0]+(q[0]-b[0])*k,b[1]+(q[1]-b[1])*k],0);if(e.r)e.r*=k;if(e.h)e.h*=k;if(e.ls)e.ls*=k;if(e.gb){e.gb.sx*=k;e.gb.sy*=k;}}
+function scaleEnt(e,b,k){xform(e,q=>[b[0]+(q[0]-b[0])*k,b[1]+(q[1]-b[1])*k],0);if(e.r)e.r*=k;if(e.h)e.h*=k;if(e.ls)e.ls*=k;if(isWide(e))e.w*=k;if(e.gb){e.gb.sx*=k;e.gb.sy*=k;}}
 function cmdScale(){return selectStage({title:'縮放',verb:'縮放',next(){
   const sel=[...selSet];let ref=null,refL=null,B=null;
   const facAt=p=>{if(refL){const D=kp.num('D');return D!=null?D/refL:dist(B,p)/refL;}const K=kp.num('K');return K!=null?K:null;};
@@ -1237,7 +1270,7 @@ function cmdOffset(){return{kind:'pickObj',name:'offset',keypad:'d',src:null,mul
     return[`${this.multi?'多重偏移':'偏移'} ${ds}：點要偏移的那一側`,true];},
   onPick(e){if(!['line','pline','circle','arc'].includes(e.t)){toast('這種物件不能偏移');return;}
     this.src=e;this.side=null;selSet=new Set([e]);this.stage();refreshCmd();},
-  make(d,w,thr){const r=offsetEnt(this.src,d,w);if(!r)return false;snapshot();r.ly=st.cur;delete r.imp;if(this.src.lw)r.lw=this.src.lw;st.ents.push(r);saveDraw();if(!thr){st.lastOff=+d.toFixed(4);saveSettings();}this.n++;return true;},
+  make(d,w,thr){const r=offsetEnt(this.src,d,w);if(!r)return false;snapshot();r.ly=st.cur;delete r.imp;if(this.src.lw)r.lw=this.src.lw;if(isWide(this.src)&&r.t==='pline'){r.w=this.src.w;r.lt='CONTINUOUS';}st.ents.push(r);saveDraw();if(!thr){st.lastOff=+d.toFixed(4);saveSettings();}this.n++;return true;},
   done1(w){if(this.multi){this.side=w.slice();if(!this.thru)kp.clearFor('D');refreshCmd();return;}
     selSet.clear();this.src=null;this.side=null;this.stage();refreshCmd();},
   onSide(w){const d=this.dist();if(!d){toast('先輸入距離，或按「通過」改成點圖上的點');return;}if(this.make(d,w))this.done1(w);},
@@ -1599,10 +1632,10 @@ function fillPenW(){$('penWr').value=st.inkW;$('penWv').textContent=st.inkW;cons
 $('penWr').oninput=()=>{st.inkW=+$('penWr').value;fillPenW();saveSettings();buildPenBar();};
 
 /* ---------- 預覽繪圖 ---------- */
-function drawTemp(e,col){drawEnt(e,col||colorFor(aciHex(curLayer().ci)),e.t==='dim'?1:e.lw||lwCmd(),false,e.lt||curLayer().lt);}
+function drawTemp(e,col){drawEnt(e,col||colorFor(aciHex(curLayer().ci)),e.t==='dim'?1:e.lw||1,false,e.lt||curLayer().lt);}
 function previewPath(pts,cp,closed,thin,col){
   const P=pts.concat(cp?[cp]:[]);if(P.length<2)return;
-  ctx.strokeStyle=col||colorFor(aciHex(curLayer().ci));ctx.lineWidth=thin?1.2:Math.max(1.8,lwCmd());ctx.lineJoin='round';ctx.setLineDash(cp?[]:[]);ctx.beginPath();
+  ctx.strokeStyle=col||colorFor(aciHex(curLayer().ci));ctx.lineWidth=thin?1.2:1.8;ctx.setLineDash(cp?[]:[]);ctx.beginPath();
   P.forEach((p,i)=>{const q=toS(p);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});if(closed){const q=toS(P[0]);ctx.lineTo(q[0],q[1]);}ctx.stroke();
   if(cp&&pts.length){const a=toS(pts[pts.length-1]),b=toS(cp);ctx.setLineDash([5,4]);ctx.strokeStyle='#4fb3c8';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);
     const L=dist(pts[pts.length-1],cp);if(L>0){const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];let an=Math.atan2(b[1]-a[1],b[0]-a[0]);if(Math.cos(an)<0)an+=Math.PI;ctx.save();ctx.translate(m[0],m[1]);ctx.rotate(an);ctx.font='bold 14px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle='#4fb3c8';ctx.fillText(fmt(L),0,-6);ctx.restore();}}
@@ -1826,7 +1859,7 @@ async function nativeLoaded(m){
   const ents=T.map((t,ti)=>{const e={t:'text',imp:1,ti,p:t.p,h:t.h,rot:t.r,lines:String(t.t).split('\n'),ha:t.ha,y0:t.y0,ls:t.ls,wf:t.wf,vert:!!t.v,c:t.c,ly:t.l,font:t.f||'',big:t.b||''};if(t.g)e.g=t.g;e.bb=entBox(e);return e;});
   await openKey(m.key,m.name);
   buildGrid(ents);saveDrawNow();
-  imp=ents;grpIdx=null;insCache.clear();blkCache.clear();nCache.clear();nativeOn=true;nFit=m.fit;_nv='';
+  imp=ents;grpIdx=null;insCache.clear();blkCache.clear();nCache.clear();nativeOn=true;wideSig='';nFit=m.fit;_nv='';
   impLayers=m.layers.filter(l=>l.n>0).map(l=>({name:l.name,c:l.c,off:l.off,frozen:l.frozen,hidden:l.off||l.frozen,n:l.n}));
   offLy=new Set(impLayers.filter(l=>l.off&&!l.frozen).map(l=>l.name));frzLy=new Set(impLayers.filter(l=>l.frozen).map(l=>l.name));syncHid();
   if(Array.isArray(m.lts)&&m.lts.length){const usable=x=>x.els.filter(e=>e.k==='shape').every(e=>e.file&&findShape(e));
@@ -1855,8 +1888,9 @@ function render(){
   if(boxNow&&boxPath&&boxPath.length>1){ctx.save();ctx.fillStyle='rgba(70,130,255,.12)';ctx.strokeStyle='#4682ff';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(boxPath[0][0],boxPath[0][1]);for(const q of boxPath)ctx.lineTo(q[0],q[1]);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();}
   else if(boxNow){const[a,b]=boxNow,cr=b[0]<a[0];ctx.save();ctx.fillStyle=cr?'rgba(60,200,90,.12)':'rgba(70,130,255,.12)';ctx.strokeStyle=cr?'#3cc85a':'#4682ff';ctx.lineWidth=1.5;if(cr)ctx.setLineDash([6,4]);
     ctx.fillRect(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]));ctx.strokeRect(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]));ctx.restore();}
+  {const L=st.ents.filter(e=>isWide(e)&&ownShown(e));if(!wideNative(L))for(const e of L)if(visible(e))drawEnt(e,ownColor(e));}// 粗多段線在最下層
   drawBase();
-  for(const e of st.ents)if(ownShown(e)&&visible(e))drawEnt(e,ownColor(e),undefined,false,ownLt(e));
+  for(const e of st.ents)if(!isWide(e)&&ownShown(e)&&visible(e))drawEnt(e,ownColor(e),undefined,false,ownLt(e));
   drawSmall();drawTick();
   drawAddr();drawPark();drawWc();drawSheets();drawEf();
   drawLoc();drawFind();drawStakeKeep();
@@ -2037,7 +2071,7 @@ function onTap(sp){
 /* ---------- 底部工具列 ---------- */
 const TABS=[
   ['sel','選取',()=>{endCmd();closePanel();}],
-  ['draw','繪製',[['pen','手寫',cmdPen],['pline','多段線',cmdPline],['line','直線',cmdLine],['circle','圓',cmdCircle],['arc','弧',cmdArc],['spline','雲形線',cmdSpline],['polygon','多邊形',cmdPolygon],['text','文字',cmdText],['ldr','引線註記',()=>cmdLeader()],['dim','標註',cmdDim],['ins','插入圖塊',cmdInsert]]],
+  ['draw','繪製',[['pen','手寫',cmdPen],['pline','多段線',cmdPline],['wide','粗多段線',()=>cmdWide()],['line','直線',cmdLine],['circle','圓',cmdCircle],['arc','弧',cmdArc],['spline','雲形線',cmdSpline],['polygon','多邊形',cmdPolygon],['text','文字',cmdText],['ldr','引線註記',()=>cmdLeader()],['dim','標註',cmdDim],['ins','插入圖塊',cmdInsert]]],
   ['edit','編輯',[['move','移動',()=>cmdMove(false)],['copy','複製',()=>cmdMove(true)],['rot','旋轉',cmdRotate],['mirror','鏡射',cmdMirror],['scale','縮放',cmdScale],['offset','偏移',cmdOffset],['trim','修剪',()=>cmdTrimExt(false)],['extend','延伸',()=>cmdTrimExt(true)],['join','接合',cmdJoin],['brk','打斷',cmdBreak],['del','刪除',cmdDelete],['chly','改圖層',cmdChLayer],['cclip','複製到剪貼簿',cmdCopyClip],['pclip','原座標貼上',cmdPasteOrig]]],
   ['meas','測量',[['len','量長度',cmdMeasure],['xy','點坐標',()=>cmdCoord(false)],['ll','經緯度',()=>cmdCoord(true)],['stake','放樣',cmdStake],['area','測面積',cmdArea],['polar','光線法',cmdPolar]]],
   // 檢查（2026-11-30）：原本散在圖層表單、檢查設定、設定裡，交件前每份圖都要跑，獨立一個分頁；按鈕照舊叫原本的處理
@@ -2063,24 +2097,14 @@ function repeatCmd(){if(!lastCmd)return;const c=lastCmd.f();if(c)startCmd(c);upd
 function openPanel(k,items){
   tab=k;const p=$('panel');p.innerHTML='';
   for(const[ik,n,f]of items){const b=document.createElement('button');b.innerHTML=svg(ik)+`<span>${n}</span>`;b.onclick=()=>{closePanel();if(REP_TABS.includes(k))lastCmd={n,f};const c=f();if(c)startCmd(c);};p.appendChild(b);}
-  if(k==='draw')lwButton(p);
   p.style.display='grid';kp.hide();updateUI();
-}
-/** 繪製最後一格「線粗」：點了在下面展開一排，選了只影響之後畫的 */
-function lwButton(p){
-  const b=document.createElement('button'),row=document.createElement('div');row.className='lwrow';row.style.display='none';
-  const bar=w=>`<i style="height:${w}px"></i>`;
-  const fill=()=>{const w=lwNow();b.innerHTML=`<span class="lwic">${bar(w)}</span><span>線粗 ${w}</span>`;
-    row.innerHTML='';for(const v of LW_LIST){const x=document.createElement('button');x.className=v===w?'on':'';x.innerHTML=`<span class="lwic">${bar(v)}</span><span>${v}</span>`;
-      x.onclick=()=>{st.lw=v;saveSettings();fill();toast(v===1?'線粗 1（一般）':`線粗 ${v}：之後畫的才會變`,2200);};row.appendChild(x);}};
-  b.onclick=()=>{row.style.display=row.style.display==='none'?'flex':'none';};fill();p.append(b,row);
 }
 // 分頁列：小手機排不下時可以左右滑，右邊（或左邊）還有分頁就在邊緣淡出提示
 function tabsFade(){const t=$('tabs');if(!t)return;const r=t.scrollWidth-t.clientWidth-t.scrollLeft>2,l=t.scrollLeft>2;t.classList.toggle('mr',r);t.classList.toggle('ml',l);}
 addEventListener('resize',()=>tabsFade());
 function closePanel(){tab=null;$('panel').style.display='none';if(cmd&&cmd.keypad&&!kp.hidden)kp.show();updateUI();}
 function updateUI(){
-  const active=cmd?{pline:'draw',line:'draw',circle:'draw',arc:'draw',spline:'draw',polygon:'draw',text:'draw',textalign:'draw',leader:'draw',marea:'meas',polar:'meas',stake:'meas',move:'edit',copy:'edit',rot:'edit',offset:'edit',dim:'draw',trim:'edit',extend:'edit',join:'edit',brk:'edit',copyclip:'edit',grip:'sel',del:'edit',chly:'edit',mlen:'meas',xy:'meas',ll:'meas',pen:'draw'}[cmd.name]:'sel';
+  const active=cmd?{pline:'draw',wide:'draw',line:'draw',circle:'draw',arc:'draw',spline:'draw',polygon:'draw',text:'draw',textalign:'draw',leader:'draw',marea:'meas',polar:'meas',stake:'meas',move:'edit',copy:'edit',rot:'edit',offset:'edit',dim:'draw',trim:'edit',extend:'edit',join:'edit',brk:'edit',copyclip:'edit',grip:'sel',del:'edit',chly:'edit',mlen:'meas',xy:'meas',ll:'meas',pen:'draw'}[cmd.name]:'sel';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',(tab||active)===b.dataset.k));
   $('tSnap').classList.toggle('on',st.snap);$('tOrtho').classList.toggle('on',st.ortho);
   $('tUndo').disabled=!undoS.length&&!(cmd&&cmd.pts&&cmd.pts.length);$('tRedo').disabled=!redoS.length;
@@ -3346,7 +3370,7 @@ function encDxf(s){let o='';for(const ch of String(s)){const c=ch.codePointAt(0)
 const nf=v=>{const s=(+v).toFixed(6);return s.replace(/\.?0+$/,'')||'0';};
 function buildDXF(only){
   const o=[];const w=(c,v)=>{o.push(String(c).padStart(3,' '));o.push(String(v));};
-  const ents=(only||st.ents).filter(e=>['line','pline','ink','circle','arc','text','dim','point','fill'].includes(e.t));
+  const ents=(only||st.ents).filter(e=>['line','pline','ink','circle','arc','text','dim','point','fill'].includes(e.t)).sort((a,b)=>isWide(b)-isWide(a));// 粗多段線排最前面＝CAD 裡在最下層
   const used=new Set(['CONTINUOUS']);for(const L of st.layers)used.add((L.lt||'CONTINUOUS').toUpperCase());for(const e of ents)if(e.lt)used.add(e.lt.toUpperCase());
   // 2026-12-02：存檔的範圍寫進檔頭和 *ACTIVE 視窗，電腦用 CAD 打開就直接看到畫的東西（不用再 ZOOM E）
   let X0=Infinity,Y0=Infinity,X1=-Infinity,Y1=-Infinity;for(const e of ents){let b=null;try{b=entBox(e);}catch(_){}if(!b||!b.every(isFinite))continue;if(b[0]<X0)X0=b[0];if(b[1]<Y0)Y0=b[1];if(b[2]>X1)X1=b[2];if(b[3]>Y1)Y1=b[3];}
@@ -3385,9 +3409,10 @@ function buildDXF(only){
   for(const B of blk){w(0,'BLOCK');w(8,'0');w(2,encDxf(B.nm));w(70,0);w(10,0);w(20,0);w(30,0);w(3,encDxf(B.nm));OX=B.ins[0];OY=B.ins[1];BL=!!B.bl;for(const e of B.L)wEnt(e);BL=false;OX=OY=0;w(0,'ENDBLK');w(8,'0');}
   w(0,'ENDSEC');
   w(0,'SECTION');w(2,'ENTITIES');
+  for(const e of ents)if(!e.og&&isWide(e))wEnt(e);
   for(const I of ins){w(0,'INSERT');w(8,encDxf(I.ly));w(2,encDxf(I.nm));pt(10,I.p);
     if(I.gb){if(I.gb.sx!==1)w(41,nf(I.gb.sx));if(I.gb.sy!==1)w(42,nf(I.gb.sy));if(I.gb.r)w(50,nf(normA(deg(I.gb.r))));if(I.gb.ez<0){w(210,0);w(220,0);w(230,-1);}}}
-  for(const e of ents)if(!e.og)wEnt(e);
+  for(const e of ents)if(!e.og&&!isWide(e))wEnt(e);
   w(0,'ENDSEC');w(0,'EOF');
   return o.join('\r\n')+'\r\n';
   function wEnt(e){
@@ -3395,9 +3420,9 @@ function buildDXF(only){
       case'line':head('LINE',e);pt(10,e.a);pt(11,e.b);break;
       case'dim':{const g=dimPrims(e);if(!g)break;for(const[p,q]of g.S){head('LINE',e);pt(10,p);pt(11,q);}
         head('TEXT',e);pt(10,g.tp);w(40,nf(g.h));w(1,g.txt);w(50,nf(normA(deg(g.ang))));w(7,'STANDARD');w(72,1);pt(11,g.tp);break;}
-      case'pline':case'ink':head('POLYLINE',e);w(66,1);pt(10,[OX,OY]);w(70,(e.closed?1:0)|128);// 128＝線型連續產生（同 PLINEGEN＝1；2026-12-02 使用者：不然 CAD 每個頂點線型重新起頭）
-        if(e.av)e.av.forEach((p,i)=>{w(0,'VERTEX');w(8,lyN(e));pt(10,p);if(e.bu&&e.bu[i])w(42,nf(e.bu[i]));w(70,0);});
-        else for(const p of e.pts){w(0,'VERTEX');w(8,lyN(e));pt(10,p);w(70,0);}w(0,'SEQEND');w(8,lyN(e));break;
+      case'pline':case'ink':head('POLYLINE',e);w(66,1);pt(10,[OX,OY]);w(70,(e.closed?1:0)|128);const pw=()=>{if(isWide(e)){w(40,nf(e.w));w(41,nf(e.w));}};pw();// 128＝線型連續產生（同 PLINEGEN＝1；2026-12-02 使用者：不然 CAD 每個頂點線型重新起頭）
+        if(e.av)e.av.forEach((p,i)=>{w(0,'VERTEX');w(8,lyN(e));pt(10,p);pw();if(e.bu&&e.bu[i])w(42,nf(e.bu[i]));w(70,0);});
+        else for(const p of e.pts){w(0,'VERTEX');w(8,lyN(e));pt(10,p);pw();w(70,0);}w(0,'SEQEND');w(8,lyN(e));break;
       case'circle':head('CIRCLE',e);pt(10,e.o);w(40,nf(e.r));break;
       case'arc':head('ARC',e);pt(10,e.o);w(40,nf(e.r));w(50,nf(normA(deg(e.a0))));w(51,nf(normA(deg(e.a1))));break;
       case'text':e.lines.forEach((ln,i)=>{head('TEXT',e);const off=(e.y0||0)+i*(e.ls||e.h*1.667),r=e.rot||0,p=[e.p[0]+Math.sin(r)*off,e.p[1]-Math.cos(r)*off];pt(10,p);w(40,nf(e.h));w(1,encDxf(ln));w(50,nf(normA(deg(r))));if(e.wf&&e.wf!==1)w(41,nf(e.wf));w(7,'STANDARD');if(e.ha){w(72,e.ha);pt(11,p);}});break;

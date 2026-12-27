@@ -296,7 +296,7 @@ function strokeLT(pts,lt,k,color){
 /* ---------- 物件繪製 ---------- */
 function circlePts(o,r){const s=st.view.s,n=Math.max(36,Math.min(720,Math.ceil(r*s*0.6)));const pts=[];for(let i=0;i<=n;i++){const t=i/n*Math.PI*2;pts.push(toS([o[0]+r*Math.cos(t),o[1]+r*Math.sin(t)]));}return pts;}
 function arcSPts(e){const sw=sweepOf(e.a0,e.a1),n=Math.max(8,Math.min(720,Math.ceil(e.r*st.view.s*sw*0.1)));const pts=[];for(let i=0;i<=n;i++){const t=e.a0+sw*i/n;pts.push(toS([e.o[0]+e.r*Math.cos(t),e.o[1]+e.r*Math.sin(t)]));}return pts;}
-function visible(e){const b=e.bb||entBox(e),p0=toS([b[0],b[3]]),p1=toS([b[2],b[1]]),m=60;return !(p1[0]<-m||p0[0]>W+m||p1[1]<-m||p0[1]>H+m);}
+function visible(e){const b=e.bb||entBox(e),p0=toS([b[0],b[3]]),p1=toS([b[2],b[1]]),m=60+(e.t==='pline'&&e.w>0?e.w*st.view.s:0);return !(p1[0]<-m||p0[0]>W+m||p1[1]<-m||p0[1]>H+m);}
 const FONT='"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
 function drawEnt(e,col,width,solid,ltName){
   const k=st.view.s*st.ltscale*(e.lts||1);ctx.lineWidth=width>2&&e.lw?e.lw+5:(width||e.lw||1);// 自己畫的線原本 1.5，2026-12-27 使用者改成跟標註一樣 1；e.lw＝線粗（畫的時候記在物件上，選取的加粗要比它寬）
@@ -305,7 +305,10 @@ function drawEnt(e,col,width,solid,ltName){
     case'line':strokeLT([toS(e.a),toS(e.b)],lt,k,col);break;
     case'circle':strokeLT(circlePts(e.o,e.r),lt,k,col);break;
     case'arc':strokeLT(arcSPts(e),lt,k,col);break;
-    case'pline':{const b=entBox(e);if((b[2]-b[0])*st.view.s<0.8&&(b[3]-b[1])*st.view.s<0.8){ctx.fillStyle=col;const q=toS(e.pts[0]);ctx.fillRect(q[0],q[1],1,1);break;}
+    case'pline':{if(e.w>0&&!e.imp){// 粗多段線：w 公尺，最細 3 像素，一律實線（同 CAD 聚合線寬度：平頭、尖角）
+        ctx.save();ctx.setLineDash([]);ctx.strokeStyle=col;ctx.lineCap='butt';ctx.lineJoin='miter';ctx.miterLimit=4;ctx.lineWidth=Math.max(3,e.w*st.view.s)+(width>2?8:0);ctx.beginPath();
+        e.pts.forEach((p,i)=>{const q=toS(p);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});if(e.closed)ctx.closePath();ctx.stroke();ctx.restore();break;}
+      const b=entBox(e);if((b[2]-b[0])*st.view.s<0.8&&(b[3]-b[1])*st.view.s<0.8){ctx.fillStyle=col;const q=toS(e.pts[0]);ctx.fillRect(q[0],q[1],1,1);break;}
       const p=e.pts.map(toS);if(e.closed)p.push(p[0]);strokeLT(p,lt,k,col);break;}
     case'point':{const q=toS(e.p),r=width>2?4:1.5;ctx.fillStyle=col;ctx.fillRect(q[0]-r,q[1]-r,2*r,2*r);break;}
     case'text':drawText(e,col,width>2);break;
@@ -424,7 +427,7 @@ function entInfo(e){
   if(e.t==='line'){const L=dist(e.a,e.b);return`${ly}直線　長 ${fmt(L)}　方位角 ${dms(azimuth(e.a,e.b))}　線型 ${e.lt}`;}
   if(e.t==='circle')return`${ly}圓　半徑 ${fmt(e.r)}　直徑 ${fmt(2*e.r)}　周長 ${fmt(2*Math.PI*e.r)}　面積 ${fmt(Math.PI*e.r*e.r)}`;
   if(e.t==='arc'){const sw=sweepOf(e.a0,e.a1);return`${ly}弧　半徑 ${fmt(e.r)}　弧長 ${fmt(e.r*sw)}　圓心角 ${(sw*180/Math.PI).toFixed(4)}°`;}
-  if(e.t==='pline'){const L=polyLen(e.pts,e.closed),cv=e.kv&&e.kv.length!==e.pts.length;return`${ly}${e.spl?'雲形線':'聚合線'}　長 ${cv?'≈':''}${fmt(L)}`+(e.closed?`　面積 ${cv?'≈':''}${fmt(polyArea(e.pts))}`:'')+`　頂點 ${e.kv?e.kv.length:e.pts.length}`;}
+  if(e.t==='pline'){const L=polyLen(e.pts,e.closed),cv=e.kv&&e.kv.length!==e.pts.length;return`${ly}${e.spl?'雲形線':e.w>0&&!e.imp?`粗多段線　寬 ${+e.w.toFixed(3)}`:'聚合線'}　長 ${cv?'≈':''}${fmt(L)}`+(e.closed?`　面積 ${cv?'≈':''}${fmt(polyArea(e.pts))}`:'')+`　頂點 ${e.kv?e.kv.length:e.pts.length}`;}
   if(e.t==='text')return`${ly}文字「${e.lines.join(' ')}」　字高 ${fmt(e.h)}`;
   if(e.t==='point')return`${ly}點　X ${fmt(e.p[0])}　Y ${fmt(e.p[1])}`;
   if(e.t==='fill')return`${ly}填充　面積 ${fmt(e.rings.reduce((a,r)=>a+polyArea(r),0))}`;
