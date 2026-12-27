@@ -227,6 +227,11 @@ function snapshot(){undoS.push(undoPack());if(undoS.length>200)undoS.shift();red
 function doUndo(){if(cmd&&cmd.pts&&cmd.pts.length){cmdUndoPt();return;}if(!undoS.length)return;redoS.push(undoPack());undoApply(undoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
 function doRedo(){if(!redoS.length)return;undoS.push(undoPack());undoApply(redoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
 function addEnt(e){e.ly=e.ly||st.cur;st.ents.push(e);}
+/* 線粗（使用者 2026-12-27：圈範圍時想畫粗一點，不影響前面畫的）：st.lw＝之後畫的線粗（螢幕像素，拉遠拉近一樣粗），畫的當下記在物件上 e.lw（1 不記）。
+   只有多段線、直線、圓、弧、雲形線、多邊形；標註維持 1（使用者「細點好」），手寫用自己的筆粗 */
+const LW_CMD=new Set(['pline','line','circle','arc','spline','polygon']),LW_LIST=[1,2,3,5,8,12];
+const lwNow=()=>{const v=+st.lw;return v>0?v:1;};const lwCmd=()=>cmd&&LW_CMD.has(cmd.name)?lwNow():1;
+function addDrawn(e){const w=lwNow();if(w!==1)e.lw=w;addEnt(e);}
 let saveT=0,saveDT=0;
 function saveSettings(){clearTimeout(saveT);saveT=setTimeout(saveSetNow,250);}
 function saveSetNow(){clearTimeout(saveT);saveT=0;const o=Object.assign({},st);delete o.ents;DS.lsSet('simplecad.v2',JSON.stringify(o),'設定');DS.lsSet('simplecad.lts',JSON.stringify(lts.filter(l=>l.src)),'線型');}
@@ -446,7 +451,7 @@ function cmdPline(){return pointsCmd(perMix({name:'pline',
   onPoint(p){this.pts.push(p);this.per=null;},
   extraBtns(){return this.perBtn().concat(this.pts.length>=2?[{t:'閉合',f:()=>{this.closed=true;this.finish();}}]:[]);},
   ok(){this.finish();},
-  finish(){if(this.pts.length>=2){snapshot();addEnt({t:'pline',pts:this.pts.map(p=>p.slice()),closed:!!this.closed});saveDraw();toast('已畫好多段線');}
+  finish(){if(this.pts.length>=2){snapshot();addDrawn({t:'pline',pts:this.pts.map(p=>p.slice()),closed:!!this.closed});saveDraw();toast('已畫好多段線');}
     startCmd(cmdPline());},
   preview(){this.perDraw();previewPath(this.pts,cur&&cur.p,this.closed);}
 }));}
@@ -455,7 +460,7 @@ function cmdLine(){return pointsCmd(perMix({name:'line',
   init(){kp.setMode('la');},
   extraBtns(){return this.perBtn();},
   hint(){return[this.pts.length?'直線：點下一點（可輸入長度、角度），✓ 結束':(cur?'拖曳微調，再點下一點':'直線：點擊第一點'),!!cur];},
-  onPoint(p){if(this.pts.length){const a=this.pts[this.pts.length-1];if(dist(a,p)>1e-9){snapshot();addEnt({t:'line',a:a.slice(),b:p.slice()});saveDraw();}}this.pts.push(p);this.per=null;},
+  onPoint(p){if(this.pts.length){const a=this.pts[this.pts.length-1];if(dist(a,p)>1e-9){snapshot();addDrawn({t:'line',a:a.slice(),b:p.slice()});saveDraw();}}this.pts.push(p);this.per=null;},
   ok(){startCmd(cmdLine());},
   preview(){this.perDraw();if(this.pts.length&&cur)previewPath([this.pts[this.pts.length-1]],cur.p);}
 }));}
@@ -525,7 +530,7 @@ function cmdCircle(){const M=st.circM||'cen';return pointsCmd({name:'circle',
     if(M==='cen'){const r=dist(P[0],P[1]);if(r>1e-9)e={t:'circle',o:P[0].slice(),r};}
     else if(M==='2p'){const r=dist(P[0],P[1])/2;if(r>1e-9)e={t:'circle',o:midp(P[0],P[1]),r};}
     else{const k=circ3(P[0],P[1],P[2]);if(k)e={t:'circle',o:k.o,r:k.r};else{toast('三點在同一直線上，畫不出圓');return;}}
-    if(e){snapshot();addEnt(e);saveDraw();}startCmd(cmdCircle());},
+    if(e){snapshot();addDrawn(e);saveDraw();}startCmd(cmdCircle());},
   ok(){},
   preview(){const t=this.tmp();if(t)drawTemp(t);if(this.pts.length&&cur)previewPath(this.pts,cur.p,false,true);}
 });}
@@ -540,7 +545,7 @@ function cmdArc(){const M=st.arcM||'3p';return pointsCmd({name:'arc',
     if(M==='3p')return arc3(P[0],P[1],c);const r=dist(P[0],P[1]);if(r<1e-9||dist(P[0],c)<1e-9)return null;return{t:'arc',o:P[0],r,a0:angOf(P[0],P[1]),a1:angOf(P[0],c)};},
   onPoint(p){if(this.pts.length<2){this.pts.push(p);return;}const keep=cur;cur={p};const e=this.tmp();cur=keep;
     if(!e){toast(M==='3p'?'三點在同一直線上，畫不出弧':'終點不能跟圓心重合');return;}
-    snapshot();addEnt({t:'arc',o:e.o.slice(),r:e.r,a0:e.a0,a1:e.a1});saveDraw();startCmd(cmdArc());},
+    snapshot();addDrawn({t:'arc',o:e.o.slice(),r:e.r,a0:e.a0,a1:e.a1});saveDraw();startCmd(cmdArc());},
   ok(){},
   preview(){const t=this.tmp();if(t)drawTemp(t);if(cur)previewPath(this.pts,cur.p,false,true);}
 });}
@@ -552,7 +557,7 @@ function cmdSpline(){return pointsCmd({name:'spline',
   extraBtns(){return this.pts.length>=3?[{t:'閉合',f:()=>{this.closed=true;this.finish();}}]:[];},
   ok(){this.finish();},
   finish(){const F=this.pts;if(F.length>=2){const s=splinePts(F,!!this.closed&&F.length>=3);snapshot();
-      addEnt({t:'pline',pts:s.pts,kv:s.kv,closed:!!this.closed&&F.length>=3,spl:{fit:F.map(p=>p.slice())}});saveDraw();toast('已畫好雲形線');}
+      addDrawn({t:'pline',pts:s.pts,kv:s.kv,closed:!!this.closed&&F.length>=3,spl:{fit:F.map(p=>p.slice())}});saveDraw();toast('已畫好雲形線');}
     startCmd(cmdSpline());},
   preview(){const F=this.pts.concat(cur?[cur.p]:[]);if(F.length>=2){const s=splinePts(F,false);drawTemp({t:'pline',pts:s.pts,closed:false});}
     for(const p of this.pts){const q=toS(p);ctx.fillStyle='#4fb3c8';ctx.fillRect(q[0]-2.5,q[1]-2.5,5,5);}}
@@ -567,7 +572,7 @@ function cmdPolygon(){const M=st.polyM||'i',N=st.polyN||4;return pointsCmd({name
     return[n?`多邊形（${M==='i'?'內接於圓：點頂點':'外切於圓：點邊的中點'}），或輸入半徑${cur?'　半徑 '+fmt(dist(this.pts[0],cur.p)):''}`:`多邊形 ${N} 邊：點中心`,!!cur];},
   verts(c){const P=this.pts;if(!P.length||!c)return null;return M==='e'?polyEdge(P[0],c,N):polyVerts(P[0],c,N,M);},
   onPoint(p){if(!this.pts.length){this.pts.push(p);return;}const v=this.verts(p);
-    if(v){snapshot();addEnt({t:'pline',pts:v,closed:true});saveDraw();}startCmd(cmdPolygon());},
+    if(v){snapshot();addDrawn({t:'pline',pts:v,closed:true});saveDraw();}startCmd(cmdPolygon());},
   ok(){},
   preview(){const v=this.verts(cur&&cur.p);if(v)drawTemp({t:'pline',pts:v,closed:true});if(this.pts.length&&cur)previewPath(this.pts,cur.p,false,true);}
 });}
@@ -1232,7 +1237,7 @@ function cmdOffset(){return{kind:'pickObj',name:'offset',keypad:'d',src:null,mul
     return[`${this.multi?'多重偏移':'偏移'} ${ds}：點要偏移的那一側`,true];},
   onPick(e){if(!['line','pline','circle','arc'].includes(e.t)){toast('這種物件不能偏移');return;}
     this.src=e;this.side=null;selSet=new Set([e]);this.stage();refreshCmd();},
-  make(d,w,thr){const r=offsetEnt(this.src,d,w);if(!r)return false;snapshot();r.ly=st.cur;delete r.imp;st.ents.push(r);saveDraw();if(!thr){st.lastOff=+d.toFixed(4);saveSettings();}this.n++;return true;},
+  make(d,w,thr){const r=offsetEnt(this.src,d,w);if(!r)return false;snapshot();r.ly=st.cur;delete r.imp;if(this.src.lw)r.lw=this.src.lw;st.ents.push(r);saveDraw();if(!thr){st.lastOff=+d.toFixed(4);saveSettings();}this.n++;return true;},
   done1(w){if(this.multi){this.side=w.slice();if(!this.thru)kp.clearFor('D');refreshCmd();return;}
     selSet.clear();this.src=null;this.side=null;this.stage();refreshCmd();},
   onSide(w){const d=this.dist();if(!d){toast('先輸入距離，或按「通過」改成點圖上的點');return;}if(this.make(d,w))this.done1(w);},
@@ -1396,8 +1401,8 @@ function applyGrip(e,g,p){
     case'm':{const V=c.av||c.pts,n=V.length,dx=p[0]-b[0],dy=p[1]-b[1];for(const j of[g.i,(g.i+1)%n])V[j]=[V[j][0]+dx,V[j][1]+dy];if(c.av)plBuild(c);break;}// 整段平移
     case'arcm':{c.bu[g.i]=bulge3(c.av[g.i],p,c.av[(g.i+1)%c.av.length]);plBuild(c);break;}// 轉換為弧：拖中點定弧
     case'addv':{const V=c.av||c.pts;V.splice(g.i+1,0,p.slice());if(c.av){c.bu.splice(g.i+1,0,0);plBuild(c);}break;}// 加入頂點
-    case'lineadd':return plBuild({t:'pline',pts:[c.a,p.slice(),c.b],closed:false,ly:c.ly,ci:c.ci,lt:c.lt,w:c.w});
-    case'linearc':{const o={t:'pline',av:[c.a,c.b],bu:[bulge3(c.a,p,c.b)],closed:false,ly:c.ly,ci:c.ci,lt:c.lt,w:c.w};return plBuild(o);}
+    case'lineadd':return plBuild({t:'pline',pts:[c.a,p.slice(),c.b],closed:false,ly:c.ly,ci:c.ci,lt:c.lt,w:c.w,lw:c.lw});
+    case'linearc':{const o={t:'pline',av:[c.a,c.b],bu:[bulge3(c.a,p,c.b)],closed:false,ly:c.ly,ci:c.ci,lt:c.lt,w:c.w,lw:c.lw};return plBuild(o);}
     case'fit':{c.spl.fit[g.i]=p.slice();const s=splinePts(c.spl.fit,!!c.closed);c.pts=s.pts;c.kv=s.kv;break;}
     case'rad':{const r=dist(c.o,p);if(r>1e-9)c.r=r;break;}
     case'a0':c.a0=angOf(c.o,p);break;case'a1':c.a1=angOf(c.o,p);break;
@@ -1545,7 +1550,7 @@ function trimEnt(e,w,prims){
   }
   return null;
 }
-function keepProps(e){const o={};for(const k of['ly','ci','lt','w'])if(e[k]!==undefined)o[k]=e[k];if(e.spl)o.kv=[];return o;}
+function keepProps(e){const o={};for(const k of['ly','ci','lt','w','lw'])if(e[k]!==undefined)o[k]=e[k];if(e.spl)o.kv=[];return o;}
 function rayHit(o,d,prims){
   let best=Infinity;
   for(const p of prims){
@@ -1594,10 +1599,10 @@ function fillPenW(){$('penWr').value=st.inkW;$('penWv').textContent=st.inkW;cons
 $('penWr').oninput=()=>{st.inkW=+$('penWr').value;fillPenW();saveSettings();buildPenBar();};
 
 /* ---------- 預覽繪圖 ---------- */
-function drawTemp(e,col){drawEnt(e,col||colorFor(aciHex(curLayer().ci)),1,false,e.lt||curLayer().lt);}
+function drawTemp(e,col){drawEnt(e,col||colorFor(aciHex(curLayer().ci)),e.t==='dim'?1:e.lw||lwCmd(),false,e.lt||curLayer().lt);}
 function previewPath(pts,cp,closed,thin,col){
   const P=pts.concat(cp?[cp]:[]);if(P.length<2)return;
-  ctx.strokeStyle=col||colorFor(aciHex(curLayer().ci));ctx.lineWidth=thin?1.2:1.8;ctx.setLineDash(cp?[]:[]);ctx.beginPath();
+  ctx.strokeStyle=col||colorFor(aciHex(curLayer().ci));ctx.lineWidth=thin?1.2:Math.max(1.8,lwCmd());ctx.lineJoin='round';ctx.setLineDash(cp?[]:[]);ctx.beginPath();
   P.forEach((p,i)=>{const q=toS(p);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});if(closed){const q=toS(P[0]);ctx.lineTo(q[0],q[1]);}ctx.stroke();
   if(cp&&pts.length){const a=toS(pts[pts.length-1]),b=toS(cp);ctx.setLineDash([5,4]);ctx.strokeStyle='#4fb3c8';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.setLineDash([]);
     const L=dist(pts[pts.length-1],cp);if(L>0){const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];let an=Math.atan2(b[1]-a[1],b[0]-a[0]);if(Math.cos(an)<0)an+=Math.PI;ctx.save();ctx.translate(m[0],m[1]);ctx.rotate(an);ctx.font='bold 14px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle='#4fb3c8';ctx.fillText(fmt(L),0,-6);ctx.restore();}}
@@ -2058,7 +2063,17 @@ function repeatCmd(){if(!lastCmd)return;const c=lastCmd.f();if(c)startCmd(c);upd
 function openPanel(k,items){
   tab=k;const p=$('panel');p.innerHTML='';
   for(const[ik,n,f]of items){const b=document.createElement('button');b.innerHTML=svg(ik)+`<span>${n}</span>`;b.onclick=()=>{closePanel();if(REP_TABS.includes(k))lastCmd={n,f};const c=f();if(c)startCmd(c);};p.appendChild(b);}
+  if(k==='draw')lwButton(p);
   p.style.display='grid';kp.hide();updateUI();
+}
+/** 繪製最後一格「線粗」：點了在下面展開一排，選了只影響之後畫的 */
+function lwButton(p){
+  const b=document.createElement('button'),row=document.createElement('div');row.className='lwrow';row.style.display='none';
+  const bar=w=>`<i style="height:${w}px"></i>`;
+  const fill=()=>{const w=lwNow();b.innerHTML=`<span class="lwic">${bar(w)}</span><span>線粗 ${w}</span>`;
+    row.innerHTML='';for(const v of LW_LIST){const x=document.createElement('button');x.className=v===w?'on':'';x.innerHTML=`<span class="lwic">${bar(v)}</span><span>${v}</span>`;
+      x.onclick=()=>{st.lw=v;saveSettings();fill();toast(v===1?'線粗 1（一般）':`線粗 ${v}：之後畫的才會變`,2200);};row.appendChild(x);}};
+  b.onclick=()=>{row.style.display=row.style.display==='none'?'flex':'none';};fill();p.append(b,row);
 }
 // 分頁列：小手機排不下時可以左右滑，右邊（或左邊）還有分頁就在邊緣淡出提示
 function tabsFade(){const t=$('tabs');if(!t)return;const r=t.scrollWidth-t.clientWidth-t.scrollLeft>2,l=t.scrollLeft>2;t.classList.toggle('mr',r);t.classList.toggle('ml',l);}
