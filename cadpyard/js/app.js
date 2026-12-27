@@ -2369,17 +2369,19 @@ const FRAME_RE=/圖框|^a?9010101/;
 /* ---------- 方格線（2026-11-27）：只畫區域檢查選的圖幅；st.gridMode＝''（關）｜'100'（100×100 方格）｜'q'（1/4 圖幅線）
    畫在底圖最下層：App 交給原生（CadNative.setGrid），網頁版在底圖快取一開始先畫。只有選的圖幅的幾十條線，不會卡。 */
 let gridSegs=[],gridSig='';const GRID_COL='#505050';// 2026-11-30 使用者：ACI 251（80,80,80）；舊圖是 252，方格線要比舊圖暗一階
+// 分幅線要亮（使用者 2026-12-27）：比舊圖灰（132）亮、比圖框白線暗一點；白底時反過來用深灰。100×100 方格線不變
+const gridCol=()=>st.gridMode==='q'?(st.bg==='white'?'#606060':'#c8c8c8'):GRID_COL;
 function gridBuild(){const S=[];if(!st.gridMode)return S;let F=sheetBoxes();if(!F.length&&st.gridMode==='q')F=sheetFrames();// 分幅線：沒選圖幅＝全部圖框都畫（一幅才兩條線）
   for(const f of F){const[x0,y0,x1,y1]=f.b;
     if(st.gridMode==='q'){const cx=(x0+x1)/2,cy=(y0+y1)/2;S.push(cx,y0,cx,y1,x0,cy,x1,cy);continue;}
     for(let x=Math.ceil((x0+0.01)/100)*100;x<x1-0.01;x+=100)S.push(x,y0,x,y1);
     for(let y=Math.ceil((y0+0.01)/100)*100;y<y1-0.01;y+=100)S.push(x0,y,x1,y);}
   return S;}
-function gridSync(){let S=[];try{S=gridBuild();}catch(_){}const sig=drawKey+'|'+st.gridMode+'|'+S.join(',');if(sig===gridSig)return;gridSig=sig;gridSegs=S;
-  if(nativeOn&&typeof CadNative.setGrid==='function'){try{CadNative.setGrid(JSON.stringify(S),GRID_COL);}catch(_){}}
+function gridSync(){let S=[];try{S=gridBuild();}catch(_){}const sig=drawKey+'|'+st.gridMode+gridCol()+'|'+S.join(',');if(sig===gridSig)return;gridSig=sig;gridSegs=S;
+  if(nativeOn&&typeof CadNative.setGrid==='function'){try{CadNative.setGrid(JSON.stringify(S),gridCol());}catch(_){}}
   else if(nativeOn&&S.length)toast('要裝新版 APK 才會畫方格線',2500);
   schedule();}
-function drawGridWeb(){ctx.save();ctx.strokeStyle=GRID_COL;ctx.lineWidth=1;ctx.beginPath();const S=gridSegs;
+function drawGridWeb(){ctx.save();ctx.strokeStyle=gridCol();ctx.lineWidth=1;ctx.beginPath();const S=gridSegs;
   for(let i=0;i<S.length;i+=4){const a=toS([S[i],S[i+1]]),b=toS([S[i+2],S[i+3]]);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);}ctx.stroke();ctx.restore();}
 /* ---------- 勾選確認（2026-11-27）：檢查時一個一個勾，亮的＝還沒勾 ----------
    範圍：區域檢查選的圖幅（沒選＝全部圖框；沒有圖框＝整張圖）。舊圖（a 開頭編號層、a增建）一律不算。
@@ -3113,8 +3115,8 @@ $('tickMode').value=st.tickMode||'';$('tickMode').onchange=e=>{st.tickMode=e.tar
 $('hintT').onclick=hintToggle;$('hintMore').onclick=hintToggle;
 numSet('sLon','lon0');numSet('sTh','textH',0);numSet('sInk','inkW',0);
 $('sPrec').onchange=e=>{st.prec=Math.max(0,Math.min(6,parseInt(e.target.value)||0));e.target.value=st.prec;saveSettings();refreshCmd();};
-$('bgDark').onclick=()=>{st.bg='dark';saveSettings();fillSettings();schedule();};
-$('bgWhite').onclick=()=>{st.bg='white';saveSettings();fillSettings();schedule();};
+$('bgDark').onclick=()=>{st.bg='dark';saveSettings();fillSettings();gridSync();schedule();};
+$('bgWhite').onclick=()=>{st.bg='white';saveSettings();fillSettings();gridSync();schedule();};
 let clearArm=0;
 $('clearMine').onclick=()=>{const b=$('clearMine');if(Date.now()-clearArm>3000){clearArm=Date.now();b.textContent='再按一次確認清除';setTimeout(()=>b.textContent='清除這張圖上我畫的東西',3000);return;}
   snapshot();st.ents=[];saveDraw();schedule();b.textContent='清除這張圖上我畫的東西';clearArm=0;closeSheet('setSheet');};
