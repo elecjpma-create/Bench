@@ -825,6 +825,11 @@ function areaCheck(lines,points,opt){
       const mid=(a0+a1)/2,pA=ax?boxAt(mid,v-1):boxAt(v-1,mid),pB=ax?boxAt(mid,v+1):boxAt(v+1,mid);if(pA<0||pB<0||!pub[pA]||!pub[pB])continue;FE.push({ax,v,a0,a1});}}
     const band=1.5,over=opt.over,posTol=opt.posTol,found=[];
     const nmOf=L=>L.r&AR_ADD?'增建線':areaSyn(L.nm||'');
+    const rdSame=n=>/^(一般)?(省道|市道|縣道|縣市道|區道|鄉道|市區道路)$/.test(n)?'市區道路':n;// 省道、縣道、鄉道、市區道路當同一種線（使用者 2026-11-30）
+    // 附近有沒有新線：長線照長度分攤到經過的格子（cellNew 只算在線段中點，100m 的直線停在框上會被當成附近沒東西而漏報）
+    const nl2=new Map();for(const L of lines){if(!L.nw)continue;const p=L.p;for(let i=2;i<p.length;i+=2){const dx=p[i]-p[i-2],dy=p[i+1]-p[i-1],l=Math.hypot(dx,dy);if(!(l>0))continue;
+      const c=Math.ceil(l/(NC/2));for(let q=0;q<c;q++){const f=(q+.5)/c,k=Math.floor((p[i-2]+dx*f)/NC)+','+Math.floor((p[i-1]+dy*f)/NC);nl2.set(k,(nl2.get(k)||0)+l/c);}}}
+    const cellNew2=(x,y)=>{const i=Math.floor(x/NC),j=Math.floor(y/NC);let s=0;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)s+=nl2.get((i+a)+','+(j+b))||0;return s>=15;};
     // 線端要剛好在框邊上（接邊差距內）才算停在圖框；差一點的是本來就停在那裡（例：路邊線停在房屋邊、離框 0.11m），不算中斷（使用者 2026-12-16，五碼七碼都一樣）
     const endTol=opt.edgeTol+1e-9;
     for(const fe of FE){const ends=[[],[]],thru=[];// ends[0]：從負側來、停在框邊的線端；ends[1]：正側
@@ -847,16 +852,19 @@ function areaCheck(lines,points,opt){
       // 成對：位置差在 posTol 內、方向接得上（E03、E06：逐線比對，不硬配）
       const pairs=[];for(const a of ends[0])for(const b of ends[1]){const ds=Math.abs(a.s-b.s);if(ds>posTol)continue;const dot=a.dir[0]*b.dir[0]+a.dir[1]*b.dir[1];if(dot>-0.5)continue;pairs.push({a,b,ds});}
       pairs.sort((x,y)=>x.ds-y.ds);
-      const many=(side,s)=>ends[side].filter(e=>Math.abs(e.s-s)<=posTol).length+thru.filter(t=>Math.abs(t.s-s)<=posTol).length>1;
+      // 剛好停在框上的線，上面算「穿過」時也會進 thru（從負側來、端點 d＝0），不能再算一次：以前這樣每一對都被當成好幾條線的接點，
+      // 種類不同、錯開幾乎都沒報（使用者 2026-12-27：左邊欄、右邊圍牆，變動點剛好在圖框上）
+      const isEnd=t=>ends.some(S=>S.some(e=>e.li===t.li&&Math.abs(e.s-t.s)<=posTol));
+      const many=(side,s)=>ends[side].filter(e=>Math.abs(e.s-s)<=posTol).length+thru.filter(t=>Math.abs(t.s-s)<=posTol&&!isEnd(t)).length>1;
       for(const{a,b,ds}of pairs){if(used[0].has(a)||used[1].has(b))continue;used[0].add(a);used[1].add(b);
         if(many(0,a.s)||many(1,b.s))continue;// 框邊剛好是好幾條線的接點：不硬配成一對比種類（E06）
-        const na=nmOf(a.L),nb=nmOf(b.L);if(na&&nb&&na!==nb&&!na.includes(nb)&&!nb.includes(na)){const q=P2((a.s+b.s)/2);
+        const na=nmOf(a.L),nb=nmOf(b.L);if(na&&nb&&rdSame(na)!==rdSame(nb)&&!na.includes(nb)&&!nb.includes(na)){const q=P2((a.s+b.s)/2);
           if(keep(q[0],q[1]))mk(q[0],q[1],`接邊：圖框兩側線的種類不同（${na}｜${nb}）`,[a.x,a.y,q[0],q[1],b.x,b.y]);continue;}
         // 舊圖在框邊裁切的線兩側應該剛好接在同一點，錯開超過接邊容差（預設 0.001）就報（例：上幅屋線 816.99、下幅 816.70）
-        if(ds>opt.edgeTol+1e-9){const q=P2(a.s);if(keep(q[0],q[1])&&cellNew(q[0],q[1]))mk(q[0],q[1],`接邊：${na||nb||'範圍線'}在圖框處兩側錯開 ${ds.toFixed(2)}m`,[a.x,a.y,b.x,b.y]);}}
+        if(ds>opt.edgeTol+1e-9){const q=P2(a.s);if(keep(q[0],q[1])&&cellNew2(q[0],q[1]))mk(q[0],q[1],`接邊：${na||nb||'範圍線'}在圖框處兩側錯開 ${ds.toFixed(2)}m`,[a.x,a.y,b.x,b.y]);}}
       for(const side of[0,1])for(const a of ends[side]){if(used[side].has(a))continue;
         // 對面有線剛好在這個位置（不是停在框邊而是轉彎或本來就穿過）就不算中斷
-        const q=P2(a.s);if(!keep(q[0],q[1])||!cellNew(q[0],q[1]))continue;
+        const q=P2(a.s);if(!keep(q[0],q[1])||!cellNew2(q[0],q[1]))continue;
         if(thru.some(t=>Math.abs(t.s-a.s)<=posTol&&t.li!==a.li))continue;
         // 增建線的端點落在房屋線上（屋角或屋線中間，2026-11-27 使用者）：是接在房屋上、沒有越過圖框，不算中斷
         // 端點落在房屋線的線段中間也一樣（例：框內 0.15m 接在屋線上）
