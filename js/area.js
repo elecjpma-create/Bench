@@ -32,7 +32,7 @@ function areaRole(name){
     if(code==='93111')return{b:AR_OTHER};
     return AR_TEMPC.has(code)||/建築中|臨時/.test(name)?{b:AR_TEMP,t:'temp'}:{b:AR_HOUSE,t:'house'};// 臨時性房屋上的 T（文字或圖塊）就是房屋註記
   }
-  if(isTxt)return/加油站/.test(name)?{a:code,big:true}:null;
+  if(isTxt)return null;// 文字註記不當地物。加油站的站名也只是地名：圖例是加油亭的，加油亭要畫範圍、圖例放裡面（使用者 2026-12-28）
   if(/獨立樹/.test(name))return{fac:true};// 獨立樹：可和其他地物共存，也可單獨在一個封閉區（人行道、欄杆、地類界、駁坎圍起來的）
   if(/高架/.test(name))return{b:AR_ROAD|AR_ELEV};// 高架道路：當邊界，橋頭懸空不報；平面道路不可跨越
   if(AR_BIGFAC.test(name))return{b:AR_OTHER,a:code,big:true};
@@ -766,6 +766,8 @@ function areaCheck(lines,points,opt){
           let R=runs(f,e,loc);if(!R.length)R=[e.ax?q[0]:q[1]];
           for(const s0 of R){let t=into(e,s0,sd,1.5);if(!(arInRing(f.ring,t[0],t[1])&&(!loc||loc(t[0],t[1])===f.id)))t=into(e,s0,sd,0.3);const m=e.ax?[s0,e.v]:[e.v,s0];
             if(!keep(m[0],m[1]))continue;const lb=near1(has.s.pts,m);
+            // 加油亭跨圖框：另一側的圖例被增建線隔在旁邊那塊（棚上有 T），30m 內有就算有（2026-12-28）
+            if(has.s.txt==='加油站'&&points.some(p=>p.k==='加油站'&&inB(p,no.b)&&Math.hypot(p.x-m[0],p.y-m[1])<=30))continue;
             // 圓圈畫在沒註記那一塊裡面（不在框上，免得誤會框上有錯開）；要不要留看框上的點 kx,ky
             put({x:t[0],y:t[1],kx:m[0],ky:m[1],lvl:'area',type:'edge',msg:msgOne(has.s.txt),path:lb?[lb.x,lb.y,t[0],t[1]]:undefined});}
           continue;}
@@ -786,10 +788,11 @@ function areaCheck(lines,points,opt){
     // 沒有被增建線圍起來的增建註記＝整棟（這一塊）的增建，算房屋屬性一起比（例：上 5R＋M1、下 5R＋T）
     const wholeAdd=p=>{if(!p.add)return false;if(!TA)return true;let k=TA.locate(p.x,p.y);if(k<0&&p.cx!=null)k=TA.locate(p.cx,p.cy);return k<0||!(TA.F[k].rl[AR_ADD]>0);};
     if(TH){const PM=placeIn(TH);
-      for(const f of TH.F){const P=partsOf(f);if(P.length<2)continue;const L=(PM.get(f.id)||[]).filter(p=>!p.add||wholeAdd(p));
+      for(const f of TH.F){const P=partsOf(f);if(P.length<2)continue;const L=(PM.get(f.id)||[]).filter(p=>!p.add||p.tl||wholeAdd(p));
         // 只比主樓層（2026-11-20）：有水塔間的公寓跨圖幅，一側 5R＋6R（水塔間）一側 5R 不報；兩側樓層完全沒交集（例 4R｜5R）才報
         const meet=(a,b)=>!a.size||!b.size||[...a].some(x=>b.has(x));
         const sig=b=>{const k=new Set(),fl=new Set(),ad=new Set(),pts=[];let n=0;for(const p of L){if(!inB(p,b))continue;pts.push(p);
+            if(p.tl){n++;k.add('房屋');continue;}// 臨時性、建築中房屋圖層上的 T（文字）就是房屋註記，跟舊圖畫成圖塊的 T 一樣（2026-12-28）
             if(p.add){const t='增建'+(p.tx||'');k.add(t);ad.add(t);continue;}n++;k.add(p.fl||(p.k==='H'?'房屋':p.k));if(p.fl)fl.add(p.fl);}
           return{n,k,fl,ad,pts,txt:[...k].join('＋'),same(o){return meet(fl,o.fl)&&meet(ad,o.ad);}};};
         cmp(f,P,sig,null,t=>`接邊：房屋跨圖框只有一側有樓層註記（${t}｜無）`,(a,b)=>`接邊：房屋跨圖框兩側樓層或增建不同（${a}｜${b}）`,null,false,TH.locate);}}
