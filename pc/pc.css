@@ -1,0 +1,55 @@
+/* 電腦版版面（2026-12-29）：蓋在手機版 index.html 上，只有 /pc/ 載入 */
+:root{--pcL:78px;--pcT:36px;--pcC:78px;--pcS:27px}
+body.notools{--pcL:0px}
+#app{left:var(--pcL)!important;top:var(--pcT);right:0;bottom:calc(var(--pcC) + var(--pcS))!important;padding:0!important}
+#bottom,#topbar{display:none!important}
+#c{cursor:none}body.busy0 #c{cursor:default}
+body:not(.hassel) #selBar{display:none!important}
+#selBar{top:8px;left:auto!important;right:8px;width:auto}#selBar button{flex:none!important;padding:0 12px!important}
+#selBox,#selLasso,#selLock,#selRep{display:none!important}
+#smallBar{left:8px;right:auto;width:460px;top:8px!important}
+#penbar,#penW{top:8px}
+#toast{top:auto;bottom:calc(var(--pcC) + var(--pcS) + 14px)}
+.sheet{align-items:center}.sh{border-radius:12px;max-width:600px;box-shadow:0 12px 40px #000a}
+button:hover{filter:brightness(1.18)}
+.pc{position:fixed;box-sizing:border-box;background:#1f2329;color:#d7dce3;font-size:13px;line-height:1.4;z-index:12}
+.pc button{border:0;background:none;color:#cfd6df;font-size:13px;cursor:pointer}
+#pcT{left:0;right:0;top:0;height:var(--pcT);border-bottom:1px solid #353b44;display:flex;align-items:center;gap:2px;padding:0 10px}
+#pcT b{color:#fff;font-weight:600;margin-right:10px;font-size:14px}
+#pcT button{height:28px;padding:0 10px;border-radius:5px;display:flex;align-items:center}#pcT button:hover,#pcT button.on{background:#343b45}
+#pcT button svg{width:18px;height:18px}#pcT i{width:1px;height:18px;background:#3d444f;margin:0 8px}
+#pcT #pcF{margin-left:auto;color:#aab3bf;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pcL{left:0;top:var(--pcT);bottom:calc(var(--pcC) + var(--pcS));width:78px;border-right:1px solid #353b44;padding:2px 5px 8px;overflow-y:auto;scrollbar-width:none}
+#pcL::-webkit-scrollbar{display:none}body.notools #pcL{display:none}
+#pcL p{margin:6px 0 2px;font-size:11px;color:#7f8995;text-align:center}
+#pcL div{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+#pcL button{height:31px;border-radius:5px;display:flex;align-items:center;justify-content:center;padding:0}#pcL button:hover{background:#3a424d}
+#pcL button svg{width:20px;height:20px;pointer-events:none}#pcL button.on{background:#2c7386;color:#fff}
+#pcC{left:0;right:0;bottom:var(--pcS);height:var(--pcC);border-top:1px solid #353b44;padding:5px 12px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;overflow:hidden}
+#pcH{color:#8f99a6;font-size:12.5px;white-space:pre;overflow:hidden;flex:none;height:18px;display:flex;flex-direction:column;justify-content:flex-end}
+#pcH div{flex:none;overflow:hidden;text-overflow:ellipsis}
+body.hist{--pcC:300px}body.hist #pcH{overflow-y:auto;display:block;flex:1 1 0;height:auto}
+#pcP{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;color:#e9edf2;flex:none}
+#pcP button{color:#5fd0ea;font-size:13.5px;padding:0 5px;border-radius:4px}#pcP button:hover{background:#2c7386;color:#fff}#pcP button.on{background:#24505c;color:#fff}
+#pcI{font:15px/1.35 Consolas,"DejaVu Sans Mono","Noto Sans Mono CJK TC",monospace;color:#fff;white-space:pre;flex:none}#pcI span{color:#8f99a6}
+#pcI u{text-decoration:none;border-right:2px solid #5fd0ea;margin-left:1px;animation:pcb 1.1s steps(1) infinite}@keyframes pcb{50%{border-color:transparent}}
+#pcS{left:0;right:0;bottom:0;height:var(--pcS);border-top:1px solid #353b44;display:flex;align-items:center;gap:6px;padding:0 12px;font-size:12px;color:#aab3bf}
+#pcS #pcXY{font-variant-numeric:tabular-nums;min-width:250px;white-space:pre}#pcS button{font-size:12px;height:20px;padding:0 9px;border-radius:4px;background:#2b3038;white-space:nowrap}#pcS button.on{background:#2c7386;color:#fff}
+#pcS .sp{flex:1}#pcLy{display:flex;align-items:center;gap:6px}#pcLy::before{content:'';width:10px;height:10px;border-radius:3px;background:var(--lc,#fff)}
+#pcA{display:none;left:46px;bottom:calc(var(--pcS) + 32px);width:360px;border:1px solid #4b5563;border-radius:5px;box-shadow:0 6px 20px #0008;overflow:hidden;z-index:15}
+#pcA div{padding:4px 12px;display:flex;gap:12px;cursor:pointer}#pcA b{min-width:52px;color:#5fd0ea;font-family:Consolas,"DejaVu Sans Mono",monospace}#pcA s{margin-left:auto;text-decoration:none;color:#7f8995;font-size:12px}
+#pcA div.on{background:#2c7386;color:#fff}#pcA div.on b,#pcA div.on s{color:#fff}
+#pcM{display:none;min-width:190px;border:1px solid #4b5563;border-radius:6px;box-shadow:0 8px 24px #0009;padding:4px;z-index:18}
+#pcM button{display:flex;width:100%;padding:6px 12px;border-radius:4px;text-align:left}#pcM button:hover{background:#2c7386;color:#fff}#pcM button em{font-style:normal;margin-left:auto;padding-left:20px;color:#8f99a6}
+#pcTip{display:none;padding:4px 10px;border:1px solid #4b5563;border-radius:4px;background:#2b3038;box-shadow:0 4px 14px #0008;z-index:19;pointer-events:none;white-space:nowrap}#pcTip b{color:#5fd0ea;font-family:Consolas,"DejaVu Sans Mono",monospace;margin-left:10px}
+/* 十字游標、游標旁的輸入框：放在圖上面，不用重畫圖 */
+#pcX{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:4;display:none}
+#pcX>i{position:absolute;background:#c8d0da;opacity:.75}#pcXh{left:0;right:0;height:1px;top:0}#pcXv{top:0;bottom:0;width:1px;left:0}
+#pcXb{position:absolute;left:0;top:0;width:11px;height:11px;margin:-5px 0 0 -5px;border:1px solid #dfe5ec}
+#pcX.pt #pcXb{display:none}#pcX.pk #pcXh,#pcX.pk #pcXv{display:none}
+body.wbg #pcX>i{background:#333}body.wbg #pcXb{border-color:#222}
+#pcD{position:absolute;left:0;top:0;display:none;gap:6px;white-space:nowrap}
+#pcD span{border:1px solid #5b6572;border-radius:3px;padding:1px 7px;font:13px Consolas,"DejaVu Sans Mono",monospace;background:#2b3038;color:#cfd6df}
+#pcD span.lk{border-color:#e5b84a;color:#ffe2a0}#pcD span.on{background:#fff;color:#111;border-color:#5fd0ea;outline:2px solid #5fd0ea}
+#alTab{display:grid;grid-template-columns:7.5em 1fr 8em;gap:5px 12px;align-items:center;font-size:13.5px}#alTab s{text-decoration:none;color:var(--muted);font-size:12px}
+#alTab input{width:100%;padding:4px 8px;font:14px Consolas,"DejaVu Sans Mono",monospace;text-transform:uppercase}#alTab input.bad{outline:2px solid #c86b6b}

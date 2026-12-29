@@ -178,8 +178,10 @@ function zoomFit(){
 const VIEW_ONLY_LY=/^a?圖號$/;const pickable=e=>shown(e)&&!VIEW_ONLY_LY.test(e.ly||'');
 function* snapEnts(w,tol){for(const e of st.ents)if(ownShown(e))yield e;const L=w?queryImp(w[0]-tol,w[1]-tol,w[0]+tol,w[1]+tol):imp;for(const e of L)if(pickable(e))yield e;
   if(w)for(const e of nativeNear(w[0]-tol,w[1]-tol,w[0]+tol,w[1]+tol,600))if(pickable(e))yield e;}
+/* 電腦版（/pc/，window.CAD_PC）用滑鼠，抓的範圍比手指小；手機版維持原本的 18、22 像素 */
+const PICK_PX=window.CAD_PC?8:18,SNAP_PX=window.CAD_PC?12:22;
 function snapAt(w,base){
-  if(st.snap){const s=findSnap(w,22/st.view.s,base);if(s)return{p:s.p.slice(),snap:s};}
+  if(st.snap){const s=findSnap(w,SNAP_PX/st.view.s,base);if(s)return{p:s.p.slice(),snap:s};}
   if(st.ortho&&base){const dx=w[0]-base[0],dy=w[1]-base[1];return{p:Math.abs(dx)>=Math.abs(dy)?[w[0],base[1]]:[base[0],w[1]],snap:null};}
   return{p:w.slice(),snap:null};
 }
@@ -201,7 +203,7 @@ function perMix(o){// 給直線、多段線用：this.per＝{b,n,i,A}
   return o;}
 // 疊在一起的線（2026-11-23）：同一個位置再點一下＝換選下一條（像 CAD 的循環選取）
 let pickCyc=null;// {sp,list,i}
-function pickCands(w,filter){const tol=18/st.view.s,O=[],B=[];
+function pickCands(w,filter){const tol=PICK_PX/st.view.s,O=[],B=[];
   for(const e of snapEnts(w,tol)){if(filter&&!filter(e))continue;if(!near(e,w,tol))continue;let d=hitDist(e,w);if(e.t==='text')d=Math.max(d,8/st.view.s);if(d>tol)continue;(e.imp?B:O).push([d,e]);}
   O.sort((a,b)=>a[0]-b[0]);B.sort((a,b)=>a[0]-b[0]);const first=pickEnt(w,filter),L=[];if(first)L.push(first);
   for(const[,e]of O.concat(B))if(!L.includes(e)&&!(e.og&&L.some(x=>x.og===e.og))&&!(e.imp&&e.g&&L.some(x=>x.imp&&x.g===e.g)))L.push(e);return L;}
@@ -209,7 +211,7 @@ function pickCycle(sp,w,filter,cur0){// 回傳 [要選的, 要取消的]；不�
   const C=pickCands(w,filter);if(C.length<2||!pickCyc||dist(pickCyc.sp,sp)>12||!cur0||!C.includes(cur0)){pickCyc={sp,i:0};return null;}
   const i=(C.indexOf(cur0)+1)%C.length;pickCyc={sp,i};toast(`這裡疊了 ${C.length} 個，換第 ${i+1} 個`,1500);return[C[i],cur0];}
 function pickEnt(w,filter){
-  const tol=18/st.view.s;let bi=null,bd=tol,oi=null,od=tol;
+  const tol=PICK_PX/st.view.s;let bi=null,bd=tol,oi=null,od=tol;
   // 文字框內不算 0：點到框裡時，8 像素內有線就選線（大字如圖號才不會擋住下面的線）
   const own=[];for(const e of snapEnts(w,tol)){if(filter&&!filter(e))continue;if(!near(e,w,tol))continue;let d=hitDist(e,w);if(e.t==='text')d=Math.max(d,8/st.view.s);
     if(e.imp){if(d<bd){bd=d;bi=e;}}else{own.push([d,e]);if(d<od){od=d;oi=e;}}}
@@ -1450,8 +1452,8 @@ function gripsOf(e){
   }
   return G;
 }
-function hitGrip(sp){if(selE&&!selE.imp&&selE.og&&selE.gb&&ownShown(selE)&&selSet.size<=1){selBlock();const ins=selIns||selE.gi;return ins&&dist(toS(ins),sp)<22?{p:ins,k:'blk'}:null;}// 圖塊只有插入點一個夾點
-  if(!selE||selE.imp||!ownShown(selE)||selSet.size>1)return null;let best=null,bd=22;for(const g of gripsOf(selE)){const q=toS(g.p),d=dist(q,sp);if(d<bd){bd=d;best=g;}}return best;}
+function hitGrip(sp){if(selE&&!selE.imp&&selE.og&&selE.gb&&ownShown(selE)&&selSet.size<=1){selBlock();const ins=selIns||selE.gi;return ins&&dist(toS(ins),sp)<SNAP_PX?{p:ins,k:'blk'}:null;}// 圖塊只有插入點一個夾點
+  if(!selE||selE.imp||!ownShown(selE)||selSet.size>1)return null;let best=null,bd=SNAP_PX;for(const g of gripsOf(selE)){const q=toS(g.p),d=dist(q,sp);if(d<bd){bd=d;best=g;}}return best;}
 function applyGrip(e,g,p){
   const c=JSON.parse(JSON.stringify(e)),b=g.p;
   switch(g.k){
@@ -1925,8 +1927,8 @@ function render(){
   bubble=null;
   if(cur&&cmd&&cmd.kind==='points'){
     const[x,y]=toS(cur.p);const c=st.bg==='white'?'#0a7d92':'#7fe3f5';
-    ctx.strokeStyle=c;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y,13,0,TAU);ctx.moveTo(x-26,y);ctx.lineTo(x-7,y);ctx.moveTo(x+7,y);ctx.lineTo(x+26,y);ctx.moveTo(x,y-26);ctx.lineTo(x,y-7);ctx.moveTo(x,y+7);ctx.lineTo(x,y+26);ctx.stroke();
-    ctx.fillStyle=c;ctx.fillRect(x-1.5,y-1.5,3,3);
+    if(window.CAD_PC){ctx.fillStyle=c;ctx.fillRect(x-2,y-2,4,4);}else{ctx.strokeStyle=c;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y,13,0,TAU);ctx.moveTo(x-26,y);ctx.lineTo(x-7,y);ctx.moveTo(x+7,y);ctx.lineTo(x+26,y);ctx.moveTo(x,y-26);ctx.lineTo(x,y-7);ctx.moveTo(x,y+7);ctx.lineTo(x,y+26);ctx.stroke();
+    ctx.fillStyle=c;ctx.fillRect(x-1.5,y-1.5,3,3);}
     drawExt(cur.snap);if(cur.snap)drawSnapMark(cur.snap);
   }
   const p=cur?cur.p:null;$('hintC').textContent=p?`X ${fmt(p[0])}\nY ${fmt(p[1])}`:'';

@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Cache-Control" content="no-cache">
+<meta charset="utf-8">
+<base href="../">
+<script>window.CAD_PC=1</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>簡易 CAD</title>
+<style>
+:root{--bg:#1b1e23;--panel:#262b33;--panel2:#30363f;--line:#3d444f;--text:#e9ebee;--muted:#9aa1ab;--acc:#4fb3c8;--acc2:#2f7f90;--danger:#c86b6b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:var(--text);font-family:system-ui,-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+#wrap{flex:1;position:relative;min-height:0}
+#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font-family:inherit;color:var(--text)}
+.fl{position:absolute;display:flex;gap:2px;background:rgba(38,43,51,.92);border-radius:12px;padding:3px;box-shadow:0 2px 10px rgba(0,0,0,.4);z-index:5}
+.fl button{width:42px;height:40px;border:0;background:none;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0;font-size:12px}
+.fl button svg{width:24px;height:24px}
+.fl button.on{background:var(--acc2)}
+#baseSec .row2 button.on{outline:2px solid var(--acc);outline-offset:-2px}
+.fl button:active{background:var(--panel2)}
+.fl button:disabled{opacity:.35}
+#topbar{top:8px;left:8px}
+#topbar button{width:min(42px,calc((100vw - 40px)/9))}
+#smallBar{top:58px;left:8px;right:8px;display:none;align-items:center}
+#selBar{top:58px;right:8px;display:none}
+#gripMenu{display:none;flex-direction:column;padding:4px;gap:2px;z-index:30}
+#gripMenu button{width:auto;white-space:nowrap;padding:0 16px;height:40px;font-size:15px;text-align:left}
+#selBar{left:8px}#selBar button{width:auto;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px;font-size:13px}
+#selBar button{border-radius:0}#selBar button:first-of-type{border-radius:9px 0 0 9px}#selBar button:last-of-type{border-radius:0 9px 9px 0}#selBar button+button{border-left:1px solid #fff2}#selBar button.on{background:var(--acc,#2f7f9a);color:#fff}
+.lyhl{outline:2px solid #ffcc00;border-radius:6px;background:#ffcc0022}
+#smallTxt{font-size:13px;padding:2px 8px 6px;flex:1 1 100%;order:-1;min-width:0;line-height:1.3}/* 2026-11-30：窄手機 6 顆按鈕把訊息擠成一小欄，訊息改成自己一行在上面 */
+#smallBar{flex-wrap:wrap}#smallBar>button{flex:1 1 0}
+#penbar{right:8px;top:58px;flex-direction:column;display:none}
+#penbar button{width:44px;height:44px}
+.dot{width:24px;height:24px;border-radius:50%;border:2px solid #fff3}
+#penW{right:62px;top:58px;width:230px;flex-direction:column;gap:8px;padding:10px 12px;display:none}
+#penW .pwh{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+#penW .pwh b{color:var(--text);font-size:15px}
+#penW input{width:100%}
+#penW .pwp{height:24px;display:flex;align-items:center}
+#penWp{width:100%;border-radius:10px}
+#penW .pwq{display:flex;gap:4px}
+#penW .pwq button{flex:1;width:auto;height:30px;font-size:12px;padding:0}
+#penbar button.on{background:var(--panel2);outline:2px solid var(--acc)}
+#bottom{background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);flex:none}
+#hint{display:flex;align-items:center;gap:8px;min-height:30px;padding:4px 10px;font-size:var(--hfs,13px);line-height:1.35;color:var(--muted);border-bottom:1px solid var(--line)}
+#hintT{flex:1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#hintT.info{color:var(--text)}
+#hintT.full{display:block;-webkit-line-clamp:unset;max-height:45vh;overflow:auto;white-space:pre-line}
+#hintMore{display:none;flex:none;background:none;border:0;color:var(--muted);font-size:var(--hfs,13px);padding:0 4px;cursor:pointer}
+#hintT.big{font-size:calc(var(--hfs,13px)*1.55);font-weight:600;line-height:1.3;white-space:pre-line;font-variant-numeric:tabular-nums;letter-spacing:.3px}
+/* 指令中（rowmode，2026-12-27）：說明縮成一行（點一下展開），下面一排指令按鈕；鍵盤沒開時右邊固定 ✗ ✓ */
+#hint.rowmode{flex-wrap:wrap;row-gap:3px}#hint.rowmode #hintC{display:none}
+#hint.rowmode #hintT{flex:1 1 0;min-width:0;-webkit-line-clamp:1;white-space:pre-line}#hint.rowmode #hintT.big{display:block}
+#hint.rowmode.nohint #hintT,#hint.rowmode.nohint #hintMore{display:none!important}
+#hintBar{display:none;flex:1 1 100%;min-width:0;align-items:center;gap:6px;min-height:42px}#hint.rowmode #hintBar{display:flex}
+#hintRow{display:flex;flex:1 1 0;min-width:0;gap:6px;overflow-x:auto;padding:2px 0}#hintRow.wrap{flex-wrap:wrap}
+#hintOk{display:flex;flex:none;gap:6px;align-self:flex-end;padding:2px 0}#hintOk:empty{display:none}
+#hintOk button{border:0;border-radius:9px;height:38px;min-width:52px;font-size:16px;background:#84504f}#hintOk button.ok{min-width:88px;background:var(--acc2)}
+#hintRow button:disabled{opacity:.35}
+#hintRow button{flex:0 0 auto;min-width:44px;height:38px;padding:0 12px;font-size:14px;white-space:nowrap;border:0;border-radius:9px;background:rgba(255,255,255,.06)}#hintRow button.on{background:var(--acc2)}
+#hintC{font-size:calc(var(--hfs,13px)*.85);font-variant-numeric:tabular-nums;white-space:pre;text-align:right;color:var(--muted)}
+#hintBtn{display:none;border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:4px 10px;font-size:13px}
+#tabs{display:flex;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:none}
+#tabs::-webkit-scrollbar{display:none}
+#tabs.mr{-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
+#tabs.ml{-webkit-mask-image:linear-gradient(90deg,transparent,#000 15%);mask-image:linear-gradient(90deg,transparent,#000 15%)}
+#tabs.ml.mr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent);mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent)}
+#tabs button{flex:1 0 58px;min-width:58px;white-space:nowrap;border:0;background:none;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--muted)}
+#tabs button svg{width:24px;height:24px}
+#tabs button.on{color:var(--acc)}
+#panel{display:none;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px;border-bottom:1px solid var(--line)}
+#panel button{border:0;background:var(--panel2);border-radius:10px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12.5px}
+#panel button svg{width:26px;height:26px;color:var(--acc)}
+#panel button:active{filter:brightness(1.25)}
+#keypad{display:none;border-bottom:1px solid var(--line)}
+#kfields{display:flex;gap:8px;padding:6px 8px;align-items:flex-end}
+.kf{flex:1}
+.kf label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+.kf div{height:38px;border:1px solid var(--line);border-radius:8px;background:#1d2127;padding:0 10px;display:flex;align-items:center;font-size:17px;font-variant-numeric:tabular-nums;overflow:hidden;white-space:nowrap}
+.kf div.act{border-color:var(--acc)}
+.kf div.lock{color:#7fe3f5}
+.kf div:not(.lock){color:#aab3bd}
+.kf .kcar{color:var(--acc);animation:kblink 1s steps(1) infinite}
+@keyframes kblink{50%{opacity:0}}
+#kswap{width:40px;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:16px}
+#kkeys{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line)}
+#kkeys button{height:44px;border:0;background:#2b3038;font-size:19px}
+#kkeys button:active{background:#3a414c}
+#kkeys .x{background:#8a4f4f}
+#kkeys .ok{background:var(--acc2)}
+#kkeys .md{background:#3b4a5c;font-size:16px}
+#kkeys .md:disabled{opacity:.35}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.sheet.show{display:flex}
+.sh{background:var(--panel);width:100%;max-width:560px;max-height:85%;overflow:auto;border-radius:14px 14px 0 0;padding:12px 14px calc(16px + env(safe-area-inset-bottom));-webkit-user-select:auto;user-select:auto}
+#blkList{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}.blkIt{display:flex;flex-direction:column;align-items:center;padding:6px;min-height:0}.blkIt canvas{width:80px;height:64px;background:#15181d;border-radius:6px}.blkIt .bn{font-size:12px;margin-top:4px;word-break:break-all;text-align:center}.blkIt .bc{font-size:11px;opacity:.7}
+.shh{display:flex;justify-content:space-between;align-items:center;margin:-12px -14px 6px;padding:12px 14px 8px;font-size:16px;position:sticky;top:-12px;background:var(--panel);z-index:3}
+.sec{padding:10px 0;border-top:1px solid var(--line)}
+.lab{font-size:13px;color:var(--muted);margin-bottom:6px}
+.sh button,.sh select,.sh input,.sh textarea{font-family:inherit;font-size:15px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.sh input[type=number],.sh input[type=text],.sh select,.sh textarea{width:100%}
+.row2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row2>*{flex:1}
+.row2.eq{flex-wrap:nowrap}.row2.eq>*{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.small{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.45}
+.danger{color:#ff9b9b!important;border-color:#6a3434!important}
+.big{width:100%;text-align:left;margin:4px 0;padding:12px!important}
+.fbtn{position:relative;overflow:hidden;display:block}
+.fbtn input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:0}
+.lyr{display:grid;grid-template-columns:28px 22px 1fr 56px 36px 34px;gap:6px;align-items:center;margin:6px 0}
+.lyr input[type=radio]{width:20px;height:20px}
+.lyr .chip{width:22px;height:22px;border-radius:5px;border:1px solid #fff4}
+.lyr input,.lyr select{padding:6px!important;font-size:14px!important}
+.lyr button{padding:4px!important}
+.lyr.lyr1{grid-template-columns:28px 34px 1fr 36px 34px;margin:4px 0}
+.lyr1 .ci1{width:34px;height:30px;padding:0!important;font-size:12px!important;font-weight:600;border-radius:6px;line-height:1}
+.lyr1 .ci1.long{font-size:10px!important}
+.lymid{min-width:0;display:flex;flex-direction:column;gap:1px}
+.lynm{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 0;cursor:pointer}
+.lyr1 select.ltmini{background:transparent;border:none;color:#9aa1ab;font-size:12px!important;padding:0!important;height:auto;width:100%;appearance:none;-webkit-appearance:none;text-overflow:ellipsis}
+.lyact{gap:8px;margin:0 0 6px 62px}.lyact button{flex:1;padding:6px!important;font-size:14px}
+.rct{display:flex;gap:6px;margin:5px 0;align-items:stretch}
+.rcb{flex:1;min-width:0;text-align:left;padding:8px 10px!important}
+.rcb.cur{border-color:var(--acc)!important}
+.rcn{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcm{font-size:12px;color:var(--muted);margin-top:2px}
+.rcx{flex:none;width:40px;padding:0!important}
+.rcg{flex:none;min-width:52px;min-height:44px}div.rcb{background:var(--panel2);border:1px solid var(--line);border-radius:8px}
+#saveBar{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:60;display:none;background:#a32020;color:#fff;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.45;box-shadow:0 4px 16px rgba(0,0,0,.5)}#saveMsg{white-space:pre-wrap;margin-bottom:8px}#saveBar button{min-height:40px;border:1px solid rgba(255,255,255,.6);border-radius:8px;background:rgba(0,0,0,.25);color:#fff;font-size:14px}
+.blyr{display:flex;gap:6px;align-items:center;font-size:14px;margin:2px 0}
+.lyb{width:36px;height:34px;padding:0!important;display:flex;align-items:center;justify-content:center;flex:none}
+.lyn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cibtn{padding:6px 4px!important;font-size:14px!important}
+.acg{display:grid;grid-template-columns:repeat(24,1fr);gap:1px}
+.acg .ac{aspect-ratio:1;min-height:12px}
+.acs{display:flex;gap:4px}
+.acs .ac{width:28px;height:28px}
+.ac{padding:0!important;border:1px solid #0006!important;border-radius:2px!important}
+.ac.on{outline:2px solid #fff;outline-offset:-1px;box-shadow:0 0 0 3px var(--acc)}
+#osnaps,#osnapsQ{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#osnaps label,#osnapsQ label{display:flex;gap:6px;align-items:center;font-size:14px}
+#busy{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:30}
+#busy.show{display:flex}
+#busyBox{background:var(--panel);padding:18px 22px;border-radius:12px;display:flex;gap:12px;align-items:center;max-width:80%;font-size:14px;line-height:1.5}
+.spin{width:22px;height:22px;border:3px solid #555;border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+#toast{position:fixed;left:50%;top:calc(110px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(20,22,26,.95);border:1px solid var(--line);padding:8px 14px;border-radius:10px;font-size:13px;z-index:40;display:none;max-width:85%;text-align:center}
+#findList button{display:block;width:100%;text-align:left;margin-bottom:6px;line-height:1.35}
+#findList .fs{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+#myLayers.fold>.lyr:not(.cur){display:none}
+#efWhole.on,#efQuad.on{background:var(--acc);color:#fff}
+</style>
+<link rel="stylesheet" href="pc/pc.css?v=1.3.0">
+</head>
+<body>
+<div id="app">
+  <div id="wrap">
+    <canvas id="c"></canvas>
+    <div id="topbar" class="fl">
+      <button id="tFile" title="檔案"></button>
+      <button id="tUndo" title="復原"></button>
+      <button id="tRedo" title="重做"></button>
+      <button id="tFit" title="全圖"></button>
+      <button id="tLoc" title="定位（目前位置）"></button>
+      <button id="tFind" title="搜尋（路名、門牌、文字）"></button>
+      <button id="tSnap" title="鎖點"></button>
+      <button id="tOrtho" title="正交"></button>
+      <button id="tSet" title="設定"></button>
+    </div>
+    <div id="gripMenu" class="fl"></div>
+    <div id="selBar" class="fl"><button id="selRep" style="display:none" title="重複指令">↻</button><button id="selBox">框選</button><button id="selLasso" style="display:none">矩形</button><button id="selLock">鎖定底圖</button><button id="selClr">清除</button><button id="selTh" style="display:none">字高</button><button id="selOff">關此圖層</button><button id="selList">圖層列表</button></div>
+    <div id="smallBar" class="fl"><button id="smPrev">◀</button><button id="smNext">▶</button><span id="smallTxt"></span><button id="smOk" title="已確認">✓</button><button id="smBox" title="框選確認（只框區域檢查的標記）">框</button><button id="smFill" title="填色：點一個區域上色">🪣</button><button id="smList" title="檢查結果分類">☰</button><button id="smOff">✕</button></div>
+    <div id="penbar" class="fl"></div>
+    <div id="penW" class="fl"><div class="pwh"><span>手寫粗細</span><b id="penWv"></b></div><input type="range" id="penWr" min="0.5" max="20" step="0.5"><div class="pwp"><div id="penWp"></div></div><div class="pwq"><button data-w="1">1</button><button data-w="2">2</button><button data-w="3">3</button><button data-w="5">5</button><button data-w="8">8</button><button data-w="12">12</button></div></div>
+  </div>
+  <div id="bottom">
+    <div id="hint"><div id="hintT"></div><button id="hintMore">▾</button><button id="hintBtn"></button><div id="hintC"></div><div id="hintBar"><div id="hintRow"></div><div id="hintOk"></div></div></div>
+    <div id="keypad">
+      <div id="kfields"></div>
+      <div id="kkeys"></div>
+    </div>
+    <div id="panel"></div>
+    <div id="tabs"></div>
+  </div>
+</div>
+
+<div id="fileSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>檔案</b><button data-close>關閉</button></div>
+  <div class="sec">
+    <label class="fbtn big" style="border:1px solid var(--line);border-radius:8px;background:var(--panel2)">開啟圖檔（DWG / DXF）<input type="file" id="cadFile"></label>
+    <button class="big" id="newBlank" style="margin-top:8px">開新空白圖…</button>
+    <div class="small" id="drawInfo"></div>
+  </div>
+  <div class="sec" id="recentSec" style="display:none">
+    <div class="lab">最近開過的檔案（點一下直接開）</div>
+    <div id="recentList"></div>
+    <div class="small">底圖最多記 6 個，空白圖全部留著。移除底圖只會刪掉 App 裡的暫存，你畫的東西還在，之後重新開同一張圖就會載回來。</div>
+  </div>
+  <div class="sec">
+    <div class="lab">交件：匯出我畫的東西（DXF）</div>
+    <button class="big" id="expSave">另存新檔（DXF）到手機…</button>
+    <button class="big" id="expShare">分享 DXF（LINE、Email、雲端硬碟…）</button>
+    <button class="big" id="expByFr">依圖幅匯出…</button>
+    <div class="small">只輸出你畫的線、文字、手寫，圖層照你訂的名稱。座標跟原圖相同，編輯人員用插入或外部參考疊上去就對齊。</div>
+  </div>
+  <div class="sec">
+    <div class="lab">我畫的資料</div><div class="small" id="dsInfo" style="margin:0 0 6px"></div>
+    <button class="big" id="dsAll">我畫過的所有圖…（開、帶入這張）</button>
+    <button class="big" id="dsBak">這張圖的自動備份…</button>
+    <div class="row2 eq"><button id="bakSave">匯出全部備份</button><button id="bakShare">分享備份</button></div>
+    <label class="fbtn big" style="border:1px solid var(--line);border-radius:8px;background:var(--panel2);margin-top:8px">匯入備份檔…<input type="file" id="bakFile"></label>
+    <div class="small">備份檔裡有每張圖你畫的東西、勾選確認、區域檢查的確認，不含底圖。換手機或重裝以前先匯出一份。</div>
+  </div>
+  <div class="sec"><button class="big danger" id="impClear">移除底圖</button></div>
+</div></div>
+
+<div id="dsSheet" class="sheet"><div class="sh">
+  <div class="shh"><b id="dsTitle"></b><button data-close>關閉</button></div>
+  <div class="sec" id="dsList"></div>
+</div></div>
+
+<div id="expFrSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>依圖幅匯出</b><button data-close>完成</button></div>
+  <div class="sec"><div class="row2 eq"><button id="efWhole">整幅</button><button id="efQuad">分圖幅</button></div>
+    <div class="small" style="margin-top:6px">分圖幅：一幅分四張，左下 -1、左上 -2、右上 -3、右下 -4。</div></div>
+  <div class="sec"><div class="lab">要匯出的圖幅</div><div class="small" id="efInfo" style="margin-bottom:8px">還沒選</div>
+    <div class="row2" style="margin-bottom:6px"><input type="text" id="efIn" placeholder="圖號，例如 3442 或 3442-2，多個用逗號分開"><button id="efGo" style="flex:none">加入</button></div>
+    <div class="row2 eq"><button id="efPick">在圖上點選</button><button id="efClear" class="danger">清除</button></div></div>
+  <div class="sec"><button class="big" id="efSave">存到手機</button><button class="big" id="efShare">分享（LINE、Email…）</button>
+    <div class="small">每幅一個 DXF，檔名用圖號（3442.dxf、3442-2.dxf）。只輸出你畫的；線只要有一段碰到那一幅就整條帶出去（不切斷），文字看插入點；圖塊整組一起。選兩幅以上會包成一個 ZIP，裡面還是每幅一個 DXF。</div></div>
+</div></div>
+<div id="setSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>設定</b><button data-close>完成</button></div>
+  <div class="sec">
+    <div class="lab">Support（線型 .lin、形狀與字型 .shx）</div>
+    <button class="big" id="supPick" style="display:none">選擇 Support 資料夾…</button>
+    <button class="big" id="supScan" style="display:none">重新掃描資料夾</button>
+    <label class="fbtn big" style="border:1px solid var(--line);border-radius:8px;background:var(--panel2)">選檔案載入（可多選）<input type="file" id="supFiles" multiple></label>
+    <div class="small" id="supMsg"></div>
+  </div>
+  <div class="sec"><div class="lab">背景</div><div class="row2"><button id="bgDark">黑底</button><button id="bgWhite">白底</button></div></div>
+  <div class="sec row2">
+    <div><div class="lab">線型比例 LTSCALE</div><input id="sLt" type="number" step="any" inputmode="decimal"></div>
+    <div><div class="lab">中央經線（度）</div><input id="sLon" type="number" step="any" inputmode="decimal"></div>
+  </div>
+  <div class="sec row2">
+    <div><div class="lab">小數位數</div><input id="sPrec" type="number" min="0" max="6" inputmode="numeric"></div>
+    <div><div class="lab">文字字高</div><input id="sTh" type="number" step="any" inputmode="decimal"></div>
+    <div><div class="lab">手寫粗細(px)</div><input id="sInk" type="number" step="any" inputmode="decimal"></div>
+    <div><div class="lab">狀態列字體(px，9～40)</div><input id="sHfs" type="number" step="any" inputmode="decimal"></div>
+    <div><div class="lab">方格線（只畫區域檢查選的圖幅）</div><select id="sGrid"><option value="">關</option><option value="100">100×100 方格</option><option value="q">分幅線（一幅分四張）</option></select></div>
+  </div>
+  <div class="sec"><div class="lab">鎖點模式</div><div id="osnaps"></div></div>
+  <div class="sec" id="verSec" style="display:none"><div class="lab">程式版本</div>
+    <div class="small" id="verInfo" style="margin-bottom:8px"></div>
+    <div class="row2 eq"><button id="verCheck">檢查更新</button><button id="verApply" style="display:none">馬上套用</button><button id="verReset" class="danger">還原內建版本</button></div>
+    <div class="small" style="margin-top:6px">開 App 時會在背景自動檢查網頁程式新版，下載好下次開 App 生效（也可以按「馬上套用」）。改到原生程式（Java）的版本還是要重裝 APK，會提示。新版如果開不起來會自動退回。圖和設定不受影響。</div>
+  </div>
+  <div class="sec"><button class="big danger" id="clearMine">清除這張圖上我畫的東西</button></div>
+</div></div>
+
+<div id="layerSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>圖層</b><button data-close>完成</button></div>
+  <div class="sec">
+    <div class="lab" id="myLyHead" style="cursor:pointer;user-select:none;padding:4px 0">▾ 我的圖層（點圓圈設為目前圖層）</div>
+    <div id="myLayers"></div>
+    <div class="row2" id="myLyAdd" style="margin-top:8px"><input type="text" id="newLy" placeholder="新圖層名稱"><button id="addLy" style="flex:none">新增</button></div>
+  </div>
+  <div class="sec" id="baseSec">
+    <div class="lab">底圖圖層</div>
+    <div class="row2 eq" style="margin-bottom:6px"><button id="lyPCat" style="display:none" title="依七碼類別上色：房屋白、增建橘、道路黃、水藍、植被綠…">依類別上色</button><button id="lyPStd" title="七碼、五碼作業圖的標準顏色（自動判斷），找不到的白色">標準色</button><button id="lyPOrig" title="照圖檔原本的顏色">原圖顏色</button></div>
+    <div class="row2 eq" style="margin-bottom:6px"><button id="lyAll">全開</button><button id="lyNone">全關</button><button id="lyOld" title="a 開頭的舊圖層">關舊圖</button></div>
+    <div class="row2 eq" style="display:none"><button id="lyArea">區域檢查</button><button id="chkBtn">⚙ 檢查設定</button></div>
+    <div class="row2 eq" style="display:none"><button id="addrBtn">門牌</button></div>
+    <div id="baseLayers"></div>
+  </div>
+</div></div>
+
+<div id="lifeSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>匯入資料（生活資訊）</b><button data-close>完成</button></div>
+  <div class="sec"><div class="lab">廁所（政府資料開放平台「全國公廁建檔資料」CSV，有 latitude／longitude）</div>
+    <div class="small" id="wcInfo" style="margin-bottom:8px">還沒載入</div>
+    <div class="row2"><button id="wcLoad">載入公廁資料…</button><button id="wcClear" class="danger">移除</button></div><input type="file" id="wcFile" accept=".csv,text/csv,text/plain" style="display:none">
+    <div class="small" style="margin-top:6px">綠底白字「廁」；同一個地點的廁所合成一個點，點一下顯示地點、地址、場所類別和有哪幾種廁所。</div></div>
+  <div class="sec"><div class="lab">停車場（政府資料開放平台「新北市路外公共停車場資訊」，CSV 或 JSON，TWD97 坐標）</div>
+    <div class="small" id="parkInfo" style="margin-bottom:8px">還沒載入</div>
+    <div class="row2"><button id="parkLoad">載入停車場資料…</button><button id="parkClear" class="danger">移除</button></div><button id="parkUnhide" style="display:none;margin-top:6px;width:100%">還原「現場沒有」隱藏的停車場</button><input type="file" id="parkFile" accept=".csv,.json,text/csv,application/json,text/plain" style="display:none">
+    <div class="small" style="margin-top:6px">只畫可以臨停的（費率有計時／計次）；只有月租、免費的不畫，沒寫費率的畫灰色。藍底白字 P，點一下顯示名稱、地址、車位、費率、營業時間。</div></div>
+  <div class="sec"><div class="small">下方「生活資訊」的廁所、停車場是顯示開關。只顯示開著的圖的範圍內（底圖外框往外 50m）；沒開圖時廁所要放大到畫面寬 3km 內才畫。放大到街道會標名稱。搜尋也找得到。這兩種 CSV 也可以放在 Support 資料夾自動載入。</div></div>
+</div></div>
+
+</div></div>
+<div id="findSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>搜尋</b><button data-close>完成</button></div>
+  <div class="sec"><div class="row2"><input type="text" id="findIn" placeholder="路名、門牌、註記文字…" enterkeyhint="search" autocomplete="off"><button id="findX" style="flex:none" title="清空">✕</button><button id="findGo" style="flex:none" title="搜尋" aria-label="搜尋"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:middle"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button></div>
+    <button class="big" id="findClr" style="margin-top:8px">清除圖上的搜尋標記</button>
+    <div class="small" id="findInfo">找圖上的文字（底圖和自己寫的）；載入門牌資料後也找門牌。空白、全形數字、臺／台不分。</div></div>
+  <div class="sec" id="findRes" style="display:none"><div id="findList"></div></div>
+</div></div>
+<div id="chkSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>檢查設定</b><button data-close>完成</button></div>
+  <div class="sec"><div class="lab">檢查圖幅</div>
+    <div class="small" id="sheetInfo" style="margin-bottom:8px">沒選：檢查整張圖</div>
+    <div class="row2" style="margin-bottom:6px"><input type="text" id="sheetIn" placeholder="輸入圖號，多個用逗號或空白分開"><button id="sheetGo" style="flex:none">加入</button></div>
+    <button id="tickBtn" style="display:none">勾選確認</button><!-- 2026-11-30：勾選確認改從「檢查」分頁開，這顆只留給程式用 -->
+    <div class="row2 eq"><button id="sheetPickBtn">在圖上點選</button><button id="sheetClear" class="danger">清除（檢查整張圖）</button></div>
+    <div class="small" style="margin-top:6px">只檢查選的圖幅：圖幅外 150m 的線一起算（接邊另一側才算得出來），結果只留選的圖幅裡的。圖號可以只打尾數（同尾數的整排都加）。每張圖各自記住。門牌點也跟著這裡選的圖幅畫（往外 50m）。</div>
+  </div>
+  <div class="sec"><div class="lab" id="addrLab" style="user-select:none;-webkit-user-select:none">門牌</div>
+    <div class="small" id="addrInfo" style="margin-bottom:8px">還沒載入</div>
+    <div class="row2"><button id="addrLoad">載入門牌 CSV…</button><button id="addrClear" class="danger">全部移除</button></div><input type="file" id="addrFile" accept=".csv,text/csv,text/plain" style="display:none">
+    <div class="small" style="margin-top:6px">各縣市「門牌位置數值資料」CSV（TWD97），也可以放在 Support 資料夾自動載入。門牌點從下方「檢查」分頁的「門牌」開關：橘色的點，點一下顯示門牌，放大到畫面寬約 500m 以內才畫；只畫上面選的檢查圖幅往外 50m 內的，沒選就畫所有圖框裡的。載入後區域檢查也會把道路路名和附近門牌比對（「路名和附近門牌對不上」）；路名省略前段的只比寫出來的部分，快速道路、河濱、農路不比。</div></div>
+  <div class="sec"><div class="lab">勾選模式</div>
+    <select id="tickMode"><option value="">自動判斷</option><option value="multi">多維度</option><option value="rev">修正測繪</option></select>
+    <div class="small" style="margin-top:6px">決定哪些東西要勾：自動判斷＝圖裡有舊圖層（a 開頭）當修正測繪，沒有當多維度。勾選確認從下方「檢查」分頁開始。</div>
+  </div>
+  <div class="sec"><div class="lab">區域檢查</div>
+    <div class="row2" style="margin-bottom:6px;align-items:center"><span class="small" style="flex:none">線頭差距小於</span><input type="number" id="areaTol" step="0.01" min="0.001" max="1" value="0.05" inputmode="decimal" style="width:80px;flex:none"><span class="small" style="flex:none">公尺就接上</span></div>
+    <div class="small" style="margin-bottom:10px">只用在圖內懸空的線頭：已經封閉的範圍不會被這個差距接起來切開。</div>
+    <div class="row2" style="margin-bottom:6px;align-items:center"><span class="small" style="flex:none">接邊差距小於</span><input type="number" id="edgeTol" step="0.001" min="0.001" max="1" value="0.001" inputmode="decimal" style="width:80px;flex:none"><span class="small" style="flex:none">公尺才算接上</span></div>
+    <div class="small" style="margin-bottom:10px">只用在圖框上：兩幅在框上的接點（舊圖沿框封口拿掉後的斷點、線碰到圖框處）差超過這個就報接不上／錯開，不被上面的差距順手接起來。改了要重跑區域檢查。</div>
+    <button class="big" id="qGrid">分幅線：關</button>
+    <div id="qCols" class="row2" style="margin:8px 0 6px;align-items:center;gap:8px"><span class="small" style="flex:none">線的顏色</span></div>
+    <div class="small" style="margin-bottom:8px">每幅中間畫十字線分成四張（左下 1、左上 2、右上 3、右下 4）。選了圖幅只畫選的，沒選就全部圖框都畫。</div>
+    <button class="big" id="newOnly">只看新圖相關：關</button>
+    <div class="row2" style="margin:8px 0 6px;align-items:center"><span class="small" style="flex:none">新圖線或註記</span><input type="number" id="newDist" step="1" min="0" max="100" value="20" inputmode="decimal" style="width:80px;flex:none"><span class="small" style="flex:none">公尺內的問題才顯示</span></div>
+    <div class="small">0＝只看本身就用到新圖（數字開頭圖層）的問題；舊圖（a 開頭）自己的問題離新圖超過這個距離就藏起來。切換不用重跑。</div>
+  </div>
+  <div class="sec"><div class="lab">小線段</div>
+    <div class="row2" style="margin-bottom:6px;align-items:center"><span class="small" style="flex:none">小線段門檻</span><input type="number" id="smallMax" step="0.1" min="0.01" value="1" inputmode="decimal" style="width:80px;flex:none"><span class="small" style="flex:none">公尺</span></div>
+  </div>
+</div></div>
+<div id="blkSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>圖塊清單</b><button data-close>取消</button></div>
+  <div class="sec"><div style="display:flex;gap:8px;margin-bottom:8px"><input id="blkQ" type="search" placeholder="搜尋圖塊名稱" style="flex:1;min-width:0"><button id="blkSort" class="mode">排序：次數</button></div><div class="small" id="blkInfo" style="margin-bottom:8px"></div><div id="blkList"></div></div>
+</div></div>
+<div id="areaSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>區域檢查結果</b><button data-close>完成</button></div>
+  <div class="sec"><div class="lab">點燈泡開關這一類（關掉的不畫圓圈，◀▶ 也跳過）；↺＝這一類的「已確認」全部取消</div><div class="row2 eq" style="margin-bottom:8px"><button id="areaAllOn">全開</button><button id="areaAllOff">全關</button></div><div id="areaCats"></div><div class="small" id="areaInfo" style="margin-top:8px"></div></div>
+</div></div>
+<div id="aciSheet" class="sheet" style="z-index:25"><div class="sh">
+  <div class="shh"><b>選取顏色</b><button data-close>取消</button></div>
+  <div class="lab">AutoCAD 顏色索引（ACI）</div>
+  <div id="aciTop" class="acg"></div>
+  <div id="aciBot" class="acg" style="margin-top:6px"></div>
+  <div class="row2" style="margin-top:10px;gap:10px;align-items:flex-start">
+    <div style="flex:none"><div id="aciStd" class="acs"></div><div id="aciGray" class="acs" style="margin-top:6px"></div></div>
+    <div id="aciPrev" style="flex:none;width:56px;height:56px;border-radius:8px;border:1px solid #fff4;margin-left:auto"></div>
+  </div>
+  <div class="small" id="aciInfo"></div>
+  <div class="row2" style="margin-top:8px"><input id="aciNum" type="number" min="1" max="255" inputmode="numeric"><button id="aciOk" style="flex:none;background:var(--acc);color:#fff;border-color:var(--acc)">確定</button></div>
+</div></div>
+
+<div id="snapSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>鎖點模式</b><button data-close>完成</button></div>
+  <div id="osnapsQ"></div>
+  <div class="row2" style="margin-top:10px"><button id="osqMine">常用（端點 外觀交點 插入點 交點 垂足 最近點）</button></div>
+  <div class="row2" style="margin-top:6px"><button id="osqAll">全選</button><button id="osqNone">全不選</button></div>
+  <div class="small" style="margin-top:8px">垂足要先點第一點，從那點往游標下的線（含延長線）或圓作垂線。有開最近點時，游標要靠近垂足才會鎖垂足。</div>
+</div></div>
+
+<div id="pickLySheet" class="sheet"><div class="sh">
+  <div class="shh"><b>改到哪個圖層？</b><button data-close>取消</button></div>
+  <div id="pickLyList"></div>
+</div></div>
+
+<div id="textSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>文字</b><button data-close>取消</button></div>
+  <div class="sec"><textarea id="txtVal" rows="2" placeholder="例如：電力人孔"></textarea></div>
+  <div class="sec row2">
+    <div><div class="lab">字高</div><input id="txtH" type="number" step="any" inputmode="decimal"></div>
+    <div><div class="lab">角度（度）</div><input id="txtA" type="number" step="any" inputmode="decimal"></div>
+  </div>
+  <div class="sec row2"><button id="txtAl">對齊：左下</button><button id="txtAlign">點一條線取方向</button></div>
+  <div class="sec row2"><button id="txtOk" style="background:var(--acc2)">放上去</button></div>
+</div></div>
+
+<!-- 引線註記（2026-11-29）：點常用字直接放；長按常用字可刪 -->
+<div id="ldrSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>引線文字</b><button data-close>取消</button></div>
+  <div class="sec"><div id="ldrWords" style="display:flex;flex-wrap:wrap;gap:8px"></div><div class="lab" style="margin-top:8px">點常用字直接放上去；長按常用字可以從清單刪掉</div></div>
+  <div class="sec"><input id="ldrVal" type="text" placeholder="或自己打字"></div>
+  <div class="sec row2"><button id="ldrAdd">加到常用字</button><button id="ldrOk" style="background:var(--acc2)">放上去</button></div>
+</div></div>
+
+<!-- 光線法（2026-11-29）：測站、後視之後輸入水平角（度分秒）＋水平距離 -->
+<div id="polarSheet" class="sheet"><div class="sh">
+  <div class="shh"><b>光線法</b><button data-close>收起</button></div>
+  <div class="sec row2">
+    <div><div class="lab">水平角（度分秒，例 123.4530）</div><input id="polA" type="text" inputmode="decimal" autocomplete="off"></div>
+    <div><div class="lab">水平距離（m）</div><input id="polD" type="number" step="any" inputmode="decimal"></div>
+  </div>
+  <div class="sec"><div id="polInfo" class="lab"></div></div>
+  <div class="sec row2"><button id="polLink">連成線：關</button><button id="polOk" style="background:var(--acc2)">畫點</button></div>
+</div></div>
+
+<div id="busy"><div id="busyBox"><div class="spin"></div><div id="busyMsg">讀取中…</div></div></div>
+<div id="toast"></div>
+<div id="saveBar"><div id="saveMsg"></div><div class="row2 eq"><button id="saveRetry">再存一次</button><button id="saveExp">匯出 DXF</button></div></div>
+
+<script src="native-shim.js"></script>
+<script src="js/store.js?v=1.3.0"></script>
+<script src="js/core.js?v=1.3.0"></script>
+<script src="js/area.js?v=1.3.0"></script>
+<script src="js/app.js?v=1.3.0"></script>
+<script src="pc/pc.js?v=1.3.0"></script>
+</body>
+</html>
