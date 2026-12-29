@@ -23,6 +23,7 @@ const CMDS=[
   ['len',null,'DIST MEASUREGEOM','DI MEA'],['area',null,'AREA','AA'],['xy',null,'ID',''],['ll',null,'LATLON','LL'],['sv',null,'STREETVIEW','SV'],['ge',null,'EARTH','GE'],['stake',null,'STAKE',''],['polar',null,'POLAR',''],
   ['undo','復原','UNDO','U',()=>{doUndo();updateUI();}],['redo','重做','REDO','',()=>{doRedo();updateUI();}],
   ['zoom','縮放畫面','ZOOM','Z',()=>askZoom(),1],['find','搜尋','FIND','',click('tFind'),1],['layer','圖層','LAYER','LA',()=>{fillLayerSheet();openSheet('layerSheet');},1],
+  ['prop','性質','PROPERTIES CHPROP','PR CH MO',()=>{},1],
   ['osnap','鎖點設定','OSNAP','OS',()=>{openSnap(true);},1],['options','設定','OPTIONS','OP',click('tSet'),1],
   ['ortho','正交','ORTHO','',()=>tgOrtho(),1],['snap','鎖點開關','SNAPMODE','',()=>tgSnap(),1],['grid','方格線','GRID','',()=>{gridCycle();ui();},1],['lock','鎖定底圖','LOCKBASE','',()=>{lockBaseToggle();ui();},1],
   ['open','開檔','OPEN','',()=>$('cadFile').click()],['save','存檔','QSAVE SAVE','',()=>saveNow()],['dxf','匯出 DXF','DXFOUT EXPORT','EXP',click('expSave')],['new','空白圖','NEW QNEW','',click('newBlank')],['file','檔案','FILE','',click('tFile')],
@@ -209,7 +210,8 @@ function esc(){M.style.display='none';if(buf||live||tabbed){clrF();kp.unlockAll(
 
 /* ---------- 鍵盤 ---------- */
 const tgSnap=()=>{st.snap=!st.snap;saveSettings();updateUI();log('鎖點：'+(st.snap?'開':'關'));if(mw)track(mw);},tgOrtho=()=>{st.ortho=!st.ortho;saveSettings();updateUI();log('正交：'+(st.ortho?'開':'關'));if(mw)track(mw);};
-const chr=e=>e.key.length===1&&e.key.charCodeAt(0)<128?e.key:/^Key[A-Z]$/.test(e.code)?e.code[3].toLowerCase():/^(Digit|Numpad)\d$/.test(e.code)&&!e.shiftKey?e.code.slice(-1):e.key.length===1?norm(e.key):'';
+const k0=e=>e.key;
+const chr=e=>e.key.length===1&&e.key.charCodeAt(0)<128?e.key:/^Key[A-Z]$/.test(e.code)?e.code[3].toLowerCase():/^(Digit|Numpad)\d$/.test(e.code)&&!e.shiftKey&&!/^(Page|Home|End|Arrow|Insert|Delete|Clear)/.test(k0(e))?e.code.slice(-1):e.key.length===1?norm(e.key):'';
 addEventListener('keydown',e=>{const t=e.target,typing=t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT',sh=[...D.querySelectorAll('.sheet.show')].pop(),k=e.key,ct=e.ctrlKey||e.metaKey;
   const eat=()=>{e.preventDefault();e.stopImmediatePropagation();};
   if($('busy').classList.contains('show')){if(!typing)eat();return;}
@@ -256,6 +258,7 @@ function down(e){const sp=evPt(e);ms=sp;mw=toW(sp);
   if(cmd&&(cmd.kind==='pen'||cmd.live&&!cmd.geo))return false;
   hideGripMenu();try{cv.setPointerCapture(e.pointerId);}catch(_){}
   if(win){const a=win;win=null;boxEnd(a,sp);return true;}
+  if(!cmd&&dblP&&performance.now()-dblT<350&&dist(dblP,sp)<5&&selE&&!selE.imp&&selE.t==='text'){dblP=null;openTextEdit(selE);return true;}// 文字點兩下＝編輯（要比夾點、再點一次取消先判斷）
   if(!cmd){const gr=hitGrip(sp);if(gr){user=true;try{startCmd(gripCmd(selE,gr));}finally{user=false;}after();return true;}box={a:sp};return true;}
   if(cmd.kind==='select'){box={a:sp};return true;}
   if(cmd.kind==='points'){track(mw);if(cmd.live){if(live)subNum();return true;}if(!cur)return true;const p=cur.p.slice();commitPoint();lastPt=p;clr();after();return true;}
@@ -270,9 +273,9 @@ function move(e){const sp=evPt(e);ms=sp;mw=toW(sp);
   if(cmd&&!pend)pend=requestAnimationFrame(()=>{pend=0;if(mw&&cmd){if(cmd.kind==='side')schedule();else track(mw);}});}
 function up(e){const sp=evPt(e);if(spot){const f=spot;spot=null;if(!e.button&&cmd===f){f.onSide(toW(sp));after();}return;}if(pan){if(e.button===1){pan=null;saveSettings();}return;}if(!box||e.button)return;const b=box;box=null;
   if(b.on){b.path.push(sp);boxEnd(b.a,sp,b.path);return;}
-  if(!cmd){const dbl=performance.now()-dblT<350;dblT=performance.now();if(!idleClick(sp)){win=sp;boxNow=null;}else if(dbl&&selE&&!selE.imp&&selE.t==='text')openTextEdit(selE);ui();return;}
+  if(!cmd){dblT=performance.now();dblP=sp;if(!idleClick(sp)){win=sp;boxNow=null;}ui();return;}
   const w=toW(sp),f=cmd.filter;if(pickEnt(w,st.lockBase?x=>!x.imp&&(!f||f(x)):f))onTap(sp);else win=sp;ui();}
-let dblT=0;
+let dblT=0,dblP=null;
 for(const[n,f]of[['pointerdown',down],['pointermove',move],['pointerup',up]])wrap.addEventListener(n,e=>{if(e.pointerType!=='mouse')return;if(e.target!==cv){if(n==='pointermove')X.style.display='none';return;}
   if(n==='pointerdown'){if(D.activeElement&&D.activeElement!==D.body)D.activeElement.blur();const h=down(e);pass=!h;if(h){e.preventDefault();e.stopPropagation();}return;}
   if(pass){ms=evPt(e);mw=toW(ms);hair();if(n==='pointerup'){pass=false;setTimeout(()=>{ui();},0);}return;}f(e);e.stopPropagation();},true);
@@ -292,13 +295,14 @@ function ui(){D.body.classList.toggle('hassel',!cmd&&!!(selSet.size||selE));D.bo
   const t=toolId();L.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.id===t));
   const on={dyn:dynOn,snap:st.snap,ortho:st.ortho,grid:!!st.gridMode,lock:!!st.lockBase};S.querySelectorAll('[data-f]').forEach(b=>b.classList.toggle('on',!!on[b.dataset.f]));S.querySelector('[data-f=grid]').textContent='F7 '+({100:'方格線',q:'分幅線'}[st.gridMode]||'方格線');
   const ly=st.layers.find(l=>l.name===st.cur);$('pcLy').textContent=st.cur;$('pcLy').style.setProperty('--lc',ly?aciHex(ly.ci):'#fff');
-  const n=blankName||impName||'';$('pcF').textContent=n;D.title=(n?n+'　':'')+'Cadpyard 電腦版';prompt1();if(ms&&X.style.display==='block')hair();}
+  const n=blankName||impName||'';$('pcF').textContent=n;D.title=(n?n+'　':'')+'Cadpyard 電腦版';prompt1();if(ms&&X.style.display==='block')hair();for(const f of onUi)f();}
+const onUi=[];
 /** 選到兩個以上：寫總數和種類，不寫最後那一個的屬性 */
 const TN={line:'直線',pline:'聚合線',circle:'圓',arc:'弧',text:'文字',ink:'手寫',dim:'標註',point:'點',fill:'填色'};
 const base0=baseHintText;baseHintText=function(){const n=cmd?0:selCount();if(n<2)return base0();const G=new Set(),K=new Map();
   for(const e of selSet){const g=e.imp&&e.g?'i'+e.g:!e.imp&&e.og?'o'+e.og:null;if(g){if(G.has(g))continue;G.add(g);}const k=g?'圖塊':TN[e.t]||e.t;K.set(k,(K.get(k)||0)+1);}
   const own=[...selSet].some(e=>!e.imp),im=[...selSet].some(e=>e.imp);return`選到 ${n} 個：`+[...K].map(([k,c])=>`${k} ${c}`).join('、')+(own&&im?'（含底圖）':im?'（底圖）':'');};
-setHint=function(t,info,btn){hint=info?words(String(t||'').replace(/\n/g,'　')):/單指拖曳|下方選工具/.test(t||'')?'':words(String(t||'').split('\n')[0]);hintBtn=btn||null;if(!cmd&&info&&t&&/結果|面積|總長/.test(t))log(t);if(!ask)prompt1();};
+setHint=function(t,info,btn){hint=info?words(String(t||'').replace(/\n/g,'　')):/單指拖曳|下方選工具/.test(t||'')?'':words(String(t||'').split('\n')[0]);hintBtn=btn||null;if(!cmd&&info&&t&&/結果|^區域面積/.test(t))log(t);if(!ask)prompt1();};
 updateCmdBar=function(){prompt1();dyn();};kp.render=function(){dyn();};
 const toast0=toast;toast=function(t,ms){toast0(t,ms);if(!/^(碰到框|框內)/.test(t))log(t);};
 const upd0=updateUI;updateUI=function(){upd0();ui();};const usb0=updSelBar;updSelBar=function(){usb0();D.body.classList.toggle('hassel',!cmd&&!!(selSet.size||selE));};
@@ -311,7 +315,7 @@ addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e
 const AS=mk('div','aliasSheet','sheet');AS.innerHTML=`<div class="sh" style="max-width:640px"><div class="shh"><b>指令縮寫</b><button data-close>完成</button></div>
  <div class="sec"><div class="small" style="margin:0 0 8px">一個指令可以有好幾個縮寫，用空白分開；全名永遠可以打。改完自動記住。</div><div id="alTab"></div></div>
  <div class="sec row2"><label class="fbtn big" style="border:1px solid var(--line);border-radius:8px;background:var(--panel2)">匯入 acad.pgp…<input type="file" id="alPgp" accept=".pgp"></label><button id="alReset">還原成 AutoCAD 預設</button></div>
- <div class="sec"><div class="lab">按鍵</div><div class="small">Enter、空白鍵、右鍵＝確定，沒在做指令時＝重複上一個<br>Esc＝取消　Tab＝換長度／角度　↑↓＝以前打過的　Delete＝刪掉選到的<br>F1 這張表　F2 指令紀錄　F3 鎖點　F4 鎖底圖　F7 方格線　F8 正交　F12 動態輸入<br>Ctrl+Z 復原　Ctrl+Y 重做　Ctrl+C 複製　Ctrl+V 原坐標貼上　Ctrl+A 全選自己畫的　Ctrl+F 搜尋<br>坐標 X,Y　相對 @dx,dy　極坐標 @距離&lt;角度（45.5 或 45d30'15"，0＝往東、逆時針）<br>選取：點一下空白處＝矩形（再點對角），按住拖＝套索；往右＝整個在裡面，往左＝碰到就選<br>滾輪縮放　按住滾輪平移　滾輪點兩下＝全圖　夾點按右鍵＝加頂點等選單</div></div></div>`;
+ <div class="sec"><div class="lab">按鍵</div><div class="small">Enter、空白鍵、右鍵＝確定，沒在做指令時＝重複上一個<br>Esc＝取消　Tab＝換長度／角度　↑↓＝以前打過的　Delete＝刪掉選到的<br>檢查結果：PgDn 下一筆　PgUp 上一筆　End 確認並跳下一筆<br>F1 這張表　F2 指令紀錄　F3 鎖點　F4 鎖底圖　F7 方格線　F8 正交　F12 動態輸入<br>Ctrl+Z 復原　Ctrl+Y 重做　Ctrl+C 複製　Ctrl+V 原坐標貼上　Ctrl+A 全選自己畫的　Ctrl+F 搜尋<br>坐標 X,Y　相對 @dx,dy　極坐標 @距離&lt;角度（45.5 或 45d30'15"，0＝往東、逆時針）<br>選取：點一下空白處＝矩形（再點對角），按住拖＝套索；往右＝整個在裡面，往左＝碰到就選<br>文字點兩下＝編輯　滾輪縮放　按住滾輪平移　滾輪點兩下＝全圖　夾點按右鍵＝加頂點等選單</div></div></div>`;
 AS.addEventListener('click',e=>{if(e.target===AS)AS.classList.remove('show');});AS.querySelector('[data-close]').onclick=()=>AS.classList.remove('show');
 function fillAlias(){const B=$('alTab');B.innerHTML='';const all=[];for(const c of CMDS){const a=mk('span','','',B);a.textContent=c.z;const i=mk('input','','',B);i.value=c.al.join(' ');i.spellcheck=false;all.push([c,i]);const s=mk('s','','',B);s.textContent=c.full[0];
     i.onchange=()=>{const v=i.value.toUpperCase().split(/[\s,，、]+/).filter(x=>/^[A-Z0-9'*_-]+$/.test(x));const R=LS.get('cadpyard.pcAlias',{});if(v.join()===c.def.join())delete R[c.full[0]];else R[c.full[0]]=v;LS.set('cadpyard.pcAlias',R);buildAlias();i.value=c.al.join(' ');dup();};}
@@ -324,6 +328,6 @@ function readPgp(txt){const m=new Map();for(const l of txt.split(/\r?\n/)){const
 $('alPgp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=readPgp(new TextDecoder('latin1').decode(await f.arrayBuffer()));if(!r.n){toast('這個檔裡找不到用得到的縮寫');return;}
   LS.set('cadpyard.pcAlias',Object.assign(LS.get('cadpyard.pcAlias',{}),r.R));buildAlias();fillAlias();toast(`匯入 ${r.n} 個縮寫（檔裡共 ${r.all} 個，其他是 Cadpyard 沒有的指令）`,3500);};
 
-window.__pc={runC,CMDS,readPgp,parsePt,get buf(){return buf;},get opts(){return opts;},get hist(){return hist;},get ask(){return ask;},get win(){return win;},get AM(){return AM;}};
+window.__pc={mk,LS,log,byId,ui,onUi,runC,CMDS,readPgp,parsePt,get buf(){return buf;},get opts(){return opts;},get hist(){return hist;},get ask(){return ask;},get win(){return win;},get AM(){return AM;}};
 setRows();resize();curSize();addEventListener('resize',curSize);ui();log('Cadpyard 電腦版。打指令就可以開始，F1 看全部指令');
 })();

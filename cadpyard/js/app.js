@@ -179,7 +179,7 @@ const VIEW_ONLY_LY=/^a?圖號$/;const pickable=e=>shown(e)&&!VIEW_ONLY_LY.test(e
 function* snapEnts(w,tol){for(const e of st.ents)if(ownShown(e))yield e;const L=w?queryImp(w[0]-tol,w[1]-tol,w[0]+tol,w[1]+tol):imp;for(const e of L)if(pickable(e))yield e;
   if(w)for(const e of nativeNear(w[0]-tol,w[1]-tol,w[0]+tol,w[1]+tol,600))if(pickable(e))yield e;}
 /* 電腦版（/pc/，window.CAD_PC）用滑鼠，抓的範圍比手指小；手機版維持原本的 18、22 像素 */
-const PICK_PX=window.CAD_PC?8:18,SNAP_PX=window.CAD_PC?12:22;
+const PICK_PX=window.CAD_PC?9:18/* 要大於 8：文字框裡的距離固定算 8 像素，等於就點不到字 */,SNAP_PX=window.CAD_PC?12:22;
 function snapAt(w,base){
   if(st.snap){const s=findSnap(w,SNAP_PX/st.view.s,base);if(s)return{p:s.p.slice(),snap:s};}
   if(st.ortho&&base){const dx=w[0]-base[0],dy=w[1]-base[1];return{p:Math.abs(dx)>=Math.abs(dy)?[w[0],base[1]]:[base[0],w[1]],snap:null};}
