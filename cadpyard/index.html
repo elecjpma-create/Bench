@@ -309,7 +309,7 @@ button{font-family:inherit;color:var(--text)}
   <div class="sec"><div class="lab" id="addrLab" style="user-select:none;-webkit-user-select:none">門牌</div>
     <div class="small" id="addrInfo" style="margin-bottom:8px">還沒載入</div>
     <div class="row2"><button id="addrLoad">載入門牌 CSV…</button><button id="addrClear" class="danger">全部移除</button></div><input type="file" id="addrFile" accept=".csv,text/csv,text/plain" style="display:none">
-    <div class="small" style="margin-top:6px">各縣市「門牌位置數值資料」CSV（TWD97），也可以放在 Support 資料夾自動載入。門牌點從下方「檢查」分頁的「門牌」開關：橘色的點，點一下顯示門牌，放大到畫面寬約 500m 以內才畫；只畫上面選的檢查圖幅往外 50m 內的，沒選就畫所有圖框裡的。載入後區域檢查也會把道路路名和附近門牌比對（「路名和附近門牌對不上」）；路名省略前段的只比寫出來的部分，快速道路、河濱、農路不比。</div></div>
+    <div class="small" style="margin-top:6px">各縣市「門牌位置數值資料」CSV（TWD97），也可以放在 Support 資料夾自動載入。門牌點從下方「檢查」分頁的「門牌」開關：橘色的點，點一下顯示門牌，放大到畫面寬約 500m 以內才畫；只畫上面選的檢查圖幅往外 50m 內的，沒選就畫所有圖框裡的。「路名」開關：用門牌推出路名寫在路上，圖上原本的路名放大看得清楚時就不重複寫。載入後區域檢查也會把道路路名和附近門牌比對（「路名和附近門牌對不上」）；路名省略前段的只比寫出來的部分，快速道路、河濱、農路不比。</div></div>
   <div class="sec"><div class="lab">勾選模式</div>
     <select id="tickMode"><option value="">自動判斷</option><option value="multi">多維度</option><option value="rev">修正測繪</option></select>
     <div class="small" style="margin-top:6px">決定哪些東西要勾：自動判斷＝圖裡有舊圖層（a 開頭）當修正測繪，沒有當多維度。勾選確認從下方「檢查」分頁開始。</div>
@@ -402,6 +402,7 @@ button{font-family:inherit;color:var(--text)}
 <script src="js/store.js"></script>
 <script src="js/core.js"></script>
 <script src="js/area.js"></script>
+<script src="js/road.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

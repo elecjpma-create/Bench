@@ -69,6 +69,7 @@ const IC={
   rchk:'<path d="M4 4h9v7H4zM13 13h7v7h-7z"/><path d="M4 15l3 3 5-5"/>',
   tick:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
   addr:'<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 12h3M13 10.5h4M13 13.5h4"/>',
+  rname:'<path d="M8 3 5 21M16 3l3 18M12 4v3M12 17v3"/><path d="M9.5 12h5" stroke-width="3"/>',
   park:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7h3a3 3 0 010 6h-3"/>',
   life:'<path d="M12 21s-7-6.2-7-11.5A7 7 0 0112 2.5a7 7 0 017 7C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   imp:'<path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/>',
@@ -1922,7 +1923,7 @@ function render(){
   drawBase();
   for(const e of st.ents)if(!isWide(e)&&ownShown(e)&&visible(e))drawEnt(e,ownColor(e),undefined,false,ownLt(e));
   drawSmall();drawTick();
-  drawAddr();drawPark();drawWc();drawSheets();drawEf();
+  drawRoad();drawAddr();drawPark();drawWc();drawSheets();drawEf();
   drawLoc();drawFind();drawStakeKeep();
   if(cmd&&cmd.preview)cmd.preview();
   if(ink&&ink.pts.length>1)drawInk({pts:ink.pts,w:st.inkW/st.view.s,sharp:!!ink.shape},colorFor(aciHex(st.penCi)));
@@ -2105,7 +2106,7 @@ const TABS=[
   ['edit','編輯',[['move','移動',()=>cmdMove(false)],['copy','複製',()=>cmdMove(true)],['rot','旋轉',cmdRotate],['mirror','鏡射',cmdMirror],['scale','縮放',cmdScale],['offset','偏移',cmdOffset],['trim','修剪',()=>cmdTrimExt(false)],['extend','延伸',()=>cmdTrimExt(true)],['join','接合',cmdJoin],['brk','打斷',cmdBreak],['del','刪除',cmdDelete],['chly','改圖層',cmdChLayer],['cclip','複製到剪貼簿',cmdCopyClip],['pclip','原座標貼上',cmdPasteOrig]]],
   ['meas','測量',[['len','量長度',cmdMeasure],['xy','點坐標',()=>cmdCoord(false)],['ll','經緯度',()=>cmdCoord(true)],['stake','放樣',cmdStake],['area','測面積',cmdArea],['polar','光線法',cmdPolar]]],
   // 檢查（2026-11-30）：原本散在圖層表單、檢查設定、設定裡，交件前每份圖都要跑，獨立一個分頁；按鈕照舊叫原本的處理
-  ['chk','檢查',[['rchk','區域檢查',()=>{$('lyArea').click();}],['tick','勾選確認',()=>{$('tickBtn').click();}],['addr','門牌',()=>{$('addrBtn').click();}],
+  ['chk','檢查',[['rchk','區域檢查',()=>{$('lyArea').click();}],['tick','勾選確認',()=>{$('tickBtn').click();}],['addr','門牌',()=>{$('addrBtn').click();}],['rname','路名',()=>{roadToggle();}],
     ['grid','方格線',()=>{gridCycle();}],['chkset','檢查設定',()=>{$('chkBtn').click();}]]],
   ['layers','圖層',()=>{closePanel();fillLayerSheet();openSheet('layerSheet');}],
   // 生活資訊（2026-12-01）：外業找廁所、停車場；廁所、停車場＝顯示開關，資料在「匯入資料」
@@ -3048,12 +3049,12 @@ function addrBuild(x0,y0,x1,y1){const key=[x0,y0,x1,y1].map(v=>Math.round(v)).jo
     const full=(st||ar)+(la?la+(/\d$/.test(la)?'巷':''):'');const g=Math.floor(x/C)+','+Math.floor(y/C);let l=G.get(g);if(!l)G.set(g,l=[]);l.push({x,y,T,full});});
   return addrIdx={key,G,C,all};}
 /** 門牌點（顯示用）：全部門牌的格網，50m 一格 */
-function addrDots(){const lb=lifeBox(),bk=lb?lb.join(','):'';if(addrDot&&addrDot.bk===bk)return addrDot;const G=new Map(),C=50,X=[],Y=[],L=[],FL=[];
+function addrDots(){const lb=lifeBox(),bk=lb?lb.join(','):'';if(addrDot&&addrDot.bk===bk)return addrDot;const G=new Map(),C=50,X=[],Y=[],L=[],FL=[],RN=[],rn=new Map();// RN＝路名（路名開關用，同名共用一個物件）
   const B=lb?[lb[0]-300,lb[1]-300,lb[2]+300,lb[3]+300]:null;// 有開圖：只建圖附近的門牌（2026-12-02 省記憶體）
   if(addrRaw)for(const raw of addrRaw)addrEach(raw,(a,c)=>{const x=+a[c.X],y=+a[c.Y];if(!x||!y)return;if(B&&(x<B[0]||x>B[2]||y<B[1]||y>B[3]))return;
     const s=addrFw(a[c.S]),ar=c.A>=0?addrFw(a[c.A]):'',la=c.L>=0?addrFw(a[c.L]):'',al=c.B>=0?addrFw(a[c.B]):'',no=c.N>=0?addrFw(a[c.N]):'';
-    const fl=c.F>=0?+a[c.F]||0:0;const k=X.length;X.push(x);Y.push(y);L.push(s+(ar&&ar!==s?ar:'')+la+al+no+(fl?`　${fl}F`:''));FL.push(fl);const g=Math.floor(x/C)*1e6+Math.floor(y/C);let l=G.get(g);if(!l)G.set(g,l=[]);l.push(k);});
-  return addrDot={G,C,X,Y,L,FL,bk};}
+    const fl=c.F>=0?+a[c.F]||0:0;const k=X.length;X.push(x);Y.push(y);L.push(s+(ar&&ar!==s?ar:'')+la+al+no+(fl?`　${fl}F`:''));FL.push(fl);const rk=s+'|'+la+'|'+al;let ro=rn.get(rk);if(ro===undefined)rn.set(rk,ro=rnName(s,la,al));RN.push(ro);const g=Math.floor(x/C)*1e6+Math.floor(y/C);let l=G.get(g);if(!l)G.set(g,l=[]);l.push(k);});
+  return addrDot={G,C,X,Y,L,FL,RN,bk};}
 function addrDotsIn(x0,y0,x1,y1,max){const D=addrDots(),o=[];for(let i=Math.floor(x0/D.C);i<=Math.floor(x1/D.C);i++)for(let j=Math.floor(y0/D.C);j<=Math.floor(y1/D.C);j++){
     for(const k of D.G.get(i*1e6+j)||[]){const x=D.X[k],y=D.Y[k];if(x>=x0&&x<=x1&&y>=y0&&y<=y1){o.push(k);if(o.length>max)return null;}}}return o;}
 /** 門牌只顯示在底圖的圖框（圖幅）範圍內：圖框圖層每條線的外框（>50m）聯集；圖上沒有圖框就回傳 null（全部顯示） */

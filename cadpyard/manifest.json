@@ -1,6 +1,6 @@
 {
-"ver": "1.5.1",
-"code": 249,
+"ver": "1.6.0",
+"code": 250,
 "minApk": 75,
 "files": {
 "dwg.js": {
@@ -12,12 +12,12 @@
 "h": "a549116be70ecfe345139ab92e92d332622de445b8bbdac96691c912631acc4a"
 },
 "index.html": {
-"s": 37322,
-"h": "0da94d1890fabc98e2f49aecbd039884c6292637ecbb626b68a81028bcb018c3"
+"s": 37474,
+"h": "42c6b65a7ab30b1536289e92e8747362a5378f15437559737a86ba2d93eaf70b"
 },
 "js/app.js": {
-"s": 406873,
-"h": "cbfd8a25890f36ad79c438782a907453eda23cfb7159d1fae5145f1804a2a1bb"
+"s": 407206,
+"h": "37e5d12cdb8009a7a385cf9f8898aedcca9f30689284294ac4f446c24f0647af"
 },
 "js/area.js": {
 "s": 115283,
@@ -26,6 +26,10 @@
 "js/core.js": {
 "s": 41776,
 "h": "da8c9ecc0705ce85882d3b7bafed708780a9cbc1627eba85e3a0a926b8179cbc"
+},
+"js/road.js": {
+"s": 14980,
+"h": "148feaa3753061547abfbef3e99fff67b062360066e20b7a643064199ce7e1a4"
 },
 "js/store.js": {
 "s": 15568,

@@ -30,7 +30,7 @@ const CMDS=[
   ['osnap','鎖點設定','OSNAP','OS',()=>{openSnap(true);},1],['options','設定','OPTIONS','OP',click('tSet'),1],
   ['ortho','正交','ORTHO','',()=>tgOrtho(),1],['snap','鎖點開關','SNAPMODE','',()=>tgSnap(),1],['grid','方格線','GRID','',()=>{gridCycle();ui();},1],['lock','鎖定底圖','LOCKBASE','',()=>{lockBaseToggle();ui();},1],
   ['open','開檔','OPEN','',()=>$('cadFile').click()],['save','存成檔案','QSAVE SAVE','',()=>saveFile()],['saveas','另存檔案','SAVEAS','',()=>saveFile(true)],['dxf','匯出 DXF','DXFOUT EXPORT','EXP',click('expSave')],['new','空白圖','NEW QNEW','',click('newBlank')],['file','檔案','FILE','',click('tFile')],
-  ['rchk',null,'AREACHECK','RCHK'],['tick',null,'TICK',''],['addr',null,'ADDR',''],['chkset',null,'CHKSET',''],
+  ['rchk',null,'AREACHECK','RCHK'],['tick',null,'TICK',''],['addr',null,'ADDR',''],['rname',null,'ROADNAME','RN'],['chkset',null,'CHKSET',''],
   ['dyn','動態輸入','DYNMODE','',()=>tgDyn(),1],['csize','游標大小','CURSORSIZE','',()=>askCur(),1],
   ['regen','重畫','REGEN REDRAW','RE',()=>{invalidate();},1],['alias','指令縮寫','ALIASEDIT HELP','',()=>openAlias(),1],
 ].map(([id,z,full,al,f,t])=>({id,z:z||TABI[id].n,full:full.split(' '),def:al?al.split(' '):[],f,t:!!t}));
@@ -53,7 +53,7 @@ function tip(b,c){b.onmouseenter=()=>{TIP.innerHTML='';TIP.append(c.z);const k=m
   mk('i','','',T);bt('開檔（Ctrl+O）',()=>runC(byId.open),'file');bt('存成 DXF 檔（Ctrl+S）',()=>runC(byId.save),'save');bt('復原（Ctrl+Z）',()=>runC(byId.undo),'undo');bt('重做（Ctrl+Y）',()=>runC(byId.redo),'redo');bt('全圖（滾輪鍵點兩下）',()=>{zPush();zoomFit();},'fit');bt('搜尋（Ctrl+F）',()=>runC(byId.find),'find');
   mk('span','pcF','',T);
   // 勾選確認、門牌是開關，也放左邊（使用者 2026-12-29）
-  for(const[k,n,items]of[...TABS.filter(t=>REP_TABS.includes(t[0])),['chk','檢查',[['tick'],['addr']]]]){const p=mk('p','','',L);p.textContent=n;const g=mk('div','','',L);for(const[id]of items){const b=mk('button','','',g),c=byId[id];b.dataset.id=id;b.innerHTML=svg(id);tip(b,c);b.onclick=()=>{b.blur();runC(c,true);};}}
+  for(const[k,n,items]of[...TABS.filter(t=>REP_TABS.includes(t[0])),['chk','檢查',[['tick'],['addr'],['rname']]]]){const p=mk('p','','',L);p.textContent=n;const g=mk('div','','',L);for(const[id]of items){const b=mk('button','','',g),c=byId[id];b.dataset.id=id;b.innerHTML=svg(id);tip(b,c);b.onclick=()=>{b.blur();runC(c,true);};}}
   if(LS.get('cadpyard.pcNoTools',false))D.body.classList.add('notools');}
 S.innerHTML='<span id="pcXY"></span><button id="pcMd" title="點一下結束"></button><span class="sp"></span><span class="grp"><button data-f="snap">F3 鎖點</button><button id="pcNb" title="選要用哪幾個鎖點">▴</button></span><button data-f="ortho">F8 正交</button><button data-f="grid"></button><button data-f="lock">F4 鎖底圖</button><button data-f="dyn" title="游標旁邊的長度、角度">F12 動態</button><button id="pcLy" title="目前圖層（點一下換）"></button>';
 S.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{b.blur();byId[b.dataset.f].f();ui();});$('pcMd').onclick=()=>{$('pcMd').blur();if(mkBoxArm)mkBoxSet(false);else if(tickOn)$('tickBtn').click();ui();};$('pcLy').onclick=()=>{$('pcLy').blur();runC(byId.layer);};
@@ -324,7 +324,7 @@ function dyn(){const on=dynOn&&!!ms&&!!cmd&&!ask&&fieldOK()&&(kp.mode!=='xy'||ta
 
 /* ---------- 接 app.js 的畫面更新 ---------- */
 function ui(){D.body.classList.toggle('hassel',!cmd&&!!(selSet.size||selE));D.body.classList.toggle('wbg',st.bg==='white');
-  const t=toolId();L.querySelectorAll('button').forEach(b=>{const i=b.dataset.id;b.classList.toggle('on',i===t||i==='tick'&&tickOn||i==='addr'&&addrShow&&!!addrMeta.size);});
+  const t=toolId();L.querySelectorAll('button').forEach(b=>{const i=b.dataset.id;b.classList.toggle('on',i===t||i==='tick'&&tickOn||i==='addr'&&addrShow&&!!addrMeta.size||i==='rname'&&roadShow&&!!addrMeta.size);});
   const on={dyn:dynOn,snap:st.snap,ortho:st.ortho,grid:!!st.gridMode,lock:!!st.lockBase};S.querySelectorAll('[data-f]').forEach(b=>b.classList.toggle('on',!!on[b.dataset.f]));S.querySelector('[data-f=grid]').textContent='F7 '+({100:'方格線',q:'分幅線'}[st.gridMode]||'方格線');
   const ly=st.layers.find(l=>l.name===st.cur);$('pcLy').textContent=st.cur;$('pcLy').style.setProperty('--lc',ly?aciHex(ly.ci):'#fff');
   const n=blankName||impName||'';$('pcF').textContent=n;D.title=(n?n+'　':'')+'Cadpyard 電腦版';prompt1();if(ms&&X.style.display==='block')hair();for(const f of onUi)f();}
