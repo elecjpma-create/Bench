@@ -269,13 +269,15 @@ function boxEnd(a,b,path){const poly=path&&path.length>2?path.map(q=>toW(q)):nul
   if(!cmd&&mkBoxArm&&smallMarks&&smallMode==='area')markRegion([a,b],poly);else if(!cmd&&tickOn)tickRegion([a,b],poly);
   else if(poly&&cr){const f0=entInPoly;entInPoly=touchPoly;try{boxSelect(a,b,poly);}finally{entInPoly=f0;}}else boxSelect(a,b,poly);selDone();}
 /** 檢查標記、停車場、門牌…照手機版的點法；旁邊的線也要點得到，所以只有點在圈上才算標記 */
+/** 標記圓圈點到沒：圈線外 5 像素內都算（圈半徑 17，選到的 24；以前只算到 17，點在線上有時點不到，使用者 2026-12-29）。回傳離圈線多遠，沒點到＝Infinity */
+const markD=(m,sp)=>{const q=markQ(m),R=smallHl&&m===smallMarks[smallIdx]?24:17,d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);return d<=R+5?d:Infinity;};
 /** 確認模式：勾選確認、區域檢查的「框選確認」。兩個同一種用法：點到目標＝單獨勾；點別的地方＝矩形第一個角，再點對角；按住拖＝套索 */
 const cfm=()=>!cmd&&(tickOn||!!(mkBoxArm&&smallMarks&&smallMode==='area'));
-function cfmClick(sp){if(mkBoxArm&&smallMarks&&smallMode==='area'){let b=null,bd=17;for(const m of smallVis()){const q=markQ(m),d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);if(d<bd){bd=d;b=m;}}if(b){smallIdx=smallMarks.indexOf(b);smallHl=true;okToggle();return;}}
+function cfmClick(sp){if(mkBoxArm&&smallMarks&&smallMode==='area'){let b=null,bd=Infinity;for(const m of smallVis()){const d=markD(m,sp);if(d<bd){bd=d;b=m;}}if(b){smallIdx=smallMarks.indexOf(b);smallHl=true;okToggle();return;}}
   if(tickOn&&tickTap(sp)){tickHintShow();return;}
   if(pickEnt(toW(sp),ownOnly)){const M0=smallMarks;try{smallMarks=null;onTap(sp);}finally{smallMarks=M0;}return;}// 自己畫的：點一下就選到（同事 2026-12-29：勾選確認開著，畫完線要點兩下才點得到）
   win=sp;boxNow=null;}
-function idleClick(sp){const near0=smallMarks&&smallVis().some(m=>{const q=markQ(m);return Math.hypot(q[0]-sp[0],q[1]-sp[1])<17;});
+function idleClick(sp){const near0=smallMarks&&smallVis().some(m=>markD(m,sp)<Infinity);
   if(near0||efPick||sheetPick||fillMode||tickOn){onTap(sp);return true;}
   const M0=smallMarks,h=pickEnt(toW(sp),st.lockBase?ownOnly:null);if(h){try{smallMarks=null;onTap(sp);}finally{smallMarks=M0;}return true;}
   if(parkTap(sp)||wcTap(sp)||addrTap(sp))return true;return false;}
