@@ -89,3 +89,5 @@ body.sidechk #smallBar{display:none!important}
 #sdLy input[type=text],#sdLy select{min-width:0;height:28px;padding:0 7px;font-size:13px;border:1px solid #3d444f;border-radius:4px;background:#14171b;color:#e9edf2}#sdLy .ltmini{height:22px;font-size:12px}
 #sdLy .blyr{min-height:29px;margin:0}#sdLy .blyr .lyb{width:28px;height:26px}#sdLy .blyr .lyn{font-size:13px}
 #pcL.tight p{font-size:0;height:1px;margin:4px 6px;background:#353b44}
+/* 勾選、框選確認還開著：左下角亮黃色提醒，點了就結束 */
+#pcS #pcMd{display:none;background:#ffcf4a;color:#1b2027;font-weight:600}
