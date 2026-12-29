@@ -2,7 +2,7 @@
    解析 → 分批交給畫面 → 再把解好的結果存進 IndexedDB，同一個檔下次直接讀，不用重解。
    存的時候最後才寫 m（目錄），中途斷掉就等於沒存，不會讀到半份。 */
 import { readCad } from '../dwg.js';
-const S = 20000, KEEP = 5;
+const S = 20000, KEEP = 10;
 const open = () => new Promise((s, f) => { const q = indexedDB.open('cadpyard-pc-cache', 1); q.onupgradeneeded = () => { q.result.createObjectStore('m'); q.result.createObjectStore('c'); }; q.onsuccess = () => s(q.result); q.onerror = () => f(q.error); });
 const tx = (d, st, mode, f) => new Promise((s, r) => { const t = d.transaction(st, mode); const q = f(t); t.oncomplete = () => s(q && q.result); t.onabort = t.onerror = () => r(t.error); });
 async function drop(d, k, n) { await tx(d, ['m'], 'readwrite', t => t.objectStore('m').delete(k)); await tx(d, ['c'], 'readwrite', t => t.objectStore('c').delete(IDBKeyRange.bound(k + '#', k + '#\uffff'))); }
