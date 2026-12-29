@@ -22,6 +22,7 @@ const CMDS=[
   ['join',null,'JOIN','J'],['brk',null,'BREAK','BR'],['del',null,'ERASE DELETE','E'],['chly',null,'LAYMCH CHLAYER','CHL'],['cclip',null,'COPYCLIP',''],['pclip',null,'PASTEORIG PASTECLIP',''],
   ['fillet',null,'FILLET','F'],['match',null,'MATCHPROP PAINTER','MA'],['array',null,'ARRAY','AR'],
   ['ed','編輯文字','TEXTEDIT DDEDIT','ED',()=>edText()],
+  ['list','列出資料','LIST','LI LS',()=>listCmd()],
   ['len',null,'DIST MEASUREGEOM','DI MEA'],['area',null,'AREA','AA'],['xy',null,'ID',''],['ll',null,'LATLON','LL'],['sv',null,'STREETVIEW','SV'],['ge',null,'EARTH','GE'],['stake',null,'STAKE',''],['polar',null,'POLAR',''],
   ['undo','復原','UNDO','U',()=>{doUndo();updateUI();}],['redo','重做','REDO','',()=>{doRedo();updateUI();}],
   ['zoom','縮放畫面','ZOOM','Z',()=>askZoom(),1],['find','搜尋','FIND','',click('tFind'),1],['layer','圖層','LAYER','LA',()=>{fillLayerSheet();openSheet('layerSheet');},1],
@@ -69,7 +70,7 @@ addEventListener('pointerdown',e=>{if(M.style.display==='block'&&!M.contains(e.t
 
 /* ---------- 指令列：紀錄、提示、正在打的字 ---------- */
 let buf='',hint='',hintBtn=null,hist=[],past=[],pi=-1,sug=[],si=0,ask=null,opts=[],user=false;
-function log(t){t=String(t||'').replace(/\n+/g,'　').trim();if(!t||hist[hist.length-1]===t)return;hist.push(t);if(hist.length>300)hist.shift();const d=mk('div','','',Hs);d.textContent=t;while(Hs.children.length>300)Hs.firstChild.remove();Hs.scrollTop=1e9;}
+function log(t,raw){t=raw?t:String(t||'').replace(/\n+/g,'　').trim();if(!t||!raw&&hist[hist.length-1]===t)return;hist.push(t);if(hist.length>300)hist.shift();const d=mk('div','','',Hs);d.textContent=t;while(Hs.children.length>300)Hs.firstChild.remove();Hs.scrollTop=1e9;}
 const words=s=>String(s||'').replace(/輸入長度、角度(?!（)/g,'輸入長度、角度（東起逆時針）').replace(/輸入距離、角度(?!（)/g,'輸入距離、角度（東起逆時針）').replace(/（可輸入長度、角度（東起逆時針））/g,'（可輸入長度、角度，東起逆時針）').replace(/（東起逆時針）（負值＝反方向）/g,'（東起逆時針，負值＝反方向）').replace(/方位角 (\d+°\d+'\d+")/g,'方位角（北起順時針）$1').replace(/（拖曳微調）/g,'').replace(/拖曳(游標)?微調(位置)?(（[^）]*）)?，再/g,'').replace(/拖曳微調/g,'').replace(/，?按「框選」.*$/,'').replace(/選好按 ✓/g,'選好按 Enter（沒選＝離開）').replace(/按 ✓/g,'按 Enter').replace(/✓/g,'Enter').replace(/點一下或按 Enter 確定/g,'點一下確定');
 /** 指令按鈕 → [選項(字母)]。字母先看名稱，撞到就換下一個 */
 const OPT=[[/閉合/,'C'],[/^垂直/,'P'],[/^參考/,'R'],[/^多重/,'M'],[/^通過/,'T'],[/^2P$/,'2P'],[/^3P$/,'3P'],[/^中心$/,'CE'],[/^寬 /,'W'],[/^多段線$/,'PL'],[/^圓$/,'CI'],[/^樣式/,'S'],[/^小數/,'D'],[/^字高/,'H'],[/邊$/,'N'],[/^內接$/,'I'],[/^外切$/,'C'],[/^邊$/,'E'],[/^類型/,'T'],[/^箭頭/,'A'],[/^角度/,'A'],[/^比例/,'S'],[/^在此斷開$/,'F'],[/^清單$/,'L'],[/原物件$/,'E'],[/^複製$/,'C'],[/^三點$/,'3P'],[/^尺寸$/,'D'],[/^半徑$/,'R'],[/^整條聚合線$/,'P'],[/^導航$/,'N'],[/^街景$/,'S'],[/^地球$/,'G'],[/^文字$/,'T'],[/^引線$/,'L'],[/^換測站$/,'B'],[/^交會$/,'X'],[/^支距$/,'O'],[/^退回$/,'U']];
@@ -140,6 +141,14 @@ function keepDraw(){if(cmd&&cmd.finish&&cmd.pts&&cmd.pts.length>=2&&(cmd.name===
 function invalidate(){try{invalidateBase();}catch(_){}schedule();}
 function edText(){const e=[...selSet].find(x=>!x.imp&&x.t==='text')||(selE&&!selE.imp&&selE.t==='text'?selE:null);if(e){openTextEdit(e);return;}
   startCmd({kind:'pickObj',name:'ed',filter:x=>!x.imp&&x.t==='text',hint:()=>['編輯文字：點自己寫的字',true],onPick(x){endCmd();openTextEdit(x);},ok(){endCmd();}});}
+/** LIST（同 AutoCAD 的 LI）：選東西，資料列在指令紀錄裡，紀錄自動拉高；Esc 收回 */
+function listCmd(){startCmd(selectStage({title:'列出資料',next(){const E=[...selSet],G=new Set(),out=[];let k=0;
+    for(const e of E){const g=e.imp&&e.g?'i'+e.g:!e.imp&&e.og?'o'+e.og:null;if(g){if(G.has(g))continue;G.add(g);}if(++k>30)continue;const xy=p=>`X ${fmt(p[0])}  Y ${fmt(p[1])}`;
+      if(g){const A=grpOf(e),nm=(A.find(x=>x.gn)||{}).gn||((A.find(x=>x.gb&&x.gb.n)||{gb:{}}).gb.n)||'',ins=e.gi||(A.find(x=>x.gi)||{}).gi||(e.imp&&impIns(e));out.push(`${k}. 圖塊${nm?`「${nm}」`:''}　圖層 ${e.ly}　${A.length} 個物件`+(ins?`　插入點 ${xy(ins)}`:''));continue;}
+      out.push(`${k}. ${words(entInfo(e).replace(/^［.*?］/,''))}　圖層 ${e.ly}${e.imp?'（底圖）':''}`);
+      if(e.t==='line')out.push(`　　起點 ${xy(e.a)}　終點 ${xy(e.b)}`);else if(e.t==='circle'||e.t==='arc')out.push(`　　圓心 ${xy(e.o)}`);else if(e.t==='text')out.push(`　　位置 ${xy(e.p)}`);
+      else if(e.t==='pline'){const V=plVerts(e);V.slice(0,40).forEach((p,i)=>out.push(`　　${i+1}　${xy(p)}`));if(V.length>40)out.push(`　　…還有 ${V.length-40} 個頂點`);}}
+    if(k>30)out.push(`…還有 ${k-30} 個沒列`);endCmd();for(const t of out)log(t,true);if(!histOn)tgHist();},extra:{name:'list',group:true}}));}
 /** 問一個數字：Enter＝用上次的；Esc＝整個指令取消。sg＝'any' 可以負的，true＝可以 0 */
 function ask1(p,def,cb,sg){ask={p:`${p} <${def}>`,esc:endCmd,on(s){const v=s?ang(norm(s)):+def;if(v==null||!isFinite(v)||sg!=='any'&&(sg?v<0:!(v>0))){log(`「${s}」不行，要打${sg==='any'?'數字':sg?' 0 以上的數字':'大於 0 的數字'}`);return;}ask=null;user=true;try{cb(v);}finally{user=false;}}};prompt1();}
 function askOpt(p,L,def){const go=f=>()=>{ask=null;f();};ask={p,esc:endCmd,o:L.map(([t,k,f])=>({t,k,f:go(f)})),on(s){if(!s){go(def)();return;}const x=L.find(l=>l[1]===s||l[0]===s);if(x)go(x[2])();else log('打 '+L.map(l=>l[1]).join(' 或 '));}};prompt1();}
