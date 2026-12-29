@@ -264,6 +264,8 @@ function loadDraw(key){drawKey=key;st.ents=dsArr('draw:'+key);for(const e of st.
   if(fx){saveDraw();setTimeout(()=>toast(`修正了 ${fx} 個之前複製／插入後看不到的物件，放在「${st.cur}」圖層`,5000),800);}}
 
 /* ---------- 數字鍵盤 ---------- */
+/** 角度的字（四位小數）：359.99999 四捨五入會變 360，要寫 0 */
+function angTxt(r){const t=normA(deg(r)).toFixed(4).replace(/\.?0+$/,'');return t==='360'?'0':t;}
 const kp={
   mode:'la',act:null,vals:{},lock:{},shown:false,hidden:false,
   fields(){return this.mode==='la'?[['L','長度'],['A','角度']]:this.mode==='xy'?[['X','X 坐標'],['Y','Y 坐標']]:this.mode==='d'?[['D','距離']]:this.mode==='k'?[['K','比例']]:[['A','角度']];},
@@ -281,8 +283,8 @@ const kp={
     if(k==='D')return this.vals.D||'';
     if(!p||!b)return'';
     if(k==='L')return fmt(dist(b,p));
-    if(k==='A'&&this.ref!=null)return normA(deg(this.ref)).toFixed(4).replace(/\.?0+$/,'');
-    if(k==='A')return dist(b,p)>1e-12?normA(deg(Math.atan2(p[1]-b[1],p[0]-b[0]))).toFixed(4).replace(/\.?0+$/,''):'0';
+    if(k==='A'&&this.ref!=null)return angTxt(this.ref);
+    if(k==='A')return dist(b,p)>1e-12?angTxt(Math.atan2(p[1]-b[1],p[0]-b[0])):'0';
   },
   render(){
     if(!this.shown)return;
@@ -1913,7 +1915,7 @@ function render(){
       ctx.beginPath();ctx.moveTo(q[0]-r-5,q[1]);ctx.lineTo(q[0]+r+5,q[1]);ctx.moveTo(q[0],q[1]-r-5);ctx.lineTo(q[0],q[1]+r+5);ctx.stroke();ctx.restore();}}
   if(!cmd&&selE&&!selE.imp&&selSet.size<=1&&!(selE.og&&selE.gb))drawGrips(selE);// 複製來的圖塊不給夾點，免得改到單一條線、圖塊對不起來
   {let n=0;for(const e of selSet){if(selSet.size>500&&!visible(e))continue;drawEnt(e,'rgba(255,170,40,.6)',6,true);if(++n>4000)break;}}
-  if(boxNow&&boxPath&&boxPath.length>1){ctx.save();ctx.fillStyle='rgba(70,130,255,.12)';ctx.strokeStyle='#4682ff';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(boxPath[0][0],boxPath[0][1]);for(const q of boxPath)ctx.lineTo(q[0],q[1]);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();}
+  if(boxNow&&boxPath&&boxPath.length>1){ctx.save();const cr=boxPath.cr;/* 電腦版：往左拉的套索＝碰到就選（綠虛線） */ctx.fillStyle=cr?'rgba(60,200,90,.12)':'rgba(70,130,255,.12)';ctx.strokeStyle=cr?'#3cc85a':'#4682ff';ctx.lineWidth=1.5;if(cr)ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(boxPath[0][0],boxPath[0][1]);for(const q of boxPath)ctx.lineTo(q[0],q[1]);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();}
   else if(boxNow){const[a,b]=boxNow,cr=b[0]<a[0];ctx.save();ctx.fillStyle=cr?'rgba(60,200,90,.12)':'rgba(70,130,255,.12)';ctx.strokeStyle=cr?'#3cc85a':'#4682ff';ctx.lineWidth=1.5;if(cr)ctx.setLineDash([6,4]);
     ctx.fillRect(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]));ctx.strokeRect(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]));ctx.restore();}
   {const L=st.ents.filter(e=>isWide(e)&&ownShown(e));if(!wideNative(L))for(const e of L)if(visible(e))drawEnt(e,ownColor(e));}// 粗多段線在最下層

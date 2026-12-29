@@ -422,9 +422,11 @@ function drawSnapMark(s){
   ctx.stroke();
   ctx.font='12px system-ui,sans-serif';ctx.fillStyle='#ffcc00';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillText(SNAPNAME[s.kind]||'',x+10,y+8);
 }
+/** 線型：沒另外設的＝隨圖層（以前直接印 e.lt，自己畫的線會變成 undefined） */
+function ltText(e){if(e.lt&&!/^BY(LAYER|BLOCK)$/i.test(e.lt))return e.lt;const l=e.imp?impLayers.find(x=>x.name===e.ly):st.layers.find(x=>x.name===e.ly),t=l&&l.lt;return'隨圖層'+(t?`（${/^CONTINUOUS$/i.test(t)?'連續線':t}）`:'');}
 function entInfo(e){
   const ly=e.imp?`［${e.ly}］`:'';
-  if(e.t==='line'){const L=dist(e.a,e.b);return`${ly}直線　長 ${fmt(L)}　方位角 ${dms(azimuth(e.a,e.b))}　線型 ${e.lt}`;}
+  if(e.t==='line'){const L=dist(e.a,e.b);return`${ly}直線　長 ${fmt(L)}　方位角 ${dms(azimuth(e.a,e.b))}　線型 ${ltText(e)}`;}
   if(e.t==='circle')return`${ly}圓　半徑 ${fmt(e.r)}　直徑 ${fmt(2*e.r)}　周長 ${fmt(2*Math.PI*e.r)}　面積 ${fmt(Math.PI*e.r*e.r)}`;
   if(e.t==='arc'){const sw=sweepOf(e.a0,e.a1);return`${ly}弧　半徑 ${fmt(e.r)}　弧長 ${fmt(e.r*sw)}　圓心角 ${(sw*180/Math.PI).toFixed(4)}°`;}
   if(e.t==='pline'){const L=polyLen(e.pts,e.closed),cv=e.kv&&e.kv.length!==e.pts.length;return`${ly}${e.spl?'雲形線':e.w>0&&!e.imp?`粗多段線　寬 ${+e.w.toFixed(3)}`:'聚合線'}　長 ${cv?'≈':''}${fmt(L)}`+(e.closed?`　面積 ${cv?'≈':''}${fmt(polyArea(e.pts))}`:'')+`　頂點 ${e.kv?e.kv.length:e.pts.length}`;}
