@@ -22,9 +22,9 @@ button:hover{filter:brightness(1.18)}
 #pcT #pcF{margin-left:auto;color:#aab3bf;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pcL{left:0;top:var(--pcT);bottom:calc(var(--pcC) + var(--pcS));width:78px;border-right:1px solid #353b44;padding:2px 5px 8px;overflow-y:auto;scrollbar-width:none}
 #pcL::-webkit-scrollbar{display:none}body.notools #pcL{display:none}
-#pcL p{margin:6px 0 2px;font-size:11px;color:#7f8995;text-align:center}
-#pcL div{display:grid;grid-template-columns:1fr 1fr;gap:2px}
-#pcL button{height:31px;border-radius:5px;display:flex;align-items:center;justify-content:center;padding:0}#pcL button:hover{background:#3a424d}
+#pcL p{margin:4px 0 1px;font-size:11px;color:#7f8995;text-align:center}
+#pcL div{display:grid;grid-template-columns:1fr 1fr;gap:1px 2px}
+#pcL button{height:28px;border-radius:5px;display:flex;align-items:center;justify-content:center;padding:0}#pcL button:hover{background:#3a424d}
 #pcL button svg{width:20px;height:20px;pointer-events:none}#pcL button.on{background:#2c7386;color:#fff}
 #pcC{left:0;right:0;bottom:var(--pcS);height:var(--pcC);border-top:1px solid #353b44;padding:5px 12px 4px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px}
 #pcG{position:absolute;left:0;right:0;top:-4px;height:8px;cursor:ns-resize}#pcG:hover{background:#4fb3c866}
