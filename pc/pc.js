@@ -67,6 +67,8 @@ function openSnap(on){if(on==null)on=N.style.display!=='block';if(on){fillN();N.
 $('pcNb').onclick=()=>{$('pcNb').blur();openSnap();};
 function menu(b,L){const r=b.getBoundingClientRect();if(M.style.display==='block'&&M._b===b){M.style.display='none';return;}M._b=b;M.innerHTML='';
   for(const[n,f,k]of L){const x=mk('button','','',M);x.textContent=n;if(k){const e=mk('em','','',x);e.textContent=k;}x.onclick=()=>{M.style.display='none';f();};}M.style.left=r.left+'px';M.style.top=r.bottom+4+'px';M.style.display='block';}
+// 矩形等第二個角的時候去點別的地方（工具列、側欄…）＝不框了；不然下一次點圖會被拿去收那個矩形，變成要點兩下
+addEventListener('pointerdown',e=>{if(win&&e.target!==cv){win=null;boxNow=null;schedule();}},true);
 addEventListener('pointerdown',e=>{if(M.style.display==='block'&&!M.contains(e.target)&&!T.contains(e.target))M.style.display='none';},true);
 
 /* ---------- 指令列：紀錄、提示、正在打的字 ---------- */
@@ -126,7 +128,7 @@ function sugMove(d){if(!sug.length)return false;si=(si+d+sug.length)%sug.length;
     app.js 畫完會自己叫 startCmd(同一個指令)，這裡攔下來改成結束；使用者自己叫的（user）照樣開始 */
 const ONE=new Set(['pline','line','wide','circle','arc','spline','polygon','dim','leader','text','mlen']);
 const start0=startCmd,end0=endCmd;
-startCmd=function(c){if(!user&&cmd&&c&&c.name===cmd.name&&ONE.has(c.name)){endCmd();return;}start0(c);if(cmd===c)hook(c);};
+startCmd=function(c){win=null;boxNow=null;if(!user&&cmd&&c&&c.name===cmd.name&&ONE.has(c.name)){endCmd();return;}start0(c);if(cmd===c)hook(c);};
 endCmd=function(){lastSel=selSet.size?[...selSet]:lastSel;win=null;boxNow=null;end0();};
 let lastSel=[];
 function hook(c){if(c.name==='offset'){// 偏移：滑鼠在哪一側就先畫給你看
@@ -237,7 +239,7 @@ addEventListener('keydown',e=>{const t=e.target,typing=t.tagName==='INPUT'||t.ta
   if($('busy').classList.contains('show')){if(!typing)eat();return;}
   if(sh){if(k==='Escape'){eat();sh.classList.remove('show');if(t.blur)t.blur();if(sh.id==='ldrSheet'&&cmd)endCmd();after();}
     else if(k==='Enter'&&!e.isComposing&&e.keyCode!==229){if(t.id==='ldrVal'){eat();$('ldrOk').click();after();}else if(t.id==='txtVal'&&ct||t.id==='txtH'||t.id==='txtA'){eat();$('txtOk').click();after();}}return;}
-  if(typing)return;
+  if(typing)return;if(win&&k!=='Shift'&&k!=='Control'&&k!=='Alt'){win=null;boxNow=null;schedule();if(k==='Escape'){eat();return;}}
   if(/^F\d+$/.test(k)){const F={F1:()=>openAlias(),F2:tgHist,F3:tgSnap,F4:()=>{lockBaseToggle();},F7:()=>gridCycle(),F8:tgOrtho,F12:tgDyn}[k];if(F){eat();F();ui();}return;}
   if(ct){const f={z:()=>cmd&&cmd.pts&&cmd.pts.length?cmdUndoPt():runC(byId[e.shiftKey?'redo':'undo']),y:()=>runC(byId.redo),c:()=>selSet.size||selE?runC(byId.cclip):null,o:()=>runC(byId.open),s:()=>runC(byId[e.shiftKey?'saveas':'save']),f:()=>runC(byId.find),a:()=>{if(!cmd||cmd.kind==='select'){for(const x of st.ents)if(ownShown(x)&&(!cmd||!cmd.filter||cmd.filter(x)))selSet.add(x);selDone();}}}[k.toLowerCase()];if(f){eat();f();after();}return;}
   if(e.altKey)return;
@@ -281,6 +283,7 @@ function down(e){const sp=evPt(e);ms=sp;mw=toW(sp);
   if(ask){if(ask.pick)ask.pick(sp);prompt1();schedule();return true;}
   if(cmd&&(cmd.kind==='pen'||cmd.live&&!cmd.geo))return false;
   hideGripMenu();try{cv.setPointerCapture(e.pointerId);}catch(_){}
+  if(!cmd&&(efPick||sheetPick||fillMode)){win=null;boxNow=null;tap=sp;return true;}// 選圖幅、填色：就是點一下，手滑一點也算
   if(win){const a=win;win=null;boxNow=null;if(cfm()&&dist(a,sp)<5){const M0=smallMarks;try{smallMarks=null;onTap(sp);}finally{smallMarks=M0;}ui();return true;}/* 確認模式裡同一個地方點兩下＝選那條線看圖層 */boxEnd(a,sp);return true;}
   if(!cmd&&dblP&&performance.now()-dblT<350&&dist(dblP,sp)<5&&selE&&!selE.imp&&selE.t==='text'){dblP=null;openTextEdit(selE);return true;}// 文字點兩下＝編輯（要比夾點、再點一次取消先判斷）
   if(!cmd){const gr=!cfm()&&hitGrip(sp);if(gr){user=true;try{startCmd(gripCmd(selE,gr));}finally{user=false;}after();return true;}box={a:sp};return true;}
@@ -288,14 +291,14 @@ function down(e){const sp=evPt(e);ms=sp;mw=toW(sp);
   if(cmd.kind==='points'){track(mw);if(cmd.live){if(live)subNum();return true;}if(!cur)return true;const p=cur.p.slice();commitPoint();lastPt=p;clr();after();return true;}
   if(cmd.name==='sv'||cmd.name==='ge'){spot=cmd;return true;}// 放開才開新分頁：按下就開的話，焦點跑掉、收不到放開
   onTap(sp);clr();after();return true;}
-let spot=null;
+let spot=null,tap=null;
 function move(e){const sp=evPt(e);ms=sp;mw=toW(sp);
   if(pan){st.view.ox+=sp[0]-pan.last[0];st.view.oy+=sp[1]-pan.last[1];pan.last=sp;mw=toW(sp);hair();schedule();return;}
   hair();if(box&&!box.on&&dist(sp,box.a)>5){box.on=true;box.path=[box.a];box.path.cr=!cfm()&&sp[0]<box.a[0];}
   if(box&&box.on){const P=box.path;if(dist(P[P.length-1],sp)>=3)P.push(sp);boxNow=[box.a,sp];boxPath=P;schedule();return;}if(win){boxNow=[win,sp];boxPath=null;schedule();return;}
   if(ask&&ask.a){boxNow=[ask.a,sp];boxPath=null;schedule();return;}
   if(cmd&&!pend)pend=requestAnimationFrame(()=>{pend=0;if(mw&&cmd){if(cmd.kind==='side')schedule();else track(mw);}});}
-function up(e){const sp=evPt(e);if(spot){const f=spot;spot=null;if(!e.button&&cmd===f){f.onSide(toW(sp));after();}return;}if(pan){if(e.button===1){pan=null;saveSettings();}return;}if(!box||e.button)return;const b=box;box=null;
+function up(e){const sp=evPt(e);if(tap){const a=tap;tap=null;if(!e.button&&dist(a,sp)<40){onTap(a);ui();}return;}if(spot){const f=spot;spot=null;if(!e.button&&cmd===f){f.onSide(toW(sp));after();}return;}if(pan){if(e.button===1){pan=null;saveSettings();}return;}if(!box||e.button)return;const b=box;box=null;
   if(b.on){b.path.push(sp);boxEnd(b.a,sp,b.path);return;}
   if(cfm()){cfmClick(sp);ui();return;}
   if(!cmd){dblT=performance.now();dblP=sp;if(!idleClick(sp)){win=sp;boxNow=null;}ui();return;}
