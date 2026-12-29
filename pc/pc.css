@@ -88,3 +88,4 @@ body.sidechk #smallBar{display:none!important}
 #sdLy .row2 button,#sdLy .lyact button{background:#2b3038;border-radius:4px;padding:5px 8px;border:1px solid transparent}#sdLy .row2 button:hover{background:#343b45}#sdLy .row2 button.on{border-color:#4fb3c8}
 #sdLy input[type=text],#sdLy select{min-width:0;height:28px;padding:0 7px;font-size:13px;border:1px solid #3d444f;border-radius:4px;background:#14171b;color:#e9edf2}#sdLy .ltmini{height:22px;font-size:12px}
 #sdLy .blyr{min-height:29px;margin:0}#sdLy .blyr .lyb{width:28px;height:26px}#sdLy .blyr .lyn{font-size:13px}
+#pcL.tight p{font-size:0;height:1px;margin:4px 6px;background:#353b44}
