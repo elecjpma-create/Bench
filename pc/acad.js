@@ -16,7 +16,12 @@ function lispWrap(s){if(s.length<=230)return s;const out=[];let a=0,q=false,sp=-
 function acadLisp(ents,layers){const L=buildDXF(ents).split('\r\n'),P=[];for(let i=0;i+1<L.length;i+=2)P.push([parseInt(L[i],10),L[i+1]]);
   const E=[];for(const p of P){if(p[0]===0)E.push([p]);else if(E.length)E[E.length-1].push(p);}
   const out=[];let sec='',n=0;const heavy=[];const used=new Set(ents.map(e=>e.ly));
-  out.push(`(progn (setq cpvN 0 cpvE 0) (defun cpv+ (x) (if (entmake x) (setq cpvN (1+ cpvN)) (setq cpvE (1+ cpvE)))) (defun cpvLT (n) (if (tblsearch "LTYPE" n) (list (cons 6 n)))) "CADPYARD 1" (princ))`,`(progn (command "_.UNDO" "_BE") (princ))`);
+  out.push(`(progn (setq cpvN 0 cpvE 0 cpvNew (null (ssget "_X" '((410 . "Model"))))) (defun cpv+ (x) (if (entmake x) (setq cpvN (1+ cpvN)) (setq cpvE (1+ cpvE)))) (defun cpvLT (n) (if (tblsearch "LTYPE" n) (list (cons 6 n)))) "CADPYARD 1" (princ))`,`(progn (command "_.UNDO" "_BE") (princ))`);
+  // 貼到新的空白圖（使用者 2026-12-29 的用法）：沒有的線型先建起來。含圖形的線型（鐵欄的叉叉那種）只有線段、間隔，名稱是對的，
+  // 之後再貼回原本的圖會用那張圖自己的定義
+  const lu=new Set();for(const e of ents)if(e.lt)lu.add(e.lt.toUpperCase());for(const l of layers)if(used.has(l.name))lu.add((l.lt||'CONTINUOUS').toUpperCase());
+  for(const G of E){if(G[0][1]!=='LTYPE')continue;const g=c=>(G.find(x=>x[0]===c)||[])[1],nm=g(2);if(!nm||!lu.has(nm)||nm==='CONTINUOUS')continue;const D=G.filter(x=>x[0]===49).map(x=>+x[1]);
+    out.push(`(if (not (tblsearch "LTYPE" ${lispStr(nm)})) (entmake '((0 . "LTYPE") (100 . "AcDbSymbolTableRecord") (100 . "AcDbLinetypeTableRecord") (2 . ${lispStr(nm)}) (70 . 0) (3 . ${lispStr(g(3)||'')}) (72 . 65) (73 . ${D.length}) (40 . ${D.reduce((a,v)=>a+Math.abs(v),0).toFixed(6)})${D.map(v=>` (49 . ${v.toFixed(6)}) (74 . 0)`).join('')})))`);}
   for(const l of layers)if(used.has(l.name)&&l.name!=='0')out.push(`(if (not (tblsearch "LAYER" ${lispStr(l.name)})) (entmake (append '((0 . "LAYER") (100 . "AcDbSymbolTableRecord") (100 . "AcDbLayerTableRecord") (2 . ${lispStr(l.name)}) (70 . 0) (62 . ${Math.abs(l.ci||7)})) (cond ((cpvLT ${lispStr((l.lt||'CONTINUOUS').toUpperCase())})) (T '((6 . "Continuous")))))))`);
   let blk=null;const put=s=>{if(blk)blk.push(s);else out.push(s);};
   for(let i=0;i<E.length;i++){const G=E[i],T=G[0][1];if(T==='SECTION'){sec=G[1]&&G[1][1];continue;}if(sec!=='BLOCKS'&&sec!=='ENTITIES'||T==='ENDSEC'||T==='EOF')continue;
@@ -28,7 +33,7 @@ function acadLisp(ents,layers){const L=buildDXF(ents).split('\r\n'),P=[];for(let
       for(const v of V){const h=c=>(v.find(x=>x[0]===c)||[])[1];o.push(`(10 ${+h(10)} ${+h(20)})`);if(h(42)!=null)o.push(`(42 . ${+h(42)})`);}
       const lt=o.findIndex(x=>x.lt);if(lt<0)put(`(${f} '(${o.join(' ')}))`);else put(`(${f} (append '(${o.slice(0,lt).join(' ')}) (cpvLT ${lispStr(o[lt].lt)}) '(${o.slice(lt+1).join(' ')})))`);continue;}
     put(lispEnt(dxfToLisp(G),f));}
-  out.push(`(progn (command "_.UNDO" "_E") (princ (strcat "\\nCadpyard: " (itoa cpvN) " OK" (if (> cpvE 0) (strcat ", " (itoa cpvE) " failed") ""))) (princ))`);
+  out.push(`(progn (if cpvNew (command "_.ZOOM" "_E")) (command "_.UNDO" "_E") (princ (strcat "\\nCadpyard: " (itoa cpvN) " OK" (if (> cpvE 0) (strcat ", " (itoa cpvE) " failed") ""))) (princ))`);
   return{txt:out.map(lispWrap).join('\n')+'\n',n};}
 async function acadCopy(){if(!clip||!clip.ents.length)return;if(clip.ents.length>8000){say('太多了，沒有放進 AutoCAD 用的剪貼簿：用 Ctrl+S 存成 DXF，在 AutoCAD 插入');return;}
   try{const r=acadLisp(clip.ents,[...clip.layers,...st.layers.filter(l=>!clip.layers.some(x=>x.name===l.name))]);await navigator.clipboard.writeText(r.txt);say(`也放進剪貼簿了：到 AutoCAD 打 CPV，貼到原坐標（${r.n} 個）`);}
@@ -36,9 +41,9 @@ async function acadCopy(){if(!clip||!clip.ents.length)return;if(clip.ents.length
 {const it=TABS.find(t=>t[0]==='edit')[2].find(x=>x[0]==='cclip');it[2]=()=>{const c=cmdCopyClip(),k=c.ok;c.ok=function(){const n=selSet.size;k.call(this);if(n)acadCopy();};return c;};}
 function acadHelp(){let s=$('acadSheet');if(!s){s=document.createElement('div');s.id='acadSheet';s.className='sheet';document.body.appendChild(s);s.addEventListener('click',e=>{if(e.target===s)s.classList.remove('show');});
     s.innerHTML=`<div class="sh"><div class="shh"><b>貼到 AutoCAD 原坐標</b><button data-close>完成</button></div>
-    <div class="sec"><div class="lab">每台電腦做一次</div><div class="small" style="font-size:14px;line-height:1.7">1. 下載 cadpyard.lsp，放在不會移動的資料夾<br>2. AutoCAD 打 <b>APPLOAD</b>，選這個檔載入；同一個視窗右下角「啟動組」也加進去，以後就會自動載入</div>
+    <div class="sec"><div class="lab">每台電腦做一次</div><div class="small" style="font-size:14px;line-height:1.7">1. 下載 cadpyard.lsp，放在不會移動的資料夾<br>2. AutoCAD 打 <b>APPLOAD</b>，選這個檔載入；同一個視窗右下角「啟動組 → 內容 → 加入」也要加，這樣每張圖、每個新分頁都會自動有；只按「載入」的話，換個分頁就沒了</div>
       <a id="acadDl" href="pc/cadpyard.lsp" download="cadpyard.lsp" style="display:block;text-align:center;margin-top:10px;padding:11px;border-radius:8px;background:var(--acc2);color:#fff;text-decoration:none">下載 cadpyard.lsp</a></div>
-    <div class="sec"><div class="lab">平常這樣用</div><div class="small" style="font-size:14px;line-height:1.7">1. 這裡選東西，按 <b>Ctrl+C</b><br>2. 到 AutoCAD 打 <b>CPV</b>，Enter<br>圖層、顏色、線型、圖塊都會帶過去，一次 U 就全部復原。</div></div>
+    <div class="sec"><div class="lab">平常這樣用</div><div class="small" style="font-size:14px;line-height:1.7">1. 這裡選東西，按 <b>Ctrl+C</b><br>2. 到 AutoCAD 打 <b>CPV</b>，Enter<br>圖層、顏色、線型、圖塊都會帶過去，一次 U 就全部復原。貼到新的空白圖會自動縮放到看得到。</div></div>
     <div class="sec"><div class="small">不要在 AutoCAD 的圖上按 Ctrl+V，那樣會貼成一段文字。沒載入 cadpyard.lsp 時，點一下最下面的指令列再按 Ctrl+V 也可以。</div></div></div>`;s.querySelector('[data-close]').onclick=()=>s.classList.remove('show');}
   openSheet('acadSheet');}
 
