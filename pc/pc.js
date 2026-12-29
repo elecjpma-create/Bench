@@ -198,7 +198,7 @@ function enter(){const s=buf.trim(),q=s.toUpperCase();if(s){past.push(s);pi=past
   if(!s){if(!cmd){repeat();return;}if(tabbed||live){subNum();return;}
     if(cmd.fin){endCmd();after();return;}const c0=cmd,z=nameOf(cmd);
     // 同 AutoCAD：選取物件那一步沒選就按 Enter＝離開指令（修剪、延伸例外：沒選＝全部當邊界）
-    if(cmd.kind==='select'&&!selSet.size&&!/^(trim|extend)$/.test(cmd.name)){endCmd();log(`${z}：沒有選東西，離開`);after();return;}
+    if(cmd.kind==='select'&&!cmd.onSel&&!selSet.size&&!/^(trim|extend)$/.test(cmd.name)){endCmd();log(`${z}：沒有選東西，離開`);after();return;}
     if(cmd.name==='offset'&&!cmd.src&&!cmd.thru){if(cmd._acc||cmd.n){endCmd();after();return;}cmd._acc=true;}// 第一次 Enter＝用上次的距離，再一次＝離開
     const p0=cmd.pts?cmd.pts.length:-1;
     if(cmd.live)cmdOk();else{if(cmd.kind==='points')cur=null;if(cmd.ok)cmd.ok();else endCmd();if(cmd===c0&&!c0.fin&&!c0.geo&&c0.kind==='points'&&c0.pts.length===p0)endCmd();/* 按了 Enter 什麼都沒發生（旋轉沒給角度、圓沒給半徑…）＝不做了，離開 */if(cmd){if(cmd!==c0&&cmd.res)log(cmd.res[0]);refreshCmd();}}after();return;}
@@ -206,7 +206,7 @@ function enter(){const s=buf.trim(),q=s.toUpperCase();if(s){past.push(s);pi=past
     if(cmd.onNum&&isNum(s)){log(`${nameOf(cmd)}：${s}`);cmd.onNum(+norm(s));clr();refreshCmd();return;}
     if(live){log(`${nameOf(cmd)}：${s}`);subNum();return;}
     if(isPt(s)){const p=parsePt(s);if(Array.isArray(p)){log(`${nameOf(cmd)}：${s}`);putPt(p);}else log(p||`「${s}」看不懂：坐標打 X,Y，相對 @dx,dy，極坐標 @距離<角度`);if(!Array.isArray(p)){clr();}return;}
-    if(cmd.kind==='select'){const f=cmd.filter||(()=>1);let L=null;if(q==='ALL')L=st.ents.filter(e=>ownShown(e));else if(q==='P')L=lastSel.filter(e=>st.ents.includes(e));if(L){L=L.filter(f);for(const e of L)selSet.add(e);log(`選到 ${L.length} 個`);clr();refreshCmd();schedule();return;}}
+    if(cmd.kind==='select'){const f=cmd.filter||(()=>1);let L=null;if(q==='ALL')L=st.ents.filter(e=>ownShown(e));else if(q==='P')L=lastSel.filter(e=>st.ents.includes(e));if(L){L=L.filter(f);for(const e of L)selSet.add(e);log(`選到 ${L.length} 個`);if(cmd.onSel)cmd.onSel();clr();refreshCmd();schedule();return;}}
     if(isNum(s)){log('先點第一點，或打坐標 X,Y');clr();return;}}
   else if(isPt(s)||isNum(s)){log('先打指令再輸入坐標');clr();return;}
   const pick=AM.get(q)||(sug[si]&&sug[si][0]);
@@ -246,7 +246,7 @@ addEventListener('paste',e=>{const t=e.target;if(t.tagName==='INPUT'||t.tagName=
 /* ---------- 滑鼠：左鍵點選／兩點框選／拖曳框選，中鍵平移（點兩下全圖），右鍵＝Enter，滾輪縮放 ---------- */
 let win=null,box=null,pan=null,mid=0,pass=false,pend=0;
 const wrap=$('wrap');
-function selDone(){if(cmd)refreshCmd();else{const L=[...selSet];if(!selE||!selSet.has(selE))selE=L[L.length-1]||null;setHint(baseHintText(),!!selE);updSelBar();}ui();schedule();}
+function selDone(){if(cmd&&cmd.onSel)cmd.onSel();if(cmd)refreshCmd();else{const L=[...selSet];if(!selE||!selSet.has(selE))selE=L[L.length-1]||null;setHint(baseHintText(),!!selE);updSelBar();}ui();schedule();}
 /** 套索「碰到就選」：有頂點在圈裡，或跟圈的邊相交 */
 function segX(a,b,c,d){const f=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);return f(a,b,c)*f(a,b,d)<=0&&f(c,d,a)*f(c,d,b)<=0;}
 function touchPoly(e,P){if(e.t==='point'&&e.p)return inPoly(P,e.p[0],e.p[1]);let Q=entPolys(e);if(e.t==='text'){const b=e.bb||entBox(e);Q=[[[b[0],b[1]],[b[2],b[1]],[b[2],b[3]],[b[0],b[3]],[b[0],b[1]]]];}
@@ -284,7 +284,7 @@ function move(e){const sp=evPt(e);ms=sp;mw=toW(sp);
 function up(e){const sp=evPt(e);if(spot){const f=spot;spot=null;if(!e.button&&cmd===f){f.onSide(toW(sp));after();}return;}if(pan){if(e.button===1){pan=null;saveSettings();}return;}if(!box||e.button)return;const b=box;box=null;
   if(b.on){b.path.push(sp);boxEnd(b.a,sp,b.path);return;}
   if(!cmd){dblT=performance.now();dblP=sp;if(!idleClick(sp)){win=sp;boxNow=null;}ui();return;}
-  const w=toW(sp),f=cmd.filter;if(pickEnt(w,st.lockBase?x=>!x.imp&&(!f||f(x)):f))onTap(sp);else win=sp;ui();}
+  const w=toW(sp),f=cmd.filter;if(pickEnt(w,st.lockBase?x=>!x.imp&&(!f||f(x)):f)){onTap(sp);if(cmd&&cmd.onSel)cmd.onSel();}else win=sp;ui();}
 let dblT=0,dblP=null;
 for(const[n,f]of[['pointerdown',down],['pointermove',move],['pointerup',up]])wrap.addEventListener(n,e=>{if(e.pointerType!=='mouse')return;if(e.target!==cv){if(n==='pointermove')X.style.display='none';return;}
   if(n==='pointerdown'){if(D.activeElement&&D.activeElement!==D.body)D.activeElement.blur();const h=down(e);pass=!h;if(h){e.preventDefault();e.stopPropagation();}return;}

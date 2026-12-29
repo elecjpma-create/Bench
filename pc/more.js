@@ -76,17 +76,20 @@ function cmdFillet(){let A=null,multi=false,all=false,n=0;const rad0=()=>PCV.get
       if(!st.ents.includes(A.e)){A=null;return;}const R=filletDo(A,P,r);if(typeof R==='string'){toast(R,3000);return;}filletSwap(R);fin();},
     ok(){endCmd();if(n>1)say(`圓角做了 ${n} 個`);}};}
 
-/* ---------- 複製性質：先點來源（底圖也可以），再選要改的 ---------- */
-function cmdMatch(){return{kind:'pickObj',name:'match',filter:null,hint(){return['複製性質：點來源物件（底圖的也可以）',true];},ok(){endCmd();},
-  onPick(s){const S=s;endCmd();const own=!S.imp,L=own?layerOf(S.ly):impLayers.find(l=>l.name===S.ly);
-    const c=selectStage({title:'複製性質',next(){const E=[...selSet];snapshot();
-        if(!own&&!st.layers.some(l=>l.name===S.ly)){st.layers.push({name:S.ly,ci:L?hexAci(L.c):hexAci(S.c),lt:L&&L.lt&&!/^BY/i.test(L.lt)?L.lt:'CONTINUOUS',on:true});say(`多了一個圖層「${S.ly}」`);}
-        const T=layerOf(S.ly),ci=own?S.ci:hexAci(S.c),lt=S.lt&&!/^BY(LAYER|BLOCK)$/i.test(S.lt)?S.lt:null,h=S.h>0&&(S.t==='text'||S.t==='dim')?S.h:null;
-        for(const e of E){e.ly=S.ly;if(ci==null||ci===T.ci)delete e.ci;else e.ci=ci;if(['line','pline','circle','arc'].includes(e.t)&&!isWide(e)){if(lt&&lt!==T.lt)e.lt=lt;else delete e.lt;}
-          if(own&&isWide(S)&&e.t==='pline'){e.w=S.w;e.lt='CONTINUOUS';}if(h&&(e.t==='text'||e.t==='dim')){const k=h/(e.h||h);if(e.t==='text'){e.ls=(e.ls||e.h*1.667)*k;e.y0=(e.y0||0)*k;}e.h=h;}for(const x of['bb','rc','_sg'])delete e[x];}
-        saveSettings();saveDraw();endCmd();say(`複製性質：${E.length} 個改成「${S.ly}」`);},
-      hint(){return[`複製性質（來源 ${S.ly}）：選要改的物件，已選 ${selCount()}，選好按 ✓`,true];},extra:{name:'match',filter:ownOnly}});
-    startCmd(c);}};}
+/* ---------- 複製性質（使用者 2026-12-29：CAD 最常用的就是 MA）：同 AutoCAD，點來源後，點一個馬上變一個，也可以框，Enter 結束。
+   先選好一個再打 MA＝那個就是來源。來源可以是底圖；整個指令算一次復原 ---------- */
+function cmdMatch(){const pre=!cmd&&selCount()===1?[...selSet][0]:!cmd&&!selSet.size&&selE?selE:null;if(pre){selSet.clear();selE=null;return matchTo(pre);}
+  return{kind:'pickObj',name:'match',filter:null,hint(){return['複製性質：點來源物件（底圖的也可以）',true];},ok(){endCmd();},onPick(s){endCmd();startCmd(matchTo(s));}};}
+function matchTo(S){const own=!S.imp,L=own?layerOf(S.ly):impLayers.find(l=>l.name===S.ly);let snap=false;const done=new Set();
+  const c=selectStage({title:'複製性質',next(){endCmd();},hint(){return[`複製性質（來源圖層 ${S.ly}）：點要改的物件，馬上套用${done.size?`，已改 ${done.size} 個`:''}；Enter 結束`,true];},extra:{name:'match',filter:ownOnly}});
+  c.onSel=()=>{const E=[...selSet].filter(e=>!e.imp&&e!==S&&st.ents.includes(e));selSet.clear();if(!E.length){schedule();return;}if(!snap){snapshot();snap=true;}
+    if(!own&&!st.layers.some(l=>l.name===S.ly)){st.layers.push({name:S.ly,ci:L?hexAci(L.c):hexAci(S.c),lt:L&&L.lt&&!/^BY/i.test(L.lt)?L.lt:'CONTINUOUS',on:true});say(`多了一個圖層「${S.ly}」`);}
+    const T=layerOf(S.ly),ci=own?S.ci:hexAci(S.c),lt=S.lt&&!/^BY(LAYER|BLOCK)$/i.test(S.lt)?S.lt:null,h=S.h>0&&(S.t==='text'||S.t==='dim')?S.h:null;
+    for(const e of E){done.add(e);e.ly=S.ly;if(ci==null||ci===T.ci)delete e.ci;else e.ci=ci;if(['line','pline','circle','arc'].includes(e.t)&&!isWide(e)){if(lt&&lt!==T.lt)e.lt=lt;else delete e.lt;}
+      if(own&&isWide(S)&&e.t==='pline'){e.w=S.w;e.lt='CONTINUOUS';}if(h&&(e.t==='text'||e.t==='dim')){const k=h/(e.h||h);if(e.t==='text'){e.ls=(e.ls||e.h*1.667)*k;e.y0=(e.y0||0)*k;}e.h=h;}for(const x of['bb','rc','_sg'])delete e[x];}
+    saveSettings();saveDraw();refreshCmd();schedule();};
+  c.ok=()=>{const n=done.size;endCmd();say(n?`複製性質：${n} 個改成「${S.ly}」`:'複製性質：沒有改東西');};
+  const p0=c.preview;c.preview=function(){if(p0)p0.call(this);drawEnt(S,'rgba(90,220,255,.55)',6,true);};return c;}// 來源亮藍色，才記得是照哪一個
 
 /* ---------- 陣列：矩形（欄、列、間距、方向角）、環形（中心、總數、角度、要不要轉） ---------- */
 function cmdArray(){return selectStage({title:'陣列',next(){const sel=[...selSet],q=window.__pc,V=PCV.get('arr',{c:3,r:2,dx:10,dy:10,a:0,n:6,f:360}),keep=()=>PCV.set('arr',V);
