@@ -68,7 +68,7 @@ addEventListener('pointerdown',e=>{if(M.style.display==='block'&&!M.contains(e.t
 /* ---------- 指令列：紀錄、提示、正在打的字 ---------- */
 let buf='',hint='',hintBtn=null,hist=[],past=[],pi=-1,sug=[],si=0,ask=null,opts=[],user=false;
 function log(t){t=String(t||'').replace(/\n+/g,'　').trim();if(!t||hist[hist.length-1]===t)return;hist.push(t);if(hist.length>300)hist.shift();const d=mk('div','','',Hs);d.textContent=t;while(Hs.children.length>300)Hs.firstChild.remove();Hs.scrollTop=1e9;}
-const words=s=>String(s||'').replace(/輸入長度、角度(?!（)/g,'輸入長度、角度（東起逆時針）').replace(/輸入距離、角度(?!（)/g,'輸入距離、角度（東起逆時針）').replace(/（可輸入長度、角度（東起逆時針））/g,'（可輸入長度、角度，東起逆時針）').replace(/（東起逆時針）（負值＝反方向）/g,'（東起逆時針，負值＝反方向）').replace(/方位角 (\d+°\d+'\d+")/g,'方位角（北起順時針）$1').replace(/（拖曳微調）/g,'').replace(/拖曳(游標)?微調(位置)?(（[^）]*）)?，再/g,'').replace(/拖曳微調/g,'').replace(/，?按「框選」.*$/,'').replace(/按 ✓/g,'按 Enter').replace(/✓/g,'Enter').replace(/點一下或按 Enter 確定/g,'點一下確定');
+const words=s=>String(s||'').replace(/輸入長度、角度(?!（)/g,'輸入長度、角度（東起逆時針）').replace(/輸入距離、角度(?!（)/g,'輸入距離、角度（東起逆時針）').replace(/（可輸入長度、角度（東起逆時針））/g,'（可輸入長度、角度，東起逆時針）').replace(/（東起逆時針）（負值＝反方向）/g,'（東起逆時針，負值＝反方向）').replace(/方位角 (\d+°\d+'\d+")/g,'方位角（北起順時針）$1').replace(/（拖曳微調）/g,'').replace(/拖曳(游標)?微調(位置)?(（[^）]*）)?，再/g,'').replace(/拖曳微調/g,'').replace(/，?按「框選」.*$/,'').replace(/選好按 ✓/g,'選好按 Enter（沒選＝離開）').replace(/按 ✓/g,'按 Enter').replace(/✓/g,'Enter').replace(/點一下或按 Enter 確定/g,'點一下確定');
 /** 指令按鈕 → [選項(字母)]。字母先看名稱，撞到就換下一個 */
 const OPT=[[/閉合/,'C'],[/^垂直/,'P'],[/^參考/,'R'],[/^多重/,'M'],[/^通過/,'T'],[/^2P$/,'2P'],[/^3P$/,'3P'],[/^中心$/,'CE'],[/^寬 /,'W'],[/^多段線$/,'PL'],[/^圓$/,'CI'],[/^樣式/,'S'],[/^小數/,'D'],[/^字高/,'H'],[/邊$/,'N'],[/^內接$/,'I'],[/^外切$/,'C'],[/^邊$/,'E'],[/^類型/,'T'],[/^箭頭/,'A'],[/^角度/,'A'],[/^比例/,'S'],[/^在此斷開$/,'F'],[/^清單$/,'L'],[/原物件$/,'E'],[/^複製$/,'C'],[/^導航$/,'N'],[/^街景$/,'S'],[/^地球$/,'G'],[/^文字$/,'T'],[/^引線$/,'L'],[/^換測站$/,'B'],[/^交會$/,'X'],[/^支距$/,'O'],[/^退回$/,'U']];
 const HIDE=/^(框選中?|套索|矩形|底圖已鎖|鎖定底圖)$/;
@@ -185,14 +185,18 @@ function putPt(p){if(cmd.kind==='side'){cmd.onSide(p);clr();after();return;}if(c
 function subNum(){const m=kp.mode;
   if(m==='la'){if(!cmdBase()){log('先點第一點，或打坐標 X,Y');return;}if(cmd.name==='rot'){cmd.ok();clr();after();return;}constrain();if(!cur||dist(cmdBase(),cur.p)<1e-9){log('長度是 0');return;}const p=cur.p.slice();commitPoint();lastPt=p;clr();after();return;}
   if(m==='xy'){if(kp.num('X')==null||kp.num('Y')==null){log('坐標要打 X,Y（或 Tab 換欄）');return;}putPt([kp.num('X'),kp.num('Y')]);return;}
-  if(cmd.name==='offset'){const d=kp.num('D');if(!(d>0)){log('距離要大於 0');return;}if(cmd.src&&cmd.multi&&cmd.side)cmd.ok();else{st.lastOff=d;saveSettings();}clr();after();return;}
+  if(cmd.name==='offset'){const d=kp.num('D');if(!(d>0)){log('距離要大於 0');return;}if(cmd.src&&cmd.multi&&cmd.side)cmd.ok();else{st.lastOff=d;saveSettings();cmd._acc=true;}clr();after();return;}
   cmd.ok();clr();after();}
 /** Enter、空白鍵、右鍵 */
 function enter(){const s=buf.trim(),q=s.toUpperCase();if(s){past.push(s);pi=past.length;}
   if(ask){const a=ask;if(a.on)a.on(q);else if(!s)ask=null;clr();after();return;}
   if(!s){if(!cmd){repeat();return;}if(tabbed||live){subNum();return;}
-    if(cmd.fin){endCmd();after();return;}const c0=cmd;
-    if(cmd.live)cmdOk();else{if(cmd.kind==='points')cur=null;if(cmd.ok)cmd.ok();else endCmd();if(cmd===c0&&!c0.fin&&ONE.has(c0.name)&&!c0.pts.length)endCmd();if(cmd){if(cmd!==c0&&cmd.res)log(cmd.res[0]);refreshCmd();}}after();return;}
+    if(cmd.fin){endCmd();after();return;}const c0=cmd,z=nameOf(cmd);
+    // 同 AutoCAD：選取物件那一步沒選就按 Enter＝離開指令（修剪、延伸例外：沒選＝全部當邊界）
+    if(cmd.kind==='select'&&!selSet.size&&!/^(trim|extend)$/.test(cmd.name)){endCmd();log(`${z}：沒有選東西，離開`);after();return;}
+    if(cmd.name==='offset'&&!cmd.src&&!cmd.thru){if(cmd._acc||cmd.n){endCmd();after();return;}cmd._acc=true;}// 第一次 Enter＝用上次的距離，再一次＝離開
+    const p0=cmd.pts?cmd.pts.length:-1;
+    if(cmd.live)cmdOk();else{if(cmd.kind==='points')cur=null;if(cmd.ok)cmd.ok();else endCmd();if(cmd===c0&&!c0.fin&&!c0.geo&&c0.kind==='points'&&c0.pts.length===p0)endCmd();/* 按了 Enter 什麼都沒發生（旋轉沒給角度、圓沒給半徑…）＝不做了，離開 */if(cmd){if(cmd!==c0&&cmd.res)log(cmd.res[0]);refreshCmd();}}after();return;}
   if(cmd){const o=opts.find(o=>o.k===q)||opts.find(o=>o.t===s);if(o){log(`${nameOf(cmd)}：${s}`);runOpt(o);return;}
     if(live){log(`${nameOf(cmd)}：${s}`);subNum();return;}
     if(isPt(s)){const p=parsePt(s);if(Array.isArray(p)){log(`${nameOf(cmd)}：${s}`);putPt(p);}else log(p||`「${s}」看不懂：坐標打 X,Y，相對 @dx,dy，極坐標 @距離<角度`);if(!Array.isArray(p)){clr();}return;}
