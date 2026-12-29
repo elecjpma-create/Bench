@@ -122,3 +122,20 @@ async function saveFile(as){if(cmd)endCmd();saveDrawNow();saveSettings();if(!st.
   }catch(e){if(e&&e.name==='AbortError'){say('取消存檔');return;}
     if(e&&(e.name==='NotFoundError'||e.name==='InvalidStateError')&&!as){fileH.delete(k);try{await fhDb('readwrite',s=>{s.delete(k);});}catch(_){}toast('原本那個檔不見了，重新選位置',2500);return saveFile(true);}
     toast('沒有存成功：'+(e&&e.message||e)+'。檔案如果正在 AutoCAD 裡開著，先關掉或另存（SAVEAS）',6000);}}
+
+/* ---------- 開圖：背景解析（reader.js），解好的存起來，同一個檔第二次直接載入 ----------
+   用檔案內容的 SHA-256 認，檔名一樣但改過的圖不會拿到舊的；CAD_PARSER＝解析器的指紋（發佈時算），解析器改了就作廢。 */
+window.CAD_READ=async function(bytes,ext,name){const t0=performance.now(),sec=()=>Math.round((performance.now()-t0)/1000),parser=window.CAD_PARSER||'dev';let key='';
+  try{key=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('')+'|'+parser;const r=await cacheGet(key,name);if(r){say(`從暫存載入（${((performance.now()-t0)/1000).toFixed(1)} 秒）`);return r;}}catch(e){console.warn('開圖暫存',e);}
+  const tick=setInterval(()=>{if(sec()>=3)busy(true,`解析「${name}」中…　${sec()} 秒`+(bytes.length>8e6?'（大圖第一次比較久，下次開會快很多）':''));},500);
+  try{return await new Promise((res,rej)=>{let w;try{w=new Worker('pc/reader.js?v='+encodeURIComponent(parser),{type:'module'});}catch(e){e.noWorker=true;rej(e);return;}
+      const ents=[];let got=false;w.onmessage=e=>{const d=e.data;if(d.c){got=true;for(const x of d.c)ents.push(x);}else if(d.err){w.terminate();rej(new Error(d.err));}
+        else if(d.done){if(ents.length!==d.n){w.terminate();rej(new Error('資料沒有收完整'));return;}if(!d.n){w.terminate();rej(new Error('裡面讀不到東西，檔案可能壞掉，或版本太新'));return;}res(Object.assign({ents},d.r));}
+        else if('stored'in d){if(d.stored&&d.stored!=='ok')say('開圖暫存沒有存：'+d.stored);w.terminate();}};
+      w.onerror=e=>{w.terminate();const x=new Error(e.message||'背景讀圖失敗');x.noWorker=!got;rej(x);};const b=bytes.slice().buffer;w.postMessage({buf:b,ext,key,parser,name},[b]);});
+  }catch(e){if(!e.noWorker)throw e;console.warn('改在前面解析',e);return(await import(new URL('dwg.js',document.baseURI).href)).readCad(bytes.slice().buffer,ext);}finally{clearInterval(tick);}};
+function cacheDb(){return new Promise((s,f)=>{const q=indexedDB.open('cadpyard-pc-cache',1);q.onupgradeneeded=()=>{q.result.createObjectStore('m');q.result.createObjectStore('c');};q.onsuccess=()=>s(q.result);q.onerror=()=>f(q.error);});}
+async function cacheGet(key,name){const d=await cacheDb(),one=(st,k)=>new Promise((s,f)=>{const q=d.transaction(st).objectStore(st).get(k);q.onsuccess=()=>s(q.result);q.onerror=()=>f(q.error);});
+  try{const m=await one('m',key);if(!m)return null;busy(true,`載入「${name}」…`);const ents=[];for(let i=0;i<m.chunks;i++){const a=await one('c',key+'#'+String(i).padStart(5,'0'));if(!a)return null;for(const x of a)ents.push(x);}
+    if(ents.length!==m.n)return null;m.t=Date.now();try{d.transaction('m','readwrite').objectStore('m').put(m,key);}catch(_){}return Object.assign({ents},m.r);}finally{d.close();}}
+function cacheClear(){const q=indexedDB.deleteDatabase('cadpyard-pc-cache');q.onsuccess=()=>toast('開圖暫存清掉了（你畫的東西沒有動），下次開圖會重新解析',3000);q.onerror=q.onblocked=()=>toast('暫存正在用，關掉重開再清一次',3000);}

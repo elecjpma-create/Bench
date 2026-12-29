@@ -49,7 +49,7 @@ function tip(b,c){b.onmouseenter=()=>{TIP.innerHTML='';TIP.append(c.z);const k=m
   const bt=(t,f,ic)=>{const b=mk('button','','',T);if(ic){b.innerHTML=svg(ic);b.title=t;}else b.textContent=t;b.onclick=()=>{b.blur();f(b);};return b;};
   bt('檔案',()=>runC(byId.file));bt('圖層',()=>runC(byId.layer));
   bt('檢查',b=>menu(b,[...TABS.find(t=>t[0]==='chk')[2].map(([id,n,f])=>[n,byId[id]?()=>runC(byId[id]):f,byId[id]&&tag(byId[id])]),...TABS.find(t=>t[0]==='life')[2].map(([,n,f])=>[n,f])]));
-  bt('設定',b=>menu(b,[['設定…',()=>runC(byId.options),tag(byId.options)],['鎖點設定…',()=>runC(byId.osnap),tag(byId.osnap)],['指令縮寫…',()=>openAlias(),'F1'],['工具列 顯示／隱藏',()=>{D.body.classList.toggle('notools');LS.set('cadpyard.pcNoTools',D.body.classList.contains('notools'));}],['游標大小…',()=>askCur()],['指令紀錄',()=>tgHist(),'F2']]));
+  bt('設定',b=>menu(b,[['設定…',()=>runC(byId.options),tag(byId.options)],['鎖點設定…',()=>runC(byId.osnap),tag(byId.osnap)],['指令縮寫…',()=>openAlias(),'F1'],['工具列 顯示／隱藏',()=>{D.body.classList.toggle('notools');LS.set('cadpyard.pcNoTools',D.body.classList.contains('notools'));}],['游標大小…',()=>askCur()],['清除開圖暫存',()=>cacheClear()],['指令紀錄',()=>tgHist(),'F2']]));
   mk('i','','',T);bt('開檔（Ctrl+O）',()=>runC(byId.open),'file');bt('存成 DXF 檔（Ctrl+S）',()=>runC(byId.save),'save');bt('復原（Ctrl+Z）',()=>runC(byId.undo),'undo');bt('重做（Ctrl+Y）',()=>runC(byId.redo),'redo');bt('全圖（滾輪鍵點兩下）',()=>{zPush();zoomFit();},'fit');bt('搜尋（Ctrl+F）',()=>runC(byId.find),'find');
   mk('span','pcF','',T);
   for(const[k,n,items]of TABS.filter(t=>REP_TABS.includes(t[0]))){const p=mk('p','','',L);p.textContent=n;const g=mk('div','','',L);for(const[id]of items){const b=mk('button','','',g),c=byId[id];b.dataset.id=id;b.innerHTML=svg(id);tip(b,c);b.onclick=()=>{b.blur();runC(c,true);};}}

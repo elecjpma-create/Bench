@@ -3240,7 +3240,8 @@ async function openDrawing(name,bytes,store){
   try{
     const mod=await import('../dwg.js');
     busy(true,`解析「${name}」中…`);await sleep(30);
-    const r=await mod.readCad(bytes.slice().buffer,ext);if(ext==='dwg')libLoaded=true;
+    const r=window.CAD_READ?await window.CAD_READ(bytes,ext,name):await mod.readCad(bytes.slice().buffer,ext);// CAD_READ＝電腦版的背景解析（pc/more.js）
+    if(ext==='dwg')libLoaded=true;
     for(const x of r.ents)x.bb=entBox(x);
     await openKey(name+'|'+bytes.length,name);
     buildGrid(r.ents);
