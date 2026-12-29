@@ -822,7 +822,7 @@ function cmdMeasure(){return pointsCmd({name:'mlen',
    打叉：標要刪的線或圖例；起點畫一個 X（兩條直線，寬＝字高，正 45°，ldr 同一個、ldx＝1），引線從 X 中心拉到字；
    移動字時只有引線跟著，X 不動（leaderSync 只管聚合線＋文字）。打叉、箭頭只用在單點引線，V 字照舊。
    兩邊弧線（2026-12-29 使用者手繪）：標「從這裡到這裡」；點兩端、再點放字處，字的兩側各拉一條帶一點弧度的引線到兩端，各有單邊箭頭。
-   兩條聚合線（av/bu，一段圓弧）＋一個文字，ldr 同一組、ldk='d'；移動字時兩條一起重算（端點＝av[1] 不動） */
+   兩條聚合線（av/bu，一段圓弧）＋一個文字，ldr 同一組、ldk='d'；移動字時兩條一起重算（端點＝av[1] 不動）。箭頭可以對調成指向字（st.ldrRev → 物件 ldv=1，端點變成 av[2]） */
 const LDR_WORDS=['刪','留','改地類','補'];
 function ldrWords(){return Array.isArray(st.ldrWords)?st.ldrWords:LDR_WORDS.slice();}
 let ldrCtx=null;
@@ -836,19 +836,21 @@ function ldrSingle(S,E,barb,h){if(!barb)return[S.slice(),E.slice()];const u=ldrU
 function textEdge(t,q){const rc=textRect(t),cx=(rc[0]+rc[1])/2,cy=(rc[2]+rc[3])/2,hw=(rc[1]-rc[0])/2,hh=(rc[3]-rc[2])/2,L=textLocal(t,q),dx=L[0]-cx,dy=L[1]-cy,d=Math.hypot(dx,dy);
   if(d<1e-9)return null;const s=Math.min(Math.abs(dx)>1e-12?hw/Math.abs(dx):Infinity,Math.abs(dy)>1e-12?hh/Math.abs(dy):Infinity);if(s>=1)return null;
   const k=s+0.3*t.h/d,lx=cx+dx*k,ly=cy+dy*k,r=t.rot||0,c=Math.cos(r),sn=Math.sin(r);return[t.p[0]+lx*c-ly*sn,t.p[1]+lx*sn+ly*c];}
-/** 兩邊弧線：字 t 到兩端 A、B 的兩條線（各 {av,bu}：箭頭尾、端點、字邊）。兩端左右分開＝從字的左右邊出去，上下分開＝從上下邊 */
-function ldrTwo(t,A,B){const rc=textRect(t),r=t.rot||0,c=Math.cos(r),sn=Math.sin(r),h=t.h,g=0.3*h,cx=(rc[0]+rc[1])/2,cy=(rc[2]+rc[3])/2,hw=(rc[1]-rc[0])/2,hh=(rc[3]-rc[2])/2;
+/** 兩邊弧線：字 t 到兩端 A、B 的兩條線（各 {av,bu}：箭頭尾、端點、字邊）。兩端左右分開＝從字的左右邊出去，上下分開＝從上下邊。
+    rev（使用者 2026-12-29「箭頭對調，指向字」）：箭頭改在字那端，{av,bu} 順序是箭頭尾、字邊、端點 */
+function ldrTwo(t,A,B,rev){const rc=textRect(t),r=t.rot||0,c=Math.cos(r),sn=Math.sin(r),h=t.h,g=0.3*h,cx=(rc[0]+rc[1])/2,cy=(rc[2]+rc[3])/2,hw=(rc[1]-rc[0])/2,hh=(rc[3]-rc[2])/2;
   const W=(x,y)=>[t.p[0]+(cx+x)*c-(cy+y)*sn,t.p[1]+(cx+x)*sn+(cy+y)*c],a=textLocal(t,A),b=textLocal(t,B),hor=Math.abs(a[0]-b[0])>=Math.abs(a[1]-b[1]),M=[(A[0]+B[0])/2,(A[1]+B[1])/2];
   return[[A,a,b],[B,b,a]].map(([T,p,q])=>{const x=p[0]-cx,y=p[1]-cy;let S;
     if(hor){const s=p[0]<=q[0]?-1:1;S=x*s>hw+g?W(s*(hw+g),0):W(s*hw*.7,(y<0?-1:1)*(hh+g));}// 端點在字的寬度裡面：改從字的下（上）緣出去
     else{const s=p[1]<=q[1]?-1:1;S=W((x<0?-1:1)*hw*.6,s*(hh+g));}
     const L=dist(T,S);if(L<1e-6)return null;const u=[(S[0]-T[0])/L,(S[1]-T[1])/L],m=[(T[0]+S[0])/2,(T[1]+S[1])/2],k=u[0]*(m[1]-M[1])-u[1]*(m[0]-M[0])>=0?1:-1;// 弧往外凸（離兩端中點遠的那邊）；k＝1：在 T→S 的左邊
     const e=0.14,bu=-k*e,an=Math.atan2(u[1],u[0])+k*2*Math.atan(e),z=an+k*0.45,l=Math.min(0.8*h,L*.4);// 起點切線；箭頭在外側
+    if(rev){const y=an-k*2*Math.atan(e)+Math.PI-k*2*Math.atan(e)-k*0.45;return{av:[[S[0]+l*Math.cos(y),S[1]+l*Math.sin(y)],S,T.slice()],bu:[0,-bu,0]};}
     return{av:[[T[0]+l*Math.cos(z),T[1]+l*Math.sin(z)],T.slice(),S],bu:[0,bu,0]};});}
 /** 引線跟著字：每次存檔前做（同一個 ldr 剛好一條線一個字才做；複製出來重複的就不管） */
 function leaderSync(){const T=new Map(),L=new Map(),D=new Map();
   for(const e of st.ents){if(!e.ldr||e.imp)continue;if(e.ldk==='d'){if(!D.has(e.ldr))D.set(e.ldr,[]);D.get(e.ldr).push(e);continue;}const m=e.t==='text'?T:e.t==='pline'?L:null;if(!m)continue;m.set(e.ldr,m.has(e.ldr)?null:e);}
-  for(const[id,G]of D){const t=T.get(id);if(!t||G.length!==2||!G.every(e=>e.t==='pline'&&e.av&&e.av.length===3))continue;const N=ldrTwo(t,G[0].av[1],G[1].av[1]);
+  for(const[id,G]of D){const t=T.get(id);if(!t||G.length!==2||!G.every(e=>e.t==='pline'&&e.av&&e.av.length===3))continue;const rv=!!G[0].ldv,fx=rv?2:1,N=ldrTwo(t,G[0].av[fx],G[1].av[fx],rv);
     G.forEach((e,i)=>{const n=N[i];if(n&&n.av.some((p,j)=>dist(p,e.av[j])>1e-6)){e.av=n.av;e.bu=n.bu;plBuild(e);delete e.bb;}});}
   for(const[id,pl]of L){const t=T.get(id);if(!pl||!t||!Array.isArray(pl.pts))continue;const P=pl.pts;
     if(pl.ldk==='v'){if(P.length!==3)continue;const E=textEdge(t,[(P[0][0]+P[2][0])/2,(P[0][1]+P[2][1])/2]);if(E&&dist(E,P[1])>1e-6){P[1]=E;delete pl.bb;}}
@@ -862,12 +864,12 @@ function cmdLeader(p0,back,preset){return pointsCmd({name:'leader',back,
     if(n===1)return['點放字的位置，✓＝單點引線；或者點頂點、再點範圍終點＝範圍引線（V 字）',!!cur];
     return['範圍引線：點範圍的終點（可鎖在線上）；按 ✓ 就改成單點引線',!!cur];},
   onPoint(p){this.pts.push(p);if(this.pts.length===3)this.finish();},
-  extraBtns(){const k=ldrKind();return[{t:'類型：'+LDR_KN[k],c:'mode'+(k!=='s'?' on':''),f:()=>{st.ldrKind={s:'a',a:'x',x:'d',d:'s'}[ldrKind()];delete st.ldrBarb;saveSettings();refreshCmd();}}];},
+  extraBtns(){const k=ldrKind();return[{t:'類型：'+LDR_KN[k],c:'mode'+(k!=='s'?' on':''),f:()=>{st.ldrKind={s:'a',a:'x',x:'d',d:'s'}[ldrKind()];delete st.ldrBarb;saveSettings();refreshCmd();schedule();}},...(k==='d'?[{t:'箭頭'+(st.ldrRev?'指字':'指外'),c:'mode'+(st.ldrRev?' on':''),f:()=>{st.ldrRev=!st.ldrRev;saveSettings();refreshCmd();schedule();}}]:[])];},
   ok(){if(this.fin)return;if(this.pts.length>=2)this.finish();else if(!this.pts.length)this.done();},
   finish(){if(this.pts.length<2)return;this.fin=true;ldrCtx={pts:this.pts.map(p=>p.slice()),back:this.back};this.pts=[];cur=null;ldrOpen(preset);},
   done(){if(this.back==='pen')startCmd(cmdPen());else endCmd();},
   cancel(){if(this.back==='pen'){startCmd(cmdPen());return false;}},
-  preview(){const P=this.pts;if(ldrKind()==='d'){if(P.length===2&&cur)for(const n of ldrTwo(ldrText(preset||'文字文字',cur.p),P[0],P[1]))if(n)drawTemp(plBuild({t:'pline',closed:false,av:n.av,bu:n.bu}),'#ff7ad9');previewPath(P.length===2?P.concat(cur?[cur.p]:[]).slice(0,2):P,P.length<2?cur&&cur.p:null,false,true,'#ff7ad9');return;}
+  preview(){const P=this.pts;if(ldrKind()==='d'){if(P.length===2&&cur)for(const n of ldrTwo(ldrText(preset||'文字文字',cur.p),P[0],P[1],!!st.ldrRev))if(n)drawTemp(plBuild({t:'pline',closed:false,av:n.av,bu:n.bu}),'#ff7ad9');previewPath(P.length===2?P.concat(cur?[cur.p]:[]).slice(0,2):P,P.length<2?cur&&cur.p:null,false,true,'#ff7ad9');return;}
     previewPath(P,cur&&cur.p,false,false,'#ff7ad9');}
 });}
 /** 引線的字；給 c 時字框中心放在 c */
@@ -883,7 +885,7 @@ $('ldrOk').onclick=()=>{const v=$('ldrVal').value.trim();if(!v){toast('點常用
 function ldrPlace(txt){const C0=ldrCtx;if(!C0||!txt)return;const P=C0.pts,V=P.length===3,h=st.textH||1,id='L'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
   const fin=()=>{saveDraw();closeSheet('ldrSheet');ldrCtx=null;toast(`已放引線「${txt}」`,1500);if(C0.back==='pen')startCmd(cmdPen());else startCmd(cmdLeader());};
   if(ldrKind()==='d'){const[A,B]=P;let C=P[2];if(!C){const L=dist(A,B)||1,s=B[0]>=A[0]?1:-1;C=[(A[0]+B[0])/2-(B[1]-A[1])/L*s*3.5*h,(A[1]+B[1])/2+(B[0]-A[0])/L*s*3.5*h];}// 沒點放字處：放在兩端中間、往上（左）3.5 個字高
-    const t=ldrText(txt,C);t.ldr=id;snapshot();for(const n of ldrTwo(t,A,B))if(n)addEnt(plBuild({t:'pline',closed:false,av:n.av,bu:n.bu,ldr:id,ldk:'d'}));addEnt(t);fin();return;}
+    const t=ldrText(txt,C);t.ldr=id;snapshot();const rv=!!st.ldrRev;for(const n of ldrTwo(t,A,B,rv))if(n)addEnt(plBuild(Object.assign({t:'pline',closed:false,av:n.av,bu:n.bu,ldr:id,ldk:'d'},rv?{ldv:1}:{})));addEnt(t);fin();return;}
   const t=ldrText(txt);t.ldr=id;
   // 字放在末端（V 字是頂點）外側：沿著「起點→末端」（V 字是「起終點中點→頂點」）的方向，字框外緣剛好在末端
   const E=P[1],q=V?[(P[0][0]+P[2][0])/2,(P[0][1]+P[2][1])/2]:P[0],u=ldrU(q,E),rc=textRect(t),cx=(rc[0]+rc[1])/2,cy=(rc[2]+rc[3])/2,hw=(rc[1]-rc[0])/2,hh=(rc[3]-rc[2])/2;
