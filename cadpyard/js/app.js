@@ -69,6 +69,7 @@ const IC={
   rchk:'<path d="M4 4h9v7H4zM13 13h7v7h-7z"/><path d="M4 15l3 3 5-5"/>',
   tick:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
   addr:'<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 12h3M13 10.5h4M13 13.5h4"/>',
+  qdone:'<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M12 3.5v17M3.5 12h17"/><path d="M5.6 16.4l1.7 1.7 3-3.4" stroke-width="2.4"/>',
   rname:'<path d="M8 3 5 21M16 3l3 18M12 4v3M12 17v3"/><path d="M9.5 12h5" stroke-width="3"/>',
   park:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7h3a3 3 0 010 6h-3"/>',
   life:'<path d="M12 21s-7-6.2-7-11.5A7 7 0 0112 2.5a7 7 0 017 7C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
@@ -244,22 +245,22 @@ function saveSetNow(){clearTimeout(saveT);saveT=0;const o=Object.assign({},st);d
 let drawReady=false;// 存檔的資料庫準備好以前不存
 function saveDraw(){try{leaderSync();}catch(_){}clearTimeout(saveDT);saveDT=setTimeout(saveDrawNow,200);}
 /** 換圖以前先把那張圖存著的東西讀進來（畫的、勾選、區域檢查的確認）；讀好才換，換的時候一次換完 */
-function openKey(key,name){return DS.load(['draw:'+key,'tick:'+key].concat(name?['ok:'+name]:[]));}
+function openKey(key,name){return DS.load(['draw:'+key,'tick:'+key,'qd:'+key].concat(name?['ok:'+name]:[]));}
 /** 存著的 JSON 陣列；讀不出來就鎖住不准存，把原始內容收好再說（絕對不能當成沒畫過） */
 function dsArr(k){const v=DS.get(k);if(v==null)return[];try{const a=JSON.parse(v);if(Array.isArray(a))return a;}catch(_){}
   DS.lock(k);setTimeout(()=>dsRecover(k),50);return[];}
 const dsBusy=new Set();
-async function dsRecover(k){if(dsBusy.has(k))return;dsBusy.add(k);const isDraw=k.startsWith('draw:'),nm=isDraw?'你畫的東西':k.startsWith('tick:')?'勾選確認':'區域檢查的確認';
+async function dsRecover(k){if(dsBusy.has(k))return;dsBusy.add(k);const isDraw=k.startsWith('draw:'),nm=isDraw?'你畫的東西':k.startsWith('tick:')?'勾選確認':k.startsWith('qd:')?'分幅完成':'區域檢查的確認';
   try{const b=await DS.quarantine(k);let use=false;
     if(b)use=confirm(`這張圖存的「${nm}」讀不出來。原始資料已經另外收好，沒有蓋掉。\n\n有一份自動備份（${dsTime(b.t)}，${b.n} 個），要用它嗎？`);
     else alert(`這張圖存的「${nm}」讀不出來，也沒有自動備份。\n\n原始資料已經另外收好，沒有蓋掉，可以從「檔案 → 匯出全部備份」帶出來。`);
     if(use){if(isDraw&&k==='draw:'+drawKey){const mine=st.ents;st.ents=JSON.parse(b.v).concat(mine);for(const e of st.ents)delete e.bb;}
-      DS.set(k,isDraw&&k==='draw:'+drawKey?JSON.stringify(st.ents):b.v);if(k==='tick:'+drawKey){tickFor=null;if(tickOn)tickBuild();}if(k==='ok:'+impName)okApply();}
+      DS.set(k,isDraw&&k==='draw:'+drawKey?JSON.stringify(st.ents):b.v);if(k==='tick:'+drawKey){tickFor=null;if(tickOn)tickBuild();}if(k==='ok:'+impName)okApply();if(k==='qd:'+drawKey){qFor=null;qRefresh();}}
     else DS.set(k,isDraw&&k==='draw:'+drawKey?JSON.stringify(st.ents):'[]');// 原始內容已經收好、比對過，才從空的開始；不然每次開都會再問
     schedule();
   }catch(e){DS.lock(k);alert(`這張圖存的「${nm}」讀不出來，原始資料也沒辦法另外收好（${e.message||e}）。\n\n為了不蓋掉它，這張圖現在不能存。請先匯出你剛畫的，再關掉 App 重開。`);}
   finally{dsBusy.delete(k);}}
-function loadDraw(key){drawKey=key;st.ents=dsArr('draw:'+key);for(const e of st.ents)delete e.bb;undoS=[];redoS=[];selE=null;selSet.clear();
+function loadDraw(key){if(qPick)qEnd();qFor=null;drawKey=key;st.ents=dsArr('draw:'+key);for(const e of st.ents)delete e.bb;undoS=[];redoS=[];selE=null;selSet.clear();
   // 修 v0.9.47～0.9.63 的錯：複製／插入底圖的東西沒轉成自己的線（還帶底圖記號，畫面上看不到），開圖時轉回來
   let fx=0;for(const e of st.ents)if(e.imp){delete e.imp;delete e.g;delete e.c;delete e._sg;delete e.rc;e.ly=st.cur;if(e.lt==='BYLAYER'||e.lt==='BYBLOCK')delete e.lt;fx++;}
   if(fx){saveDraw();setTimeout(()=>toast(`修正了 ${fx} 個之前複製／插入後看不到的物件，放在「${st.cur}」圖層`,5000),800);}}
@@ -352,7 +353,7 @@ function hintToggle(){if(!hintFull&&$('hintT').scrollHeight<=$('hintT').clientHe
 function applyHfs(){document.documentElement.style.setProperty('--hfs',(st.hfs>0?st.hfs:13)+'px');}
 function setHint(t,info,btn){$('hintT').textContent=t||'';$('hintT').className=(info==='big'?'info big':info?'info':'')+(hintFull?' full':'');hintMoreUpd();const b=$('hintBtn');if(btn){b.style.display='block';b.textContent=btn.t;b.onclick=btn.f;}else b.style.display='none';}
 function refreshCmd(){if(cmd&&cmd.hint)setHint(...[].concat(cmd.hint()));kp.render();updateCmdBar();schedule();}
-function startCmd(c){
+function startCmd(c){if(qPick)qEnd();
   if(cmd&&cmd.cleanup)cmd.cleanup();
   // 先選後按指令：選物件那一步直接用先選的（修剪、延伸要依序點邊界，不套用）
   const pre=!cmd&&selSet.size&&c.kind==='select'&&!/^(trim|extend)$/.test(c.name)?[...selSet]:null;if(!cmd)selSet.clear();
@@ -1922,7 +1923,7 @@ function render(){
   {const L=st.ents.filter(e=>isWide(e)&&ownShown(e));if(!wideNative(L))for(const e of L)if(visible(e))drawEnt(e,ownColor(e));}// 粗多段線在最下層
   drawBase();
   for(const e of st.ents)if(!isWide(e)&&ownShown(e)&&visible(e))drawEnt(e,ownColor(e),undefined,false,ownLt(e));
-  drawSmall();drawTick();
+  drawQuad();drawSmall();drawTick();drawQuad(true);
   drawRoad();drawAddr();drawPark();drawWc();drawSheets();drawEf();
   drawLoc();drawFind();drawStakeKeep();
   if(cmd&&cmd.preview)cmd.preview();
@@ -2005,7 +2006,7 @@ cv.addEventListener('pointerdown',e=>{
   if(cmd&&cmd.markAt){const m=cmd.markAt(sp);if(m){g={type:'smark',m,start:sp,moved:false,p0:cmd.markPos(m)};return;}}// 放樣：按住測站／後視拖
   g={type:'pending',start:sp,last:sp,moved:false};
   // 長按（2026-12-23 試做）：0.45 秒到了震一下＝「長按中」；放開＝經緯度／街景（選取模式），按著拖＝框選（選取模式、編輯指令選物件）
-  if((!cmd||cmd.kind==='select')&&!efPick&&!sheetPick){const G0=g;G0.lp=setTimeout(()=>{if(g===G0&&!G0.moved&&ptrs.size===1){G0.lpOn=true;try{navigator.vibrate&&navigator.vibrate(25);}catch(_){}}},450);}
+  if((!cmd||cmd.kind==='select')&&!efPick&&!sheetPick&&!qPick){const G0=g;G0.lp=setTimeout(()=>{if(g===G0&&!G0.moved&&ptrs.size===1){G0.lpOn=true;try{navigator.vibrate&&navigator.vibrate(25);}catch(_){}}},450);}
 });
 cv.addEventListener('pointermove',e=>{
   const sp=evPt(e);if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,sp);
@@ -2055,6 +2056,7 @@ function eraseAt(w,G){
 function onTap(sp){
   const w=toW(sp);
   if(!cmd&&efPick){efTap(w);return;}
+  if(!cmd&&qPick){qTap(w);return;}
   if(!cmd&&sheetPick){sheetTap(w);return;}
   if(!cmd&&fillMode&&areaTopo&&smallMode==='area'&&smallMarks){const T=areaTopo,k=T.locate(w[0]-T.ox,w[1]-T.oy);
     if(k<0){toast('那裡不在任何封閉區裡');return;}if(areaFills.has(k))areaFills.delete(k);else{const P=['#ff5a5a','#4fb3ff','#5ad16a','#ffb13d','#c77dff','#3de0d0'];areaFills.set(k,P[fillCi++%P.length]);}
@@ -2106,7 +2108,7 @@ const TABS=[
   ['edit','編輯',[['move','移動',()=>cmdMove(false)],['copy','複製',()=>cmdMove(true)],['rot','旋轉',cmdRotate],['mirror','鏡射',cmdMirror],['scale','縮放',cmdScale],['offset','偏移',cmdOffset],['trim','修剪',()=>cmdTrimExt(false)],['extend','延伸',()=>cmdTrimExt(true)],['join','接合',cmdJoin],['brk','打斷',cmdBreak],['del','刪除',cmdDelete],['chly','改圖層',cmdChLayer],['cclip','複製到剪貼簿',cmdCopyClip],['pclip','原座標貼上',cmdPasteOrig]]],
   ['meas','測量',[['len','量長度',cmdMeasure],['xy','點坐標',()=>cmdCoord(false)],['ll','經緯度',()=>cmdCoord(true)],['stake','放樣',cmdStake],['area','測面積',cmdArea],['polar','光線法',cmdPolar]]],
   // 檢查（2026-11-30）：原本散在圖層表單、檢查設定、設定裡，交件前每份圖都要跑，獨立一個分頁；按鈕照舊叫原本的處理
-  ['chk','檢查',[['rchk','區域檢查',()=>{$('lyArea').click();}],['tick','勾選確認',()=>{$('tickBtn').click();}],['addr','門牌',()=>{$('addrBtn').click();}],['rname','路名',()=>{roadToggle();}],
+  ['chk','檢查',[['rchk','區域檢查',()=>{$('lyArea').click();}],['tick','勾選確認',()=>{$('tickBtn').click();}],['qdone','分幅完成',()=>{qToggle();}],['addr','門牌',()=>{$('addrBtn').click();}],['rname','路名',()=>{roadToggle();}],
     ['grid','方格線',()=>{gridCycle();}],['chkset','檢查設定',()=>{$('chkBtn').click();}]]],
   ['layers','圖層',()=>{closePanel();fillLayerSheet();openSheet('layerSheet');}],
   // 生活資訊（2026-12-01）：外業找廁所、停車場；廁所、停車場＝顯示開關，資料在「匯入資料」
@@ -2510,14 +2512,14 @@ function tickQuery(x0,y0,x1,y1){const out=new Set();if(!tickGrid)return[];const 
   const big=tickGrid.get('big');if(big)for(const i of big)out.add(i);
   return[...out].filter(i=>{const b=tickList[i].bb;return b[2]>=x0&&b[0]<=x1&&b[3]>=y0&&b[1]<=y1;});}
 function tickSave(){DS.set('tick:'+drawKey,JSON.stringify([...tickDone]),tickDone.size);}
-function tickCount(){let n=0;for(const e of tickList)if(tickDone.has(e.k))n++;return n;}
+function tickCount(){let n=0;for(const e of tickList)if(qTickOk(e))n++;return n;}
 function tickHint(){const n=tickList?tickList.length:0,nm=tickModeNow==='rev'?'修正測繪':'多維度';return n?`勾選確認（${nm}）：已勾 ${tickCount()}／${n}（點線、圖例、文字勾選；取消用框選）`:`勾選確認（${nm}）：選的範圍裡沒有要勾的東西`;}
 function tickToggleMode(){tickOn=!tickOn;if(tickOn){busy(true,'整理要勾的東西…');setTimeout(()=>{try{tickBuild();}finally{busy(false);}if(!tickList.length)toast('選的範圍裡沒有要勾的東西',2500);tickUi();},30);return;}
   tickUi();}
 function tickUi(){$('tickBtn').classList.toggle('on',tickOn);$('tickBtn').textContent=tickOn?'結束勾選確認':'勾選確認';tickHintShow();schedule();}
 function tickHintShow(){if(!tickOn){setHint(baseHintText(),false);return;}setHint(tickHint(),true,{t:'下一個',f:tickNext});}
 function tickNext(){if(!tickList)return;const c=toW([W/2,H/2]);let b=null,bd=Infinity;
-  for(const it of tickList){if(tickDone.has(it.k))continue;const p=it.p||[(it.bb[0]+it.bb[2])/2,(it.bb[1]+it.bb[3])/2];const d=Math.hypot(p[0]-c[0],p[1]-c[1]);if(d<bd){bd=d;b=p;}}
+  for(const it of tickList){if(qTickOk(it))continue;const p=it.p||[(it.bb[0]+it.bb[2])/2,(it.bb[1]+it.bb[3])/2];const d=Math.hypot(p[0]-c[0],p[1]-c[1]);if(d<bd){bd=d;b=p;}}
   if(!b){toast('全部勾完了',2000);return;}const s=Math.max(st.view.s,clampS(25));st.view={s,ox:W/2-b[0]*s,oy:H/2+b[1]*s};schedule();}
 function tickBox(e){const b=e.bb||entBox(e),a=toS([b[0],b[3]]),c=toS([b[2],b[1]]);return[Math.min(a[0],c[0]),Math.min(a[1],c[1]),Math.max(a[0],c[0]),Math.max(a[1],c[1])];}
 function tickSegD(sp,P){let best=Infinity;for(let i=2;i<P.length;i+=2){const a=toS([P[i-2],P[i-1]]),b=toS([P[i],P[i+1]]);const dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy;let t=l2?((sp[0]-a[0])*dx+(sp[1]-a[1])*dy)/l2:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(a[0]+t*dx-sp[0],a[1]+t*dy-sp[1]);if(d<best)best=d;}return best;}
@@ -2527,6 +2529,7 @@ function tickRegion(B,poly){if(!tickList)return;let R;if(poly){R=[1e18,1e18,-1e1
   const inR=(x,y)=>x>=R[0]&&x<=R[2]&&y>=R[1]&&y<=R[3]&&(!poly||inPoly(poly,x,y));
   const C=[];for(const it of tickList){const b=it.bb;if(b[0]<R[0]||b[2]>R[2]||b[1]<R[1]||b[3]>R[3])continue;
     let ok;if(it.kind==='line'){ok=true;for(let i=0;i<it.P.length;i+=2)if(!inR(it.P[i],it.P[i+1])){ok=false;break;}}else ok=inR(it.p[0],it.p[1]);if(ok)C.push(it);}
+  if(C.length){const n=C.length;for(let i=n;i--;)if(qCov(C[i]))C.splice(i,1);if(!C.length){toast('這一塊已經標成完成，要改先到「分幅完成」取消',2500);return;}}// 完成的分幅不動到裡面的勾選
   if(!C.length){toast('框裡沒有要勾的東西（整個在框裡才算）',2000);return;}
   const all=C.every(it=>tickDone.has(it.k));for(const it of C){if(all)tickDone.delete(it.k);else tickDone.add(it.k);}tickSave();
   toast(all?`取消勾選 ${C.length} 個`:`勾選 ${C.length} 個`,1500);tickHintShow();}
@@ -2541,7 +2544,7 @@ function tickTap(sp){if(!tickList)return false;const w=toW(sp),r=16/st.view.s,C=
     H.push([d,it]);}
   // 2026-11-30：勾過的點了不會取消（以前全勾過再點＝取消，一直搶走區域檢查標記的點擊）；附近都勾過就交給後面（區域檢查標記、門牌…）。
   // 取消只能用框選／套索（tickRegion：框裡全勾過就整批取消）
-  if(!H.length)return false;const und=H.filter(h=>!tickDone.has(h[1].k));if(!und.length)return false;let bd=Infinity;for(const h of und)if(h[0]<bd)bd=h[0];
+  if(!H.length)return false;const und=H.filter(h=>!qTickOk(h[1]));if(!und.length)return false;let bd=Infinity;for(const h of und)if(h[0]<bd)bd=h[0];
   const sel=und.filter(h=>h[0]<=bd+1.5).map(h=>h[1]);
   for(const it of sel)tickDone.add(it.k);if(sel.length>1)toast(`重疊的 ${sel.length} 個一起勾`,1200);tickSave();
   try{navigator.vibrate&&navigator.vibrate(15);}catch(_){}tickHintShow();schedule();return true;}
@@ -2549,10 +2552,10 @@ function drawTick(){if(!tickOn||!tickList||tickFor!==drawKey)return;const a=toW(
   if(!C||C.length>6000){ctx.save();ctx.font='13px sans-serif';ctx.fillStyle='#ffd21f';ctx.fillText('勾選確認：放大才顯示',12,90);ctx.restore();return;}
   ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
   ctx.strokeStyle='rgba(255,210,31,.55)';ctx.lineWidth=5;ctx.beginPath();
-  for(const i of C){const it=tickList[i];if(it.kind!=='line'||tickDone.has(it.k))continue;const P=it.P;let q=toS([P[0],P[1]]);ctx.moveTo(q[0],q[1]);for(let j=2;j<P.length;j+=2){q=toS([P[j],P[j+1]]);ctx.lineTo(q[0],q[1]);}}
+  for(const i of C){const it=tickList[i];if(it.kind!=='line'||qTickOk(it))continue;const P=it.P;let q=toS([P[0],P[1]]);ctx.moveTo(q[0],q[1]);for(let j=2;j<P.length;j+=2){q=toS([P[j],P[j+1]]);ctx.lineTo(q[0],q[1]);}}
   ctx.stroke();ctx.lineWidth=2;
   const chk=(x,y)=>{ctx.strokeStyle='#8a929c';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+4,y+4);ctx.lineTo(x+11,y-5);ctx.stroke();};
-  for(const i of C){const it=tickList[i];const done=tickDone.has(it.k);
+  for(const i of C){const it=tickList[i];const done=tickDone.has(it.k);if(!done&&qCov(it))continue;
     if(it.kind==='txt'){const r=tickBox(it.e);if(r[2]-r[0]<2&&r[3]-r[1]<2)continue;if(done)chk(r[2]+3,r[1]+(r[3]-r[1])/2);else{ctx.strokeStyle='#ffd21f';ctx.strokeRect(r[0]-4,r[1]-3,r[2]-r[0]+8,r[3]-r[1]+6);}}
     else if(it.kind==='blk'){const q=toS(it.p);if(done)chk(q[0]+6,q[1]);else{ctx.strokeStyle='#ffd21f';ctx.beginPath();ctx.arc(q[0],q[1],9,0,TAU);ctx.stroke();}}}
   ctx.restore();}
@@ -2660,26 +2663,26 @@ function markCluster(M){const cell=new Map(),key=(x,y)=>Math.floor(x/0.05)+','+M
 /** 標記在畫面上的位置：同一點不同種類的左右錯開 38px */
 function markQ(m){const q=toS(m.p);if(m.cn>1)q[0]+=(m.cl-(m.cn-1)/2)*38;return q;}
 function okLoad(){return new Set(dsArr('ok:'+impName));}
-function okSave(){if(!smallMarks)return;const S=okLoad(),Y=new Set();for(const m of smallMarks)if(m.ok)Y.add(okKey(m));for(const m of smallMarks){const k=okKey(m);if(Y.has(k))S.add(k);else S.delete(k);}/* 同一把鑰匙有一個確認就算（以前後面沒確認的會把前面的刪掉） */DS.set('ok:'+impName,JSON.stringify([...S]),S.size);}
-function okApply(){const S=okLoad();if(smallMarks)for(const m of smallMarks)m.ok=S.has(okKey(m));}
+function okSave(){if(!smallMarks)return;const S=okLoad(),Y=new Set();for(const m of smallMarks)if(m.ok&&!m.qd)Y.add(okKey(m));for(const m of smallMarks){if(m.qd)continue;/* 分幅完成帶出來的確認不寫進去 */const k=okKey(m);if(Y.has(k))S.add(k);else S.delete(k);}/* 同一把鑰匙有一個確認就算（以前後面沒確認的會把前面的刪掉） */DS.set('ok:'+impName,JSON.stringify([...S]),S.size);}
+function okApply(){const S=okLoad();if(smallMarks)for(const m of smallMarks){const a=S.has(okKey(m)),q=!a&&smallMode==='area'&&qCov(m);m.ok=a||q;m.qd=q;}}
 /** 區域檢查列「框」：框（螢幕兩點）或套索（世界多邊形）裡看得到的標記（點 m.p 在裡面就算，同點不同種類一起）；
    有沒確認的＝全部確認；全部確認過＝整批取消（2026-12-11 使用者，跟勾選確認的框選分開） */
 function markRegion(B,poly){if(!smallMarks)return;let R;
   if(poly){R=[1e18,1e18,-1e18,-1e18];for(const p of poly){R[0]=Math.min(R[0],p[0]);R[1]=Math.min(R[1],p[1]);R[2]=Math.max(R[2],p[0]);R[3]=Math.max(R[3],p[1]);}}
   else{const a=toW(B[0]),b=toW(B[1]);R=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];}
-  const C=smallMarks.filter(m=>markVis(m)&&m.p[0]>=R[0]&&m.p[0]<=R[2]&&m.p[1]>=R[1]&&m.p[1]<=R[3]&&(!poly||inPoly(poly,m.p[0],m.p[1])));
+  const C=smallMarks.filter(m=>markVis(m)&&!m.qd&&m.p[0]>=R[0]&&m.p[0]<=R[2]&&m.p[1]>=R[1]&&m.p[1]<=R[3]&&(!poly||inPoly(poly,m.p[0],m.p[1])));
   if(!C.length){toast('框裡沒有區域檢查的標記',1800);return;}
   const all=C.every(m=>m.ok),n=C.filter(m=>!m.ok).length;for(const m of C)m.ok=!all;okSave();updSmallBar();schedule();
   toast(all?`取消確認 ${C.length} 個標記`:`確認 ${n} 個標記`+(n<C.length?`（另外 ${C.length-n} 個本來就確認過）`:''),1800);}
 function mkBoxHint(){if(!mkBoxArm)return;setHint(st.boxLasso?'框選確認標記：按住拖出範圍（套索），放開就確認；全部確認過就整批取消':'框選確認標記：拖曳畫框，放開就確認；全部確認過就整批取消（會一直開著，再按「框」才關，移動畫面用雙指）',true,
   {t:st.boxLasso?'套索':'矩形',f:()=>{st.boxLasso=!st.boxLasso;saveSettings();updSelBar();mkBoxHint();}});}
 function mkBoxSet(on){mkBoxArm=!!on;$('smBox').classList.toggle('on',mkBoxArm);if(mkBoxArm)mkBoxHint();else setHint(baseHintText(),!!selE);}
-function okToggle(){const m=smallMarks&&smallMarks[smallIdx];if(!m)return;m.ok=!m.ok;okSave();updSmallBar();schedule();}
-function smallGo(d){const V=smallVis();if(!V.length){toast(smallMode==='area'?'開著的分類裡沒有問題':smallMode==='rname'?'沒有路名問題':'目前開著的圖層沒有小線段');return;}
+function okToggle(){const m=smallMarks&&smallMarks[smallIdx];if(!m)return;if(m.qd){toast('這一塊已經標成完成，要改先到「分幅完成」取消',2500);return;}m.ok=!m.ok;okSave();updSmallBar();schedule();}
+function smallGo(d){const V=smallVis().filter(m=>!m.qd);if(!V.length){toast(smallMode==='area'?'開著的分類裡沒有問題':smallMode==='rname'?'沒有路名問題':'目前開著的圖層沒有小線段');return;}
   let k=V.indexOf(smallMarks[smallIdx]);k=k<0?(d>=0?0:V.length-1):(k+d+V.length)%V.length;const m=V[k];smallIdx=smallMarks.indexOf(m);smallHl=true;
   const v=st.view;v.s=Math.max(v.s,40);v.ox=W/2-m.p[0]*v.s;v.oy=H/2+m.p[1]*v.s;updSmallBar();schedule();}
 function drawSmall(){updSelBar();if(smallMarks&&smallKey!==impName){smallMarks=null;updSmallBar();}if(!smallMarks)return;const cm=smallHl?smallMarks[smallIdx]:null;ctx.save();
-  for(const m of smallMarks){if(!markVis(m))continue;const q=markQ(m);if(q[0]<-60||q[1]<-30||q[0]>W+60||q[1]>H+30)continue;const on=m===cm;
+  for(const m of smallMarks){if(!markVis(m)||m.qd&&m!==cm)continue;const q=markQ(m);if(q[0]<-60||q[1]<-30||q[0]>W+60||q[1]>H+30)continue;const on=m===cm;
     if(m.cn>1){const q0=toS(m.p),dx=q[0]-q0[0];ctx.strokeStyle='rgba(200,205,212,.7)';ctx.lineWidth=1;if(Math.abs(dx)>18){ctx.beginPath();ctx.moveTo(q0[0],q0[1]);ctx.lineTo(q[0]-Math.sign(dx)*(on?24:17),q[1]);ctx.stroke();}ctx.fillStyle='#c8cdd4';ctx.beginPath();ctx.arc(q0[0],q0[1],2.5,0,TAU);ctx.fill();}
     // 2026-11-30：選取中的也要看得出確認了沒（以前選取中一律黃圈，確認了看起來沒變）：確認過＝灰圈＋✓，選取中的確認過用虛線大灰圈
     ctx.strokeStyle=m.ok?(on?'#b8bec6':'#6b6f76'):on?'#ffea00':(AREA_COL[m.type]||'#ff2bd6');ctx.lineWidth=on?3.5:m.ok?1.5:2.2;if(on&&m.ok)ctx.setLineDash([6,4]);ctx.beginPath();ctx.arc(q[0],q[1],on?24:17,0,TAU);ctx.stroke();ctx.setLineDash([]);
@@ -2726,7 +2729,7 @@ function fillAreaSheet(){const box=$('areaCats');box.innerHTML='';if(!smallMarks
     eye.onclick=()=>{if(areaOff.has(t))areaOff.delete(t);else areaOff.add(t);try{localStorage.setItem('areaOff',JSON.stringify([...areaOff]));}catch(_){}eye.innerHTML=lyIcon('bulb',!areaOff.has(t));if(smallMarks[smallIdx]&&!markVis(smallMarks[smallIdx]))smallIdx=-1;$('areaInfo').textContent=`共 ${smallMarks.length} 處，開著的 ${smallVis().length} 處。`;updSmallBar();schedule();};
     const go=document.createElement('button');go.textContent='▶';go.title='跳到這類第一筆';go.onclick=()=>{const m=smallMarks.find(q=>q.type===t);if(!m)return;if(areaOff.has(t)){areaOff.delete(t);eye.innerHTML=lyIcon('bulb',true);}closeSheet('areaSheet');smallIdx=smallMarks.indexOf(m);smallGo(0);};
     const un=document.createElement('button');un.textContent='↺';un.title='這一類的已確認全部取消';un.disabled=!ok.get(t);
-    un.onclick=()=>{if(!confirm(`「${nm}」已確認的 ${ok.get(t)} 處全部取消確認？`))return;for(const m of smallMarks)if(m.type===t)m.ok=false;okSave();updSmallBar();schedule();fillAreaSheet();};
+    un.onclick=()=>{if(!confirm(`「${nm}」已確認的 ${ok.get(t)} 處全部取消確認？`))return;for(const m of smallMarks)if(m.type===t&&!m.qd)m.ok=false;okSave();updSmallBar();schedule();fillAreaSheet();};
     r.append(chip,lab,eye,go,un);box.appendChild(r);}
   const V=smallVis();$('areaInfo').textContent=`共 ${smallMarks.length} 處，開著的 ${V.length} 處。`+(nh?`只看新圖相關（${newDistV()}m）藏了 ${nh} 處。`:'');}
 $('smFill').onclick=()=>{if(!areaTopo){toast('先跑區域檢查才能填色');return;}fillMode=!fillMode;$('smFill').classList.toggle('on',fillMode);
@@ -3363,15 +3366,19 @@ async function bakExport(share){try{busy(true,'整理備份…');saveDrawNow();c
 $('bakSave').onclick=()=>bakExport(false);$('bakShare').onclick=()=>bakExport(true);
 $('bakFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)try{await bakImport(JSON.parse(await f.text()));}catch(err){busy(false);alert('這個檔讀不出來，什麼都沒有改。\n\n'+(err.message||err));}};
 async function bakImport(o){if(!o||o.app!=='cadpyard'||!o.kv||typeof o.kv!=='object')throw new Error('不是 Cadpyard 的備份檔');
-  const K=Object.keys(o.kv).filter(k=>/^(draw|tick|ok):/.test(k)&&o.kv[k]&&typeof o.kv[k].v==='string');
+  const K=Object.keys(o.kv).filter(k=>/^(draw|tick|ok|qd):/.test(k)&&o.kv[k]&&typeof o.kv[k].v==='string');
   for(const k of K)if(!Array.isArray(JSON.parse(o.kv[k].v)))throw new Error('內容不對：'+k);// 有一筆壞的就整份不匯入
   busy(true,'比對備份…');saveDrawNow();await DS.load(K);busy(false);
+  // 分幅完成：兩邊的合在一起，不用問（只有哪幾塊完成）
+  const Q=[];for(let i=K.length;i--;)if(K[i].startsWith('qd:')){const k=K.splice(i,1)[0];if(DS.locked(k))continue;let a=[];try{a=JSON.parse(DS.get(k)||'[]');}catch(_){continue;}const M=new Map(a),n0=M.size;for(const x of JSON.parse(o.kv[k].v))if(Array.isArray(x)&&!M.has(x[0]))M.set(x[0],x[1]);if(M.size>n0)Q.push([k,M]);}
+  const putQ=()=>{for(const[k,M]of Q)DS.set(k,JSON.stringify([...M]),M.size);qFor=null;};
   const add=K.filter(k=>DS.get(k)==null&&!DS.locked(k)),dif=K.filter(k=>DS.get(k)!=null&&DS.get(k)!==o.kv[k].v&&!DS.locked(k)),same=K.length-add.length-dif.length,nd=A=>A.filter(k=>k.startsWith('draw:')).length;
+  if(!add.length&&!dif.length&&Q.length){putQ();await DS.flush();qRefresh();alert(`匯入好了：${Q.length} 張圖的分幅完成。`);return;}
   if(!add.length&&!dif.length){alert('備份裡的東西手機上都有，沒有要匯入的。');return;}
   if(!confirm(`備份檔（${dsTime(o.t)}）：\n・手機上沒有的 ${nd(add)} 張圖\n・跟手機上不一樣的 ${nd(dif)} 張圖\n\n要匯入嗎？（不一樣的下一步再問）`))return;
   let use=[];if(dif.length)use=confirm(`有 ${nd(dif)} 張圖跟備份不一樣：\n${dif.filter(k=>k.startsWith('draw:')).slice(0,8).map(k=>`${dsName(k)}：手機 ${(DS.meta(k)||{}).n??'?'} 個、備份 ${JSON.parse(o.kv[k].v).length} 個`).join('\n')}\n\n確定＝換成備份的（手機上的會先留自動備份）\n取消＝保留手機上的`)?dif:[];
   busy(true,'匯入中…');try{for(const k of use)await DS.keepNow(k,'匯入備份之前');for(const k of [...add,...use]){DS.set(k,o.kv[k].v);if(k.startsWith('draw:'))layersFor(JSON.parse(o.kv[k].v),(o.settings||{}).layers);}
-    const M=(o.settings||{}).stakeMaps;if(M&&typeof M==='object'){st.stakeMaps=Object.assign({},M,st.stakeMaps||{});saveSettings();}
+    putQ();const M=(o.settings||{}).stakeMaps;if(M&&typeof M==='object'){st.stakeMaps=Object.assign({},M,st.stakeMaps||{});saveSettings();}
     await DS.flush();}finally{busy(false);}
   if(add.concat(use).includes('draw:'+drawKey))loadDraw(drawKey);tickFor=null;if(tickOn)tickBuild();okApply();recentFix();fillRecent();dsInfo();updateUI();schedule();alert(`匯入好了：新增 ${nd(add)} 張、換掉 ${nd(use)} 張。`);}
 // 切到別的 App、關掉、重新載入：馬上存；來不及的先寫一份，下次開起來補
@@ -3527,7 +3534,7 @@ function zipStore(files){const crcT=new Uint32Array(256);for(let n=0;n<256;n++){
     cen.push(new Uint8Array(C.buffer),nm);off+=30+nm.length+n;}
   const cs=cen.reduce((a,b)=>a+b.length,0),E=new DataView(new ArrayBuffer(22));E.setUint32(0,0x06054b50,true);E.setUint16(8,files.length,true);E.setUint16(10,files.length,true);E.setUint32(12,cs,true);E.setUint32(16,off,true);
   const all=[...parts,...cen,new Uint8Array(E.buffer)],tot=all.reduce((a,b)=>a+b.length,0),z=new Uint8Array(tot);let p=0;for(const a of all){z.set(a,p);p+=a.length;}return z;}
-async function efExport(share){efLoad();const L=[...efSel.values()].sort((a,b)=>efName(a).localeCompare(efName(b),'zh-Hant',{numeric:true}));if(!L.length)return;
+async function efExport(share,only){efLoad();const L=(only||[...efSel.values()]).sort((a,b)=>efName(a).localeCompare(efName(b),'zh-Hant',{numeric:true}));if(!L.length)return;
   const te=new TextEncoder(),files=[],empty=[];for(const x of L){const B=efBox(x);if(!B){empty.push(efName(x));continue;}const E=efEnts(B);if(!E.length){empty.push(efName(x));continue;}files.push({name:efName(x)+'.dxf',data:te.encode(buildDXF(E)),n:E.length});}
   if(!files.length){toast('選的圖幅裡都沒有你畫的東西',3500);return;}
   const z=n=>String(n).padStart(2,'0'),d=new Date(),stamp=`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`;

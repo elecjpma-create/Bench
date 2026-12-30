@@ -1,6 +1,6 @@
 {
-"ver": "1.6.2",
-"code": 252,
+"ver": "1.6.3",
+"code": 253,
 "minApk": 75,
 "files": {
 "dwg.js": {
@@ -12,12 +12,12 @@
 "h": "a549116be70ecfe345139ab92e92d332622de445b8bbdac96691c912631acc4a"
 },
 "index.html": {
-"s": 38149,
-"h": "e6bbf4fc421e612a591060c7fef21b1dc242c67d37c72491570fa13365c5ab3f"
+"s": 39013,
+"h": "191ff3937a078df79a55292164fdb793c305461039799b635a2b39b7728fb1cf"
 },
 "js/app.js": {
-"s": 407206,
-"h": "37e5d12cdb8009a7a385cf9f8898aedcca9f30689284294ac4f446c24f0647af"
+"s": 408759,
+"h": "f360e3b32e4480e64d761fd7a9d444e3822420c3b2e099bb150711ed94e53cc9"
 },
 "js/area.js": {
 "s": 115283,
@@ -27,13 +27,17 @@
 "s": 41776,
 "h": "da8c9ecc0705ce85882d3b7bafed708780a9cbc1627eba85e3a0a926b8179cbc"
 },
+"js/quad.js": {
+"s": 7652,
+"h": "d2147b7d33c9de96082253fc1a145a4031a39f09a5158983497301e046f20a72"
+},
 "js/road.js": {
 "s": 20311,
 "h": "97c8be943b9a944104ddb5d783758bdcd3dbf6e040592a0de7fa02ecfe79e88d"
 },
 "js/store.js": {
-"s": 15568,
-"h": "010671975de8dfd6ae77e822c81364df82201d1fcdb7d1caeceb3f5a93e84ecb"
+"s": 15654,
+"h": "8d39beb46169961d9c1e3f1ffcc71e77f74697135dc5eb04143c2595d921c511"
 },
 "js/upd.js": {
 "s": 4395,

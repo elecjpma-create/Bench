@@ -1,26 +1,21 @@
 'use strict';
-/* 電腦版右側欄（2026-12-29）：性質、圖層、檢查三頁，右緣直排的標籤切換，再點一次收起來；左緣可以拖寬。
-   圖層頁＝把手機版「圖層」視窗的內容整個搬過來（同一份 DOM，fillLayerSheet 照用）；檢查頁讀 smallMarks。 */
+/* 電腦版右側欄（2026-12-29）：性質、檢查兩頁（圖層 2026-12-30 改成浮在圖上的面板，layers.js，標籤一樣在右緣），右緣直排的標籤切換，再點一次收起來；左緣可以拖寬。
+   檢查頁讀 smallMarks。 */
 (()=>{
 const{mk,LS,log,byId,ui}=window.__pc,D=document;
 const S0=Object.assign({tab:'pr',open:true,w:300},LS.get('cadpyard.pcSide',{})),save=()=>LS.set('cadpyard.pcSide',S0);
 const P=mk('div','pcR','pc'),G=mk('div','pcRg','',P),B=mk('div','pcRb','',P),K=mk('div','pcRk','pc');
-const PG={pr:mk('div','sdPr','pg',B),ly:mk('div','sdLy','pg',B),chk:mk('div','sdChk','pg',B)},TB={};
-for(const[k,n]of[['pr','性質'],['ly','圖層'],['chk','檢查']]){const b=TB[k]=mk('button','','',K);b.textContent=n;b.onclick=()=>{b.blur();if(S0.open&&S0.tab===k)S0.open=false;else{S0.tab=k;S0.open=true;}lay();};}
+if(S0.tab==='ly')S0.tab='pr';// 以前停在圖層頁的
+const PG={pr:mk('div','sdPr','pg',B),chk:mk('div','sdChk','pg',B)},TB={};
+for(const[k,n]of[['pr','性質'],['ly','圖層'],['chk','檢查']]){const b=TB[k]=mk('button','','',K);b.textContent=n;if(k==='ly'){__lyPanel.init(b);continue;}b.onclick=()=>{b.blur();if(S0.open&&S0.tab===k)S0.open=false;else{S0.tab=k;S0.open=true;}lay();};}
 function lay(){D.documentElement.style.setProperty('--pcR',28+(S0.open?S0.w:0)+'px');P.style.display=S0.open?'block':'none';for(const k in PG){PG[k].style.display=k===S0.tab?'block':'none';TB[k].classList.toggle('on',S0.open&&k===S0.tab);}
-  D.body.classList.toggle('sidechk',S0.open&&S0.tab==='chk');save();if(S0.open&&S0.tab==='ly')fillLayerSheet();sig={};fresh();}
-function show(k){if(!S0.open||S0.tab!==k){S0.tab=k;S0.open=true;lay();}else{if(k==='ly')fillLayerSheet();sig={};fresh();}}
+  D.body.classList.toggle('sidechk',S0.open&&S0.tab==='chk');save();sig={};fresh();}
+function show(k){if(k==='ly'){__lyPanel.show();return;}if(!S0.open||S0.tab!==k){S0.tab=k;S0.open=true;lay();}else{sig={};fresh();}}
 G.onpointerdown=e=>{e.preventDefault();G.setPointerCapture(e.pointerId);const x0=e.clientX,w0=S0.w;G.onpointermove=v=>{S0.w=Math.max(230,Math.min(620,innerWidth-500,w0+x0-v.clientX));D.documentElement.style.setProperty('--pcR',28+S0.w+'px');};G.onpointerup=()=>{G.onpointermove=G.onpointerup=null;save();};};
 /* 原本會跳中央視窗的，改開側欄 */
 const open0=openSheet;openSheet=function(id){if(id==='layerSheet')show('ly');else if(id==='areaSheet')show('chk');else open0(id);};
 
-/* ---------- 圖層頁 ---------- */
-for(const s of[...$('layerSheet').querySelectorAll('.sec')])PG.ly.appendChild(s);
-{const f=mk('input','lyFilt');f.type='text';f.placeholder='找底圖圖層（編號或名稱）';$('baseLayers').before(f);f.oninput=filt;f.onkeydown=e=>{if(e.key==='Escape'){f.value='';filt();f.blur();}};}
-function filt(){const q=$('lyFilt').value.trim().toLowerCase();for(const r of $('baseLayers').children)r.style.display=!q||r.dataset.ly.toLowerCase().includes(q)?'':'none';}
-const fl0=fillLayerSheet;fillLayerSheet=function(){fl0();filt();};
 let sig={};
-PG.ly.addEventListener('click',()=>setTimeout(ui,0));PG.ly.addEventListener('change',()=>setTimeout(ui,0));
 
 /* ---------- 性質頁 ---------- */
 const TN={line:'直線',pline:'聚合線',circle:'圓',arc:'弧',text:'文字',ink:'手寫',dim:'標註',point:'點',fill:'填色'};
@@ -82,7 +77,7 @@ let fr='',todo=LS.get('cadpyard.pcTodo',false),openT=new Set(),more={},frOf=new 
 const area=()=>smallMarks&&smallMode==='area';
 function frames(){if(frSrc===smallMarks)return;frSrc=smallMarks;frOf=new Map();const F=(()=>{try{return sheetFrames();}catch(_){return[];}})();for(const m of smallMarks){const f=F.find(f=>m.p[0]>=f.b[0]&&m.p[0]<f.b[2]&&m.p[1]>=f.b[1]&&m.p[1]<f.b[3])||F.find(f=>m.p[0]>=f.b[0]-.5&&m.p[0]<=f.b[2]+.5&&m.p[1]>=f.b[1]-.5&&m.p[1]<=f.b[3]+.5);frOf.set(m,f?f.id:'');}
   if(fr&&![...frOf.values()].includes(fr))fr='';openT=new Set();more={};}
-const inF=m=>!newHid(m)&&!hidLy.has(m.l)&&(!fr||frOf.get(m)===fr)&&(!todo||!m.ok||m===smallMarks[smallIdx]);
+const inF=m=>!m.qd&&!newHid(m)&&!hidLy.has(m.l)&&(!fr||frOf.get(m)===fr)&&(!todo||!m.ok||m===smallMarks[smallIdx]);
 /** ◀▶ 的順序跟清單一樣：分類、再照原本的順序；關掉的分類跳過 */
 function order(){const by=new Map();for(const m of smallMarks)if(inF(m)&&!areaOff.has(m.type)){const a=by.get(m.type);if(a)a.push(m);else by.set(m.type,[m]);}return AREA_CAT.flatMap(([t])=>by.get(t)||[]);}
 function go(m){smallIdx=smallMarks.indexOf(m);smallHl=true;if(areaOff.has(m.type))eye(m.type);openT.add(m.type);const v=st.view;v.s=Math.max(v.s,20);v.ox=W/2-m.p[0]*v.s;v.oy=H/2+m.p[1]*v.s;updSmallBar();schedule();sig={};fresh();const x=$('ckL').querySelector('.it.on');if(x)x.scrollIntoView({block:'nearest'});}

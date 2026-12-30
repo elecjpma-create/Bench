@@ -30,7 +30,7 @@ const CMDS=[
   ['osnap','鎖點設定','OSNAP','OS',()=>{openSnap(true);},1],['options','設定','OPTIONS','OP',click('tSet'),1],
   ['ortho','正交','ORTHO','',()=>tgOrtho(),1],['snap','鎖點開關','SNAPMODE','',()=>tgSnap(),1],['grid','方格線','GRID','',()=>{gridCycle();ui();},1],['lock','鎖定底圖','LOCKBASE','',()=>{lockBaseToggle();ui();},1],
   ['open','開檔','OPEN','',()=>$('cadFile').click()],['save','存成檔案','QSAVE SAVE','',()=>saveFile()],['saveas','另存檔案','SAVEAS','',()=>saveFile(true)],['dxf','匯出 DXF','DXFOUT EXPORT','EXP',click('expSave')],['new','空白圖','NEW QNEW','',click('newBlank')],['file','檔案','FILE','',click('tFile')],
-  ['rchk',null,'AREACHECK','RCHK'],['tick',null,'TICK',''],['addr',null,'ADDR',''],['rname',null,'ROADNAME','RN'],['chkset',null,'CHKSET',''],
+  ['rchk',null,'AREACHECK','RCHK'],['tick',null,'TICK',''],['qdone',null,'SHEETDONE','SD'],['addr',null,'ADDR',''],['rname',null,'ROADNAME','RN'],['chkset',null,'CHKSET',''],
   ['dyn','動態輸入','DYNMODE','',()=>tgDyn(),1],['csize','游標大小','CURSORSIZE','',()=>askCur(),1],
   ['regen','重畫','REGEN REDRAW','RE',()=>{invalidate();},1],['alias','指令縮寫','ALIASEDIT HELP','',()=>openAlias(),1],
 ].map(([id,z,full,al,f,t])=>({id,z:z||TABI[id].n,full:full.split(' '),def:al?al.split(' '):[],f,t:!!t}));
@@ -53,10 +53,10 @@ function tip(b,c){b.onmouseenter=()=>{TIP.innerHTML='';TIP.append(c.z);const k=m
   mk('i','','',T);bt('開檔（Ctrl+O）',()=>runC(byId.open),'file');bt('存成 DXF 檔（Ctrl+S）',()=>runC(byId.save),'save');bt('復原（Ctrl+Z）',()=>runC(byId.undo),'undo');bt('重做（Ctrl+Y）',()=>runC(byId.redo),'redo');bt('全圖（滾輪鍵點兩下）',()=>{zPush();zoomFit();},'fit');bt('搜尋（Ctrl+F）',()=>runC(byId.find),'find');
   mk('span','pcF','',T);
   // 勾選確認、門牌是開關，也放左邊（使用者 2026-12-29）
-  for(const[k,n,items]of[...TABS.filter(t=>REP_TABS.includes(t[0])),['chk','檢查',[['tick'],['addr'],['rname']]]]){const p=mk('p','','',L);p.textContent=n;const g=mk('div','','',L);for(const[id]of items){const b=mk('button','','',g),c=byId[id];b.dataset.id=id;b.innerHTML=svg(id);tip(b,c);b.onclick=()=>{b.blur();runC(c,true);};}}
+  for(const[k,n,items]of[...TABS.filter(t=>REP_TABS.includes(t[0])),['chk','檢查',[['tick'],['qdone'],['addr'],['rname']]]]){const p=mk('p','','',L);p.textContent=n;const g=mk('div','','',L);for(const[id]of items){const b=mk('button','','',g),c=byId[id];b.dataset.id=id;b.innerHTML=svg(id);tip(b,c);b.onclick=()=>{b.blur();runC(c,true);};}}
   if(LS.get('cadpyard.pcNoTools',false))D.body.classList.add('notools');}
 S.innerHTML='<span id="pcXY"></span><button id="pcMd" title="點一下結束"></button><span class="sp"></span><span class="grp"><button data-f="snap">F3 鎖點</button><button id="pcNb" title="選要用哪幾個鎖點">▴</button></span><button data-f="ortho">F8 正交</button><button data-f="grid"></button><button data-f="lock">F4 鎖底圖</button><button data-f="dyn" title="游標旁邊的長度、角度">F12 動態</button><button id="pcLy" title="目前圖層（點一下換）"></button>';
-S.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{b.blur();byId[b.dataset.f].f();ui();});$('pcMd').onclick=()=>{$('pcMd').blur();if(mkBoxArm)mkBoxSet(false);else if(tickOn)$('tickBtn').click();ui();};$('pcLy').onclick=()=>{$('pcLy').blur();runC(byId.layer);};
+S.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{b.blur();byId[b.dataset.f].f();ui();});$('pcMd').onclick=()=>{$('pcMd').blur();if(qPick)qEnd();else if(mkBoxArm)mkBoxSet(false);else if(tickOn)$('tickBtn').click();ui();};$('pcLy').onclick=()=>{$('pcLy').blur();runC(byId.layer);};
 S.querySelector('.grp').oncontextmenu=e=>{e.preventDefault();openSnap();};
 /* 鎖點小視窗：勾了馬上生效，開著可以繼續畫；再按一次箭頭、✕ 或 Esc 收起來 */
 const N=mk('div','pcN','pc');N.innerHTML='<div class="hd">鎖點<button title="收起來">✕</button></div><div id="pcNl"></div><div class="ft"><button>常用</button><button>全選</button><button>全不選</button></div>';
@@ -92,7 +92,7 @@ function prompt1(){let t='';opts=getOpts();
   else t=hint;
   const sig=t+'|'+opts.map(o=>o.k+o.t+o.on).join()+(hintBtn&&!cmd?hintBtn.t:'');if(sig!==prSig){prSig=sig;Pr.textContent=t||'輸入指令';if(opts.length){Pr.append('　[');opts.forEach((o,i)=>{if(i)Pr.append('／');const b=mk('button','',o.on?'on':'',Pr);b.textContent=`${o.t}(${o.k})`;b.onclick=()=>{b.blur();runOpt(o);};});Pr.append(']');}
     if(!cmd&&!ask&&hintBtn){Pr.append('　');const b=mk('button','','',Pr),f=hintBtn.f;b.textContent=hintBtn.t;b.onclick=()=>{b.blur();f();};}}
-  const md=mkBoxArm&&smallMarks?'框選確認中　✕':tickOn?'勾選確認中　✕':'',mb=$('pcMd');if(mb&&mb.textContent!==md){mb.textContent=md;mb.style.display=md?'block':'none';}
+  const md=qPick?'分幅完成中　✕':mkBoxArm&&smallMarks?'框選確認中　✕':tickOn?'勾選確認中　✕':'',mb=$('pcMd');if(mb&&mb.textContent!==md){mb.textContent=md;mb.style.display=md?'block':'none';}
   drawIn();}
 function drawIn(){In.innerHTML='';const s=mk('span','','',In);s.textContent=(cmd?nameOf(cmd):'指令')+'：';In.append(buf);mk('u','','',In);}
 const nameOf=c=>{const m={leader:'ldr',marea:'area',mlen:'len',copyclip:'cclip'}[c.name]||c.name;return(byId[m]||{}).z||({geo:'取點',grip:'夾點',textalign:'取方向',pin:'經緯度'})[c.name]||'指令';};
@@ -227,9 +227,10 @@ function enter(){const s=buf.trim(),q=s.toUpperCase();if(s){past.push(s);pi=past
   const c=sug[si]?sug[si][0]:pick;clr();runC(c);}
 function esc(){M.style.display='none';if(buf||live||tabbed){clrF();kp.unlockAll();clr();if(cmd&&mw)track(mw);prompt1();return;}
   if(ask){const f=ask.esc;ask=null;boxNow=null;if(f){f();after();}prompt1();schedule();return;}if(win){win=null;boxNow=null;schedule();return;}
+  if(!cmd&&__lyPanel.on&&!__lyPanel.pin){__lyPanel.close();return;}
   if(!cmd&&N.style.display==='block'){openSnap(false);return;}if(!cmd&&histOn){tgHist();return;}
   if(cmd){const n=nameOf(cmd);if(keepDraw())log(`${n}：已畫的留著`);else{cancelCmd();log(`取消　${n}`);}after();return;}
-  if(mkBoxArm){mkBoxSet(false);ui();return;}hideGripMenu();if(smallHl)smallHl=false;selSet.clear();selE=null;hint='';hintBtn=null;updSelBar();ui();schedule();}
+  if(qPick){if(qSel){qSel=null;qBar();schedule();}else qEnd();ui();return;}if(mkBoxArm){mkBoxSet(false);ui();return;}hideGripMenu();if(smallHl)smallHl=false;selSet.clear();selE=null;hint='';hintBtn=null;updSelBar();ui();schedule();}
 
 /* ---------- 鍵盤 ---------- */
 const tgSnap=()=>{st.snap=!st.snap;saveSettings();updateUI();log('鎖點：'+(st.snap?'開':'關'));if(mw)track(mw);},tgOrtho=()=>{st.ortho=!st.ortho;saveSettings();updateUI();log('正交：'+(st.ortho?'開':'關'));if(mw)track(mw);};
@@ -278,7 +279,7 @@ function cfmClick(sp){if(mkBoxArm&&smallMarks&&smallMode==='area'){let b=null,bd
   if(pickEnt(toW(sp),ownOnly)){const M0=smallMarks;try{smallMarks=null;onTap(sp);}finally{smallMarks=M0;}return;}// 自己畫的：點一下就選到（同事 2026-12-29：勾選確認開著，畫完線要點兩下才點得到）
   win=sp;boxNow=null;}
 function idleClick(sp){const near0=smallMarks&&smallVis().some(m=>markD(m,sp)<Infinity);
-  if(near0||efPick||sheetPick||fillMode||tickOn){onTap(sp);return true;}
+  if(near0||efPick||sheetPick||qPick||fillMode||tickOn){onTap(sp);return true;}
   const M0=smallMarks,h=pickEnt(toW(sp),st.lockBase?ownOnly:null);if(h){try{smallMarks=null;onTap(sp);}finally{smallMarks=M0;}return true;}
   if(parkTap(sp)||wcTap(sp)||addrTap(sp))return true;return false;}
 function down(e){const sp=evPt(e);ms=sp;mw=toW(sp);
@@ -288,7 +289,7 @@ function down(e){const sp=evPt(e);ms=sp;mw=toW(sp);
   if(ask){if(ask.pick)ask.pick(sp);prompt1();schedule();return true;}
   if(cmd&&(cmd.kind==='pen'||cmd.live&&!cmd.geo))return false;
   hideGripMenu();try{cv.setPointerCapture(e.pointerId);}catch(_){}
-  if(!cmd&&(efPick||sheetPick||fillMode)){win=null;boxNow=null;tap=sp;return true;}// 選圖幅、填色：就是點一下，手滑一點也算
+  if(!cmd&&(efPick||sheetPick||qPick||fillMode)){win=null;boxNow=null;tap=sp;return true;}// 選圖幅、填色：就是點一下，手滑一點也算
   if(win){const a=win;win=null;boxNow=null;if(cfm()&&dist(a,sp)<5){const M0=smallMarks;try{smallMarks=null;onTap(sp);}finally{smallMarks=M0;}ui();return true;}/* 確認模式裡同一個地方點兩下＝選那條線看圖層 */boxEnd(a,sp);return true;}
   if(!cmd&&dblP&&performance.now()-dblT<350&&dist(dblP,sp)<5&&selE&&!selE.imp&&selE.t==='text'){dblP=null;openTextEdit(selE);return true;}// 文字點兩下＝編輯（要比夾點、再點一次取消先判斷）
   if(!cmd){const gr=hitGrip(sp);if(gr){user=true;try{startCmd(gripCmd(selE,gr));}finally{user=false;}after();return true;}box={a:sp};return true;}
@@ -326,7 +327,7 @@ function dyn(){const on=dynOn&&!!ms&&!!cmd&&!ask&&fieldOK()&&(kp.mode!=='xy'||ta
 
 /* ---------- 接 app.js 的畫面更新 ---------- */
 function ui(){D.body.classList.toggle('hassel',!cmd&&!!(selSet.size||selE));D.body.classList.toggle('wbg',st.bg==='white');
-  const t=toolId();L.querySelectorAll('button').forEach(b=>{const i=b.dataset.id;b.classList.toggle('on',i===t||i==='tick'&&tickOn||i==='addr'&&addrShow&&!!addrMeta.size||i==='rname'&&roadShow&&!!addrMeta.size);});
+  const t=toolId();L.querySelectorAll('button').forEach(b=>{const i=b.dataset.id;b.classList.toggle('on',i===t||i==='tick'&&tickOn||i==='qdone'&&qPick||i==='addr'&&addrShow&&!!addrMeta.size||i==='rname'&&roadShow&&!!addrMeta.size);});
   const on={dyn:dynOn,snap:st.snap,ortho:st.ortho,grid:!!st.gridMode,lock:!!st.lockBase};S.querySelectorAll('[data-f]').forEach(b=>b.classList.toggle('on',!!on[b.dataset.f]));S.querySelector('[data-f=grid]').textContent='F7 '+({100:'方格線',q:'分幅線'}[st.gridMode]||'方格線');
   const ly=st.layers.find(l=>l.name===st.cur);$('pcLy').textContent=st.cur;$('pcLy').style.setProperty('--lc',ly?aciHex(ly.ci):'#fff');
   const n=blankName||impName||'';$('pcF').textContent=n;D.title=(n?n+'　':'')+'Cadpyard 電腦版';prompt1();if(ms&&X.style.display==='block')hair();for(const f of onUi)f();}

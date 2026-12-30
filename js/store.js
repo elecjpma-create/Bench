@@ -8,10 +8,10 @@
    4. 舊的 localStorage 資料只複製、不刪：legacy 存一份原始字串，讀回來逐字比對才算搬好。
       只有設定存不下（5MB 滿了）時，才會刪掉「已經再比對過一次」的舊資料騰空間。
    5. 用獨立的資料庫，不動原本的「simplecad」（shx、最近的檔案）：退回舊版網頁程式時它照樣開得起來。
-   鑰匙：draw:圖、tick:圖、ok:檔名、clip。值一律是 JSON 字串。 */
+   鑰匙：draw:圖、tick:圖、ok:檔名、qd:圖（分幅完成）、clip。值一律是 JSON 字串。 */
 const DS=(()=>{
   const NAME='cadpyard-data',FLAG='cadpyard.idb',JR='cadpyard.jr',BAK_MAX=8,TIMEOUT=15000;
-  const LSMAP=[['simplecad.draw:','draw:'],['simplecad.tick:','tick:'],['markOk:','ok:']];
+  const LSMAP=[['simplecad.draw:','draw:'],['simplecad.tick:','tick:'],['markOk:','ok:'],['simplecad.qd:','qd:']];
   const toKey=l=>{if(l==='simplecad.clip')return'clip';for(const[a,b]of LSMAP)if(l.startsWith(a))return b+l.slice(a.length);return null;};
   const toLs=k=>{if(k==='clip')return'simplecad.clip';for(const[a,b]of LSMAP)if(k.startsWith(b))return a+k.slice(b.length);return null;};
   let db=null,mode='init';// init 還沒好／idb 正常／ls 沒搬成、照舊用 localStorage／dead 資料在 IndexedDB 但打不開（一律不准寫）
@@ -23,7 +23,7 @@ const DS=(()=>{
   let pumping=null,retryT=0,lastSave=0;
   const api={onAlarm:()=>{}};
   const alarm=(id,msg)=>{if(msg==null){if(!alarms.delete(id))return;}else{if(alarms.get(id)===msg)return;alarms.set(id,msg);}try{api.onAlarm(alarms);}catch(_){}};
-  const what=k=>k.startsWith('draw:')?'你畫的東西':k.startsWith('tick:')?'勾選確認':k.startsWith('ok:')?'區域檢查的確認':'剪貼簿';
+  const what=k=>k.startsWith('draw:')?'你畫的東西':k.startsWith('tick:')?'勾選確認':k.startsWith('ok:')?'區域檢查的確認':k.startsWith('qd:')?'分幅完成':'剪貼簿';
   const errTxt=e=>{const n=e&&(e.name||'');return n==='QuotaExceededError'?'手機空間不夠':(e&&(e.message||n))||'不明原因';};
   /** 幾個物件；讀不出來＝null。備份的 n 一律現算，不能抄記錄裡的（壞掉的內容會被當成可以還原） */
   const count=v=>{try{const a=JSON.parse(v);return Array.isArray(a)?a.length:a&&typeof a==='object'?1:null;}catch(_){return null;}};
