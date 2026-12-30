@@ -1,18 +1,13 @@
 'use strict';
-/* 電腦版右側欄（2026-12-29）：性質、檢查兩頁（圖層 2026-12-30 改成浮在圖上的面板，layers.js，標籤一樣在右緣），右緣直排的標籤切換，再點一次收起來；左緣可以拖寬。
-   檢查頁讀 smallMarks。 */
+/* 電腦版右緣的面板：性質、圖層、檢查。2026-12-30 起都浮在圖上（float.js），以前是佔位置的右側欄。檢查頁讀 smallMarks。
+   性質、檢查用指令叫出來就先釘住（要一邊點圖一邊看）；滑鼠滑出來的不釘。 */
 (()=>{
-const{mk,LS,log,byId,ui}=window.__pc,D=document;
-const S0=Object.assign({tab:'pr',open:true,w:300},LS.get('cadpyard.pcSide',{})),save=()=>LS.set('cadpyard.pcSide',S0);
-const P=mk('div','pcR','pc'),G=mk('div','pcRg','',P),B=mk('div','pcRb','',P),K=mk('div','pcRk','pc');
-if(S0.tab==='ly')S0.tab='pr';// 以前停在圖層頁的
-const PG={pr:mk('div','sdPr','pg',B),chk:mk('div','sdChk','pg',B)},TB={};
-for(const[k,n]of[['pr','性質'],['ly','圖層'],['chk','檢查']]){const b=TB[k]=mk('button','','',K);b.textContent=n;if(k==='ly'){__lyPanel.init(b);continue;}b.onclick=()=>{b.blur();if(S0.open&&S0.tab===k)S0.open=false;else{S0.tab=k;S0.open=true;}lay();};}
-function lay(){D.documentElement.style.setProperty('--pcR',28+(S0.open?S0.w:0)+'px');P.style.display=S0.open?'block':'none';for(const k in PG){PG[k].style.display=k===S0.tab?'block':'none';TB[k].classList.toggle('on',S0.open&&k===S0.tab);}
-  D.body.classList.toggle('sidechk',S0.open&&S0.tab==='chk');save();sig={};fresh();}
-function show(k){if(k==='ly'){__lyPanel.show();return;}if(!S0.open||S0.tab!==k){S0.tab=k;S0.open=true;lay();}else{sig={};fresh();}}
-G.onpointerdown=e=>{e.preventDefault();G.setPointerCapture(e.pointerId);const x0=e.clientX,w0=S0.w;G.onpointermove=v=>{S0.w=Math.max(230,Math.min(620,innerWidth-500,w0+x0-v.clientX));D.documentElement.style.setProperty('--pcR',28+S0.w+'px');};G.onpointerup=()=>{G.onpointermove=G.onpointerup=null;save();};};
-/* 原本會跳中央視窗的，改開側欄 */
+const{mk,LS,log,byId,ui}=window.__pc,D=document,K=mk('div','pcRk','pc');
+const FL={pr:__fly.make({key:'cadpyard.pcPr',id:'sdPr',title:'性質',w:300,min:230,autoPin:true,open:()=>{sig={};fresh();}}),ly:__lyPanel,
+  chk:__fly.make({key:'cadpyard.pcChk',id:'sdChk',title:'區域檢查',w:330,min:260,autoPin:true,open:()=>{sig={};fresh();},state:on=>D.body.classList.toggle('sidechk',on)})};
+const PG={pr:FL.pr.C,chk:FL.chk.C};
+const show=k=>FL[k].show();
+/* 原本會跳中央視窗的，改開面板 */
 const open0=openSheet;openSheet=function(id){if(id==='layerSheet')show('ly');else if(id==='areaSheet')show('chk');else open0(id);};
 
 let sig={};
@@ -69,10 +64,10 @@ function fillPr(){const E=sel(),A=PG.pr;A.innerHTML='';const T=mk('h4','','',A);
   const Ar=E.filter(e=>e.t==='circle'||e.t==='pline'&&e.closed);if(Ar.length)row(`面積（${Ar.length} 個封閉的）`,areaTxt(Ar.reduce((a,e)=>a+(e.t==='circle'?Math.PI*e.r*e.r:polyArea(e.pts)),0)));
   const Tx=E.filter(e=>!e.imp&&(e.t==='text'||e.t==='dim'));if(Tx.length){const h=same(Tx,e=>+(+e.h).toFixed(4));row('字高',h===undefined?'（不同）':String(h),{pos:1,set:v=>edit(Tx,x=>{if(x.t==='text')txH(x,v);else x.h=v;})});}}
 /** 性質頁正在看的頂點，圖上畫一個圈 */
-const sel0=drawLoc;drawLoc=function(){sel0();if(cmd||!S0.open||S0.tab!=='pr'||selSet.size>1)return;const e=sel()[0];if(!e||e.t!=='pline'||viE!==e)return;const v=plVerts(e)[vi];if(!v)return;const q=toS(v);ctx.save();ctx.strokeStyle='#ffd24a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(q[0],q[1],8,0,TAU);ctx.stroke();ctx.restore();};
+const sel0=drawLoc;drawLoc=function(){sel0();if(cmd||!FL.pr.on||selSet.size>1)return;const e=sel()[0];if(!e||e.t!=='pline'||viE!==e)return;const v=plVerts(e)[vi];if(!v)return;const q=toS(v);ctx.save();ctx.strokeStyle='#ffd24a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(q[0],q[1],8,0,TAU);ctx.stroke();ctx.restore();};
 
 /* ---------- 檢查頁 ---------- */
-const A=PG.chk;A.innerHTML='<h4>區域檢查<span id="ckN"></span></h4><div id="ckT"><button id="ckRun"></button><button id="ckBox" title="點到圈＝單獨確認；點空白處拉矩形，按住拖＝套索。再按一次結束">框選確認</button><button id="ckFill" title="點一個區域上色">填色</button><button id="ckClr">清除</button></div><div id="ckF"><select id="ckFr" title="只列這一幅"></select><label><input type="checkbox" id="ckTodo">只列沒確認的</label></div><div id="ckM"></div><div id="ckL"></div>';
+const A=PG.chk;FL.chk.N.id='ckN';A.innerHTML='<div id="ckT"><button id="ckRun"></button><button id="ckBox" title="點到圈＝單獨確認；點空白處拉矩形，按住拖＝套索。再按一次結束">框選確認</button><button id="ckFill" title="點一個區域上色">填色</button><button id="ckClr">清除</button></div><div id="ckF"><select id="ckFr" title="只列這一幅"></select><label><input type="checkbox" id="ckTodo">只列沒確認的</label></div><div id="ckM"></div><div id="ckL"></div>';
 let fr='',todo=LS.get('cadpyard.pcTodo',false),openT=new Set(),more={},frOf=new Map(),frSrc=null;$('ckTodo').checked=todo;
 const area=()=>smallMarks&&smallMode==='area';
 function frames(){if(frSrc===smallMarks)return;frSrc=smallMarks;frOf=new Map();const F=(()=>{try{return sheetFrames();}catch(_){return[];}})();for(const m of smallMarks){const f=F.find(f=>m.p[0]>=f.b[0]&&m.p[0]<f.b[2]&&m.p[1]>=f.b[1]&&m.p[1]<f.b[3])||F.find(f=>m.p[0]>=f.b[0]-.5&&m.p[0]<=f.b[2]+.5&&m.p[1]>=f.b[1]-.5&&m.p[1]<=f.b[3]+.5);frOf.set(m,f?f.id:'');}
@@ -80,14 +75,14 @@ function frames(){if(frSrc===smallMarks)return;frSrc=smallMarks;frOf=new Map();c
 const inF=m=>!m.qd&&!newHid(m)&&!hidLy.has(m.l)&&(!fr||frOf.get(m)===fr)&&(!todo||!m.ok||m===smallMarks[smallIdx]);
 /** ◀▶ 的順序跟清單一樣：分類、再照原本的順序；關掉的分類跳過 */
 function order(){const by=new Map();for(const m of smallMarks)if(inF(m)&&!areaOff.has(m.type)){const a=by.get(m.type);if(a)a.push(m);else by.set(m.type,[m]);}return AREA_CAT.flatMap(([t])=>by.get(t)||[]);}
-function go(m){smallIdx=smallMarks.indexOf(m);smallHl=true;if(areaOff.has(m.type))eye(m.type);openT.add(m.type);const v=st.view;v.s=Math.max(v.s,20);v.ox=W/2-m.p[0]*v.s;v.oy=H/2+m.p[1]*v.s;updSmallBar();schedule();sig={};fresh();const x=$('ckL').querySelector('.it.on');if(x)x.scrollIntoView({block:'nearest'});}
+function go(m){smallIdx=smallMarks.indexOf(m);smallHl=true;if(areaOff.has(m.type))eye(m.type);openT.add(m.type);const v=st.view;v.s=Math.max(v.s,20);v.ox=__fly.visW()/2-m.p[0]*v.s;v.oy=H/2+m.p[1]*v.s;updSmallBar();schedule();sig={};fresh();const x=$('ckL').querySelector('.it.on');if(x)x.scrollIntoView({block:'nearest'});}
 function step(d){if(!area())return;const L=order();if(!L.length){log(todo?'這個範圍都確認過了':'清單是空的');return;}const c=smallMarks[smallIdx],i=L.indexOf(c);go(L[i<0?(d>0?0:L.length-1):(i+d+L.length)%L.length]);}
 /** 確認目前這筆，跳到下一筆 */
 function okNext(){if(!area())return;const c=smallMarks[smallIdx];if(!c||!inF(c)){step(1);return;}const L=order(),i=L.indexOf(c),nx=L.slice(i+1).concat(L.slice(0,Math.max(0,i))).find(m=>!m.ok);if(!c.ok)okToggle();if(nx)go(nx);else{sig={};fresh();log('都確認過了');}}
 function eye(t){if(areaOff.has(t))areaOff.delete(t);else areaOff.add(t);LS.set('areaOff',[...areaOff]);if(smallMarks[smallIdx]&&areaOff.has(smallMarks[smallIdx].type))smallIdx=-1;updSmallBar();schedule();sig={};fresh();}
 $('ckRun').onclick=()=>{$('ckRun').blur();if(area())smallMarks=null;$('lyArea').click();};$('ckClr').onclick=()=>{smallMarks=null;updSmallBar();ui();schedule();};
 $('ckBox').onclick=()=>{$('ckBox').blur();if(cmd)endCmd();$('smBox').click();sig={};fresh();};$('ckFill').onclick=()=>{$('ckFill').blur();$('smFill').click();sig={};fresh();};
-$('ckFr').onchange=()=>{fr=$('ckFr').value;$('ckFr').blur();sig={};fresh();if(fr){const f=sheetFrames().find(f=>f.id===fr);if(f){const b=f.b,k=clampS(Math.min(W/(b[2]-b[0]),H/(b[3]-b[1]))*.95);st.view={s:k,ox:W/2-(b[0]+b[2])/2*k,oy:H/2+(b[1]+b[3])/2*k};schedule();}}};
+$('ckFr').onchange=()=>{fr=$('ckFr').value;$('ckFr').blur();sig={};fresh();if(fr){const f=sheetFrames().find(f=>f.id===fr);if(f){const b=f.b,vw=__fly.visW(),k=clampS(Math.min(vw/(b[2]-b[0]),H/(b[3]-b[1]))*.95);st.view={s:k,ox:vw/2-(b[0]+b[2])/2*k,oy:H/2+(b[1]+b[3])/2*k};schedule();}}};
 $('ckTodo').onchange=()=>{todo=$('ckTodo').checked;$('ckTodo').blur();LS.set('cadpyard.pcTodo',todo);sig={};fresh();};
 function fillChk(){const on=area();$('ckRun').textContent=on?'重跑':'開始檢查';for(const i of['ckBox','ckFill','ckClr','ckF'])$(i).style.display=on?'':'none';$('ckBox').classList.toggle('on',mkBoxArm);$('ckFill').classList.toggle('on',fillMode);
   const L=$('ckL'),M=$('ckM');L.innerHTML='';M.innerHTML='';$('ckN').textContent='';if(!on){M.textContent=imp.length?'還沒檢查':'先開一張圖';return;}
@@ -105,11 +100,12 @@ function fillChk(){const on=area();$('ckRun').textContent=on?'重跑':'開始檢
 addEventListener('keydown',e=>{if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||D.querySelector('.sheet.show')||!area()||e.ctrlKey||e.altKey)return;const f={PageDown:()=>step(1),PageUp:()=>step(-1),End:okNext}[e.key];if(!f)return;e.preventDefault();e.stopImmediatePropagation();f();},true);
 
 /* ---------- 更新：內容有變才重畫；正在打字的不動 ---------- */
-function fresh(){if(!S0.open)return;const a=D.activeElement;if(a&&P.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox')return;let s;
-  if(S0.tab==='pr'){const E=sel();s='p'+E.length+'|'+st.cur+'|'+st.layers.map(l=>l.name+l.ci+l.lt).join()+'|'+st.ents.length+impName+blankName+imp.length+'|'+(E.length<=60?JSON.stringify(E.map(e=>e.imp?[e.nid,e.t,e.g,e.a,e.p,e.o,e.pts&&e.pts[0]]:e)):st.ents.length+selCount());if(sig.p===s)return;sig.p=s;fillPr();}
-  else if(S0.tab==='chk'){let k=0;if(area())for(const m of smallMarks)if(m.ok)k++;s=[area()&&smallMarks.length,k,smallIdx,areaOff.size,fr,todo,mkBoxArm,fillMode,hidLy.size,st.newOnly,impName,imp.length].join('|');if(sig.c===s&&(!area()||frSrc===smallMarks))return;sig.c=s;const y=$('ckL').scrollTop;fillChk();$('ckL').scrollTop=y;}}
+function fresh(){const a=D.activeElement,typ=p=>a&&p.F.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox';let s;
+  if(FL.pr.on&&!typ(FL.pr)){const E=sel();s='p'+E.length+'|'+st.cur+'|'+st.layers.map(l=>l.name+l.ci+l.lt).join()+'|'+st.ents.length+impName+blankName+imp.length+'|'+(E.length<=60?JSON.stringify(E.map(e=>e.imp?[e.nid,e.t,e.g,e.a,e.p,e.o,e.pts&&e.pts[0]]:e)):st.ents.length+selCount());if(sig.p!==s){sig.p=s;fillPr();}}
+  if(FL.chk.on&&!typ(FL.chk)){let k=0;if(area())for(const m of smallMarks)if(m.ok)k++;s=[area()&&smallMarks.length,k,smallIdx,areaOff.size,fr,todo,mkBoxArm,fillMode,hidLy.size,st.newOnly,impName,imp.length].join('|');if(sig.c===s&&(!area()||frSrc===smallMarks))return;sig.c=s;const y=$('ckL').scrollTop;fillChk();$('ckL').scrollTop=y;}}
 window.__pc.onUi.push(fresh);const sb0=updSmallBar;updSmallBar=function(){sb0();fresh();};
 byId.rchk.f=()=>{if(area())show('chk');else $('lyArea').click();};byId.prop.f=()=>show('pr');
-window.__side={show,step,okNext,get state(){return S0;},order};
-lay();resize();
+window.__side={show,step,okNext,FL,order};
+for(const[k,n]of[['pr','性質'],['ly','圖層'],['chk','檢查']]){const b=mk('button','','',K);b.textContent=n;FL[k].init(b);}
+resize();
 })();

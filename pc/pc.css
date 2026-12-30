@@ -1,16 +1,16 @@
 /* 電腦版版面（2026-12-29）：蓋在手機版 index.html 上，只有 /pc/ 載入 */
 /* 指令列高度＝55＋18×紀錄行數，pc.js 照這個算，紀錄才不會切到半行 */
-:root{--pcL:78px;--pcT:36px;--pcC:73px;--pcS:27px}
+:root{--pcL:78px;--pcT:36px;--pcC:73px;--pcS:27px;--pcR:28px}
 body.notools{--pcL:0px}
 #app{left:var(--pcL)!important;top:var(--pcT);right:var(--pcR,0px)!important;bottom:calc(var(--pcC) + var(--pcS))!important;padding:0!important}
 #bottom,#topbar{display:none!important}
 #c{cursor:none}body.busy0 #c{cursor:default}
 body:not(.hassel) #selBar{display:none!important}
-#selBar{top:8px;left:auto!important;right:8px;width:auto}#selBar button{flex:none!important;padding:0 12px!important}
+#selBar{top:8px;left:auto!important;right:calc(8px + var(--pcV,0px));width:auto}#selBar button{flex:none!important;padding:0 12px!important}
 #selBox,#selLasso,#selLock,#selRep{display:none!important}
 #smallBar{left:8px;right:auto;width:460px;top:8px!important}
 #penbar,#penW{top:8px}
-#updBar{top:auto;right:calc(var(--pcR,0px) + 12px);bottom:calc(var(--pcC) + var(--pcS) + 12px)}#updBar button{min-height:28px;cursor:pointer}#updBar .x{min-width:28px}
+#updBar{top:auto;z-index:20;right:calc(var(--pcR,0px) + var(--pcV,0px) + 12px);bottom:calc(var(--pcC) + var(--pcS) + 12px)}#updBar button{min-height:28px;cursor:pointer}#updBar .x{min-width:28px}
 #qBar{top:8px;left:8px;right:auto;max-width:min(560px,calc(100% - 16px))}#qBar .t{flex:0 1 auto}#qBar button{min-height:30px;cursor:pointer}
 #toast,body.qpick #toast{left:38%;top:auto;bottom:calc(var(--pcC) + var(--pcS) + 14px)}
 .sheet{align-items:center}.sh{border-radius:12px;max-width:600px;box-shadow:0 12px 40px #000a}
@@ -67,23 +67,21 @@ body.wbg #pcX>i{background:#333}body.wbg #pcXb{border-color:#222}
 /* 右側欄 */
 #pcRk{right:0;top:var(--pcT);bottom:calc(var(--pcC) + var(--pcS));width:28px;border-left:1px solid #353b44;display:flex;flex-direction:column;gap:2px;padding-top:4px}
 #pcRk button{writing-mode:vertical-rl;letter-spacing:4px;padding:12px 0 8px;width:27px;border-radius:5px 0 0 5px;color:#aab3bf}#pcRk button:hover{background:#343b45}#pcRk button.on{background:#2c7386;color:#fff}
-#pcR{right:28px;top:var(--pcT);bottom:calc(var(--pcC) + var(--pcS));width:calc(var(--pcR,0px) - 28px);border-left:1px solid #353b44}
-#pcRg{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:2}#pcRg:hover{background:#4fb3c866}
-#pcRb{height:100%}#pcRb .pg{height:100%;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#4a525d transparent;padding:0 10px 12px;user-select:auto}
-#pcRb h4{margin:0 -10px;padding:9px 12px;font-size:14px;font-weight:600;border-bottom:1px solid #353b44;display:flex}#pcRb h4 span{margin-left:auto;font-weight:400;font-size:12px;color:#9aa4b0}
-#pcRb h5{margin:12px 0 4px;font-size:12px;font-weight:600;color:#7fc4d4}#pcRb .nt{margin:6px 0;color:#8f99a6;font-size:12px}
+#sdPr{padding:0 10px 12px!important;user-select:auto}
+#sdPr h4{margin:0 -10px;padding:9px 12px;font-size:14px;font-weight:600;border-bottom:1px solid #353b44;display:flex}#sdPr h4 span{margin-left:auto;font-weight:400;font-size:12px;color:#9aa4b0}
+#sdPr h5{margin:12px 0 4px;font-size:12px;font-weight:600;color:#7fc4d4}#sdPr .nt,#sdChk .nt{margin:6px 0;color:#8f99a6;font-size:12px}
 #sdPr .pr{display:grid;grid-template-columns:minmax(74px,40%) 1fr;gap:8px;align-items:center;min-height:27px}#sdPr .pr.tall{align-items:start}#sdPr label{color:#9aa4b0;font-size:12.5px;line-height:1.25}
 #sdPr .pr>span:not(.col):not(.nav){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums;padding:0 7px}
 #sdPr input:not([type=checkbox]),#sdPr select,#sdPr textarea,#lyFilt,#ckF select{width:100%;min-width:0;height:24px;padding:0 6px;font-size:13px;border:1px solid #3d444f;border-radius:4px;background:#14171b;color:#e9edf2;font-variant-numeric:tabular-nums}
 #sdPr textarea{height:auto;padding:4px 6px;resize:vertical;font-family:inherit}#sdPr input:focus,#sdPr textarea:focus,#lyFilt:focus{outline:2px solid #4fb3c8;border-color:transparent}#sdPr input[type=checkbox]{justify-self:start;margin-left:7px}
 #sdPr .col,#sdPr .nav{display:flex;align-items:center;gap:7px;min-width:0}#sdPr .sw{width:22px;height:18px;border-radius:4px;border:1px solid #ffffff55;padding:0;flex:none}#sdPr .lnk{color:#5fd0ea;padding:0 2px;font-size:12px;margin-left:auto}#sdPr .nav button{background:#2b3038;border-radius:4px;padding:1px 9px}
-/* 圖層面板：浮在圖上，從右緣滑出來 */
-#pcLyF{right:28px;top:var(--pcT);bottom:calc(var(--pcC) + var(--pcS));z-index:13;border-left:1px solid #4b5563;box-shadow:-10px 0 28px #000a;display:flex;flex-direction:column;visibility:hidden;transform:translateX(30px);opacity:0;transition:transform .12s,opacity .12s,visibility 0s .12s}
-#pcLyF.show{visibility:visible;transform:none;opacity:1;transition:transform .12s,opacity .12s}
-#pcLyG{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:2}#pcLyG:hover{background:#4fb3c866}
-#pcLyH{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-bottom:1px solid #353b44;flex:none}#pcLyH b{font-size:14px;color:#fff}#pcLyH span{color:#9aa4b0;font-size:12px;flex:1}
-#pcLyH button{width:26px;height:26px;border-radius:5px;display:flex;align-items:center;justify-content:center;padding:0}#pcLyH button:hover{background:#343b45}#pcLyH #lyPin.on{background:#2c7386;color:#fff}#pcRk button.pin{box-shadow:inset 3px 0 #ffcf4a}
-#sdLy{flex:1 1 0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#4a525d transparent;padding:0 12px 12px;user-select:none}
+/* 浮動面板：從右緣滑出來，蓋在圖上 */
+.fly{right:28px;top:var(--pcT);bottom:calc(var(--pcC) + var(--pcS));z-index:14;border-left:1px solid #4b5563;box-shadow:-10px 0 28px #000a;display:flex;flex-direction:column;visibility:hidden;transform:translateX(30px);opacity:0;pointer-events:none;transition:transform .12s,opacity .12s,visibility 0s .12s;max-width:calc(100vw - 160px)}
+.fly.show{visibility:visible;pointer-events:auto;transform:none;opacity:1;transition:transform .12s,opacity .12s}.fly.pinned{z-index:13}
+.flyG{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:2}.flyG:hover{background:#4fb3c866}
+.flyH{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-bottom:1px solid #353b44;flex:none}.flyH b{font-size:14px;color:#fff;white-space:nowrap}.flyH span{color:#9aa4b0;font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flyH button{width:26px;height:26px;border-radius:5px;display:flex;align-items:center;justify-content:center;padding:0;flex:none}.flyH button:hover{background:#343b45}.flyH .flyP.on{background:#2c7386;color:#fff}#pcRk button.pin{box-shadow:inset 3px 0 #ffcf4a}
+.flyC{flex:1 1 0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#4a525d transparent;padding:0 12px 12px;user-select:none}
 #sdLy .sec{padding:8px 0}#sdLy #baseSec .row2{max-width:420px}#lyFilt{margin-bottom:6px;height:28px!important}
 #lyTh,#sdLy .blyr{display:grid;grid-template-columns:30px 30px 84px minmax(110px,1fr) minmax(76px,110px) 58px;align-items:center;gap:4px}
 #lyTh{position:sticky;top:0;background:#282e36;z-index:1;border-radius:4px;height:26px}#lyTh button{font-size:12px;color:#aab3bf;padding:0 4px;text-align:left;height:26px;white-space:nowrap}#lyTh button:nth-child(-n+2){text-align:center}#lyTh button:last-child{text-align:right}#lyTh button:hover{color:#fff}#lyTh .up,#lyTh .dn{color:#5fd0ea}#lyTh .up::after{content:' ▴'}#lyTh .dn::after{content:' ▾'}

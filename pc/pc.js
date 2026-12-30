@@ -227,7 +227,7 @@ function enter(){const s=buf.trim(),q=s.toUpperCase();if(s){past.push(s);pi=past
   const c=sug[si]?sug[si][0]:pick;clr();runC(c);}
 function esc(){M.style.display='none';if(buf||live||tabbed){clrF();kp.unlockAll();clr();if(cmd&&mw)track(mw);prompt1();return;}
   if(ask){const f=ask.esc;ask=null;boxNow=null;if(f){f();after();}prompt1();schedule();return;}if(win){win=null;boxNow=null;schedule();return;}
-  if(!cmd&&__lyPanel.on&&!__lyPanel.pin){__lyPanel.close();return;}
+  if(!cmd&&__fly.esc())return;
   if(!cmd&&N.style.display==='block'){openSnap(false);return;}if(!cmd&&histOn){tgHist();return;}
   if(cmd){const n=nameOf(cmd);if(keepDraw())log(`${n}：已畫的留著`);else{cancelCmd();log(`取消　${n}`);}after();return;}
   if(qPick){if(qSel){qSel=null;qBar();schedule();}else qEnd();ui();return;}if(mkBoxArm){mkBoxSet(false);ui();return;}hideGripMenu();if(smallHl)smallHl=false;selSet.clear();selE=null;hint='';hintBtn=null;updSelBar();ui();schedule();}
