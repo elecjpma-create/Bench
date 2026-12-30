@@ -2760,7 +2760,8 @@ function areaCollect(){
   // 作業範圍線候選：沒有編碼的圖層上的封閉線（例如 bon）
   const rangeLy=new Set(impLayers.map(l=>l.name).filter(n=>!roles.has(n)&&!/^a?\d/.test(n)&&!/^Q/i.test(n)&&!/圖框|圖號/.test(n)));
   const frameLy=new Set(impLayers.map(l=>l.name).filter(n=>FRAME_RE.test(n)));// 每一幅的圖框：當邊界，也拿來做接邊檢查
-  const lines=[],points=[],ranges=[],gates=[];let ox=0,oy=0;
+  const lines=[],points=[],ranges=[],gates=[],waters=[];let ox=0,oy=0;
+  const flowLy=new Set(impLayers.map(l=>l.name).filter(n=>/流向/.test(fullName(n)))),waterTx=n=>/^a?951/.test(n)||/溝|渠|河、溪|河川|排水/.test(fullName(n));// 溝渠：流向箭頭、溝名寫在哪一區，那區就是水（使用者 2026-12-30「溝渠不用地物」）
   const noAdd=false;// 交業主前：增建圖層關掉後，房屋線要自己封得起來
   const pushLine=(a,r,ly)=>{if(noAdd&&(r.b&AR_ADD)&&!/^a?\d{7}/.test(ly))return;/* 七碼的屋頂增建編輯當永久建物，不關 */if(r.tower)for(let i=2;i<a.length;i+=2)if(Math.hypot(a[i]-a[i-2],a[i+1]-a[i-1])>30)return;/* 高壓線塔圖層上的高壓線（草漯有 340m 長的）不當範圍線 */let rb=r.b;if(r.wing&&a.length<=6){const n=a.length/2;let L=0;for(let i=2;i<a.length;i+=2)L+=Math.hypot(a[i]-a[i-2],a[i+1]-a[i-1]);if(L<3&&Math.hypot(a[0]-a[a.length-2],a[1]-a[a.length-1])>0.01){ditch.push(a);return;}/* 2026-12-16 使用者：箱涵本體的短段也是水溝邊界，線頭搭在上面不算懸空；分不出本體還是翅膀，所以只當搭接點（同單線水溝），不參與圍區 */}lines.push({p:a,r:rb,ly,k7:/^a?\d{7}/.test(ly),nm:lnm(ly),nw:/^\d/.test(ly)});};// 橋、涵的小翅膀不算
   const grpPt=(x,y,r,ly)=>{/* 圖例只看插入點 */if(r.gate)gates.push([x,y]);else if(r.fac)points.push({nw:/^\d/.test(ly),x,y,fac:true});else if(r.t&&!r.a)points.push(r.t==='temp'?{nw:/^\d/.test(ly),x,y,k:'H'}:{nw:/^\d/.test(ly),x,y,add:true});else if(r.a)points.push({nw:/^\d/.test(ly),x,y,k:kind(ly)});};
@@ -2774,15 +2775,16 @@ function areaCollect(){
     else if(r.fac)points.push({x,y,fac:true});// 候車亭這類附屬設施寫成文字的
     for(let i=n0;i<points.length;i++)if(b&&isFinite(b[0])){points[i].cx=(b[0]+b[2])/2-ox;points[i].cy=(b[1]+b[3])/2-oy;}};// 插入點剛好壓在線上時，往文字中心偏一點判斷
   if(nativeOn){
-    const req={b:[...rangeLy,...frameLy],p:[],l:[],g:[]};for(const[n,r]of roles){if(r.b||r.ditch)req.b.push(n);if(r.gb&&!r.gate)req.g.push(n);if(oddLy.has(n))req.l.push(n);if(r.a||r.gate||r.fac||(r.t&&r.b))req.p.push(n);if(r.land)req.l.push(n);}
+    const req={b:[...rangeLy,...frameLy],p:[],l:[],g:[]};for(const[n,r]of roles){if(r.b||r.ditch)req.b.push(n);if(r.gb&&!r.gate)req.g.push(n);if(oddLy.has(n))req.l.push(n);if(r.a||r.gate||r.fac||(r.t&&r.b))req.p.push(n);if(r.land)req.l.push(n);}for(const n of flowLy)req.p.push(n);
     const D=JSON.parse(CadNative.areaData(JSON.stringify(req))||'null');if(!D)return null;if(D.err)throw new Error(D.err);
     ox=D.ox;oy=D.oy;
     for(const a of D.s){const ly=D.L[a[0]],r=roles.get(ly);if(r&&r.ditch){ditch.push(a.slice(1));if(!r.b)continue;}if(r&&r.b)pushLine(a.slice(1),r,ly);else if(r&&oddLy.has(ly))oddPush(a.slice(1),ly);else if(r&&r.land)areaVeg(a.slice(1),ly,ox,oy,points,veg,kind,lnm);else if(frameLy.has(ly))lines.push({p:a.slice(1),r:AR_FRAME,ly});else if(rangeLy.has(ly)){const r=a.slice(1);r.ly=ly;ranges.push(r);}}
-    for(const a of D.p){const n=D.L[a[0]],r=roles.get(n);if(r)grpPt(a[1],a[2],r,n);}
+    for(const a of D.p){const n=D.L[a[0]],r=roles.get(n);if(flowLy.has(n))waters.push([a[1],a[2],1]);else if(r)grpPt(a[1],a[2],r,n);}
   }else{
     const f=imp.find(e=>e.bb&&isFinite(e.bb[0]));if(f){ox=Math.floor(f.bb[0]);oy=Math.floor(f.bb[1]);}
-    const grp=new Map();
+    const grp=new Map(),flowG=new Set();
     for(const e of imp){if(e.t==='text')continue;
+      if(flowLy.has(e.ly)){if(e.g){if(!flowG.has(e.g)&&e.gi){flowG.add(e.g);waters.push([e.gi[0]-ox,e.gi[1]-oy,1]);}}else{const b=e.bb||entBox(e);if(b&&isFinite(b[0]))waters.push([(b[0]+b[2])/2-ox,(b[1]+b[3])/2-oy,1]);}continue;}
       if(frameLy.has(e.ly)&&!e.g){for(const P of entPolys(e)){const a=[];for(const q of P)a.push(q[0]-ox,q[1]-oy);lines.push({p:a,r:AR_FRAME,ly:e.ly});}continue;}
       if(rangeLy.has(e.ly)&&!e.g){for(const P of entPolys(e)){const a=[];for(const q of P)a.push(q[0]-ox,q[1]-oy);a.ly=e.ly;ranges.push(a);}continue;}
       const r=roles.get(e.ly);if(!r)continue;const b=e.bb||entBox(e);
@@ -2796,6 +2798,7 @@ function areaCollect(){
     for(const g of grp.values())grpPt((g.gi?g.gi[0]:(g.b[0]+g.b[2])/2)-ox,(g.gi?g.gi[1]:(g.b[1]+g.b[3])/2)-oy,roles.get(g.ly),g.ly);
   }
   const notes=[],rnames=[],ftxt=[],pbn=[],wip=[];for(const e of imp){if(e.t!=='text')continue;if(e.p&&/^a?94[24]|道路|路名/.test(e.ly))rnames.push([e.p[0]-ox,e.p[1]-oy]);// 路名：門裡面有路名＝門內也是道路（2026-11-26）
+    if(e.p&&waterTx(e.ly)){const b=e.bb||entBox(e);waters.push(b&&isFinite(b[0])?[(b[0]+b[2])/2-ox,(b[1]+b[3])/2-oy,0]:[e.p[0]-ox,e.p[1]-oy,0]);}
     // 文字代替圖例（2026-12-09 使用者）：沒有圖例、只能寫字的地物，只認這幾種（太籠統會漏報）；插入點和文字中心都記
     if(e.p&&AREA_TXT_FEAT.test(e.lines.join('').replace(/\s/g,''))){const b=e.bb||entBox(e);ftxt.push([e.p[0]-ox,e.p[1]-oy]);if(b&&isFinite(b[0]))ftxt.push([(b[0]+b[2])/2-ox,(b[1]+b[3])/2-oy]);}
     if(e.p&&/行人陸橋/.test(e.ly))pbn.push([e.p[0]-ox,e.p[1]-oy]);
@@ -2804,7 +2807,7 @@ function areaCollect(){
   // 七碼（2026-12-15）：編碼線大多是七碼；作業圖＝有「作業區」圖層（範圍線），成圖沒有
   let n7=0,n5=0;for(const L of lines){if(L.r&AR_FRAME)continue;if(L.k7)n7++;else if(/^a?\d{5}/.test(L.ly||''))n5++;}
   const k7=n7>n5,wk=ranges.filter(r=>/作業區/.test(r.ly||''));
-  return{lines,points,gates,withHouse,bigKinds,entry,veg,ditch,odd,notes,rnames,ftxt,pbn,wip,ox,oy,k7,work:impLayers.some(l=>/作業區/.test(l.name)),range:areaPickRange(k7&&wk.length?wk:ranges,lines)};
+  return{lines,points,gates,withHouse,bigKinds,entry,veg,ditch,odd,notes,rnames,waters,ftxt,pbn,wip,ox,oy,k7,work:impLayers.some(l=>/作業區/.test(l.name)),range:areaPickRange(k7&&wk.length?wk:ranges,lines)};
 }
 /** 作業範圍：沒有編碼的圖層上最能框住新畫線的封閉線；回傳 {ring, inside:新畫的在裡面還是外面} */
 function areaPickRange(ranges,lines){
@@ -2840,7 +2843,7 @@ function areaHoles(k){if(areaHoleC.has(k))return areaHoleC.get(k);const T=areaTo
   areaHoleC.set(k,H);return H;}
 function areaRun(D){
   const keep=areaKeep(D);
-  const kt={};const R=areaCheck(D.lines,D.points,{keepTopo:kt,tol:areaTolV(),edgeTol:edgeTolV(),gates:D.gates,withHouse:D.withHouse,bigKinds:D.bigKinds,entry:D.entry,veg:D.veg,ditch:D.ditch,odd:D.odd,notes:D.notes,rnames:D.rnames,ftxt:D.ftxt,pbn:D.pbn,keep,k7:!!D.k7,wip:D.wip});
+  const kt={};const R=areaCheck(D.lines,D.points,{keepTopo:kt,tol:areaTolV(),edgeTol:edgeTolV(),gates:D.gates,withHouse:D.withHouse,bigKinds:D.bigKinds,entry:D.entry,veg:D.veg,ditch:D.ditch,odd:D.odd,notes:D.notes,rnames:D.rnames,waters:D.waters,ftxt:D.ftxt,pbn:D.pbn,keep,k7:!!D.k7,wip:D.wip});
   areaTopo=kt.T?{F:kt.T.F,locate:kt.T.locate,ox:D.ox,oy:D.oy}:null;areaFills=new Map();areaHoleC.clear();
   if(keep){const n0=R.marks.length;R.marks=R.marks.filter(m=>keep(m.kx??m.x,m.ky??m.y));/* 接邊屬性問題：圓圈畫在區裡，要不要留看框上的點 */R.st.outRange=n0-R.marks.length;}
   const c={};for(const m of R.marks)c[m.type]=(c[m.type]||0)+1;R.st.cnt=c;return R;

@@ -430,7 +430,15 @@ function areaCheck(lines,points,opt){
   const DG=new Map(),DC=20,DS=[];for(const a of (opt.ditch||[]))for(let i=2;i<a.length;i+=2){const k=DS.length;DS.push([a[i-2],a[i-1],a[i],a[i+1]]);
     for(let x=Math.floor(Math.min(a[i-2],a[i])/DC);x<=Math.floor(Math.max(a[i-2],a[i])/DC);x++)for(let y=Math.floor(Math.min(a[i-1],a[i+1])/DC);y<=Math.floor(Math.max(a[i-1],a[i+1])/DC);y++){const g=x*1e7+y;let l=DG.get(g);if(!l)DG.set(g,l=[]);l.push(k);}}
   const nearDitch=(x,y,d)=>{const l=DG.get(Math.floor(x/DC)*1e7+Math.floor(y/DC));if(!l)return false;for(const k of l){const[ax,ay,cx,cy]=DS[k],dx=cx-ax,dy=cy-ay,l2=dx*dx+dy*dy;let t=l2?((x-ax)*dx+(y-ay)*dy)/l2:0;t=t<0?0:t>1?1:t;if(Math.hypot(ax+dx*t-x,ay+dy*t-y)<=d)return true;}return false;};
-  const freeEnd=v=>!nearFrame(nX[v],nY[v],0.5)&&!nearElev(nX[v],nY[v],0.3)&&!nearDitch(nX[v],nY[v],0.05);// 碰到圖框、高架、單線水溝的端點都不算懸空
+  // 橋是雙線線型（鋼筋混凝土橋，兩條平行線），真正的端點在兩條線中間：路接在正中間是對的（使用者 2026-12-30，299968.439 2766435.062）
+  const BG=new Map(),BS=[],BC=10;const brAdd=a=>{for(let i=2;i<a.length;i+=2){if(Math.hypot(a[i]-a[i-2],a[i+1]-a[i-1])<1e-6)continue;const k=BS.length;BS.push([a[i-2],a[i-1],a[i],a[i+1]]);
+    for(let x=Math.floor((Math.min(a[i-2],a[i])-1)/BC);x<=Math.floor((Math.max(a[i-2],a[i])+1)/BC);x++)for(let y=Math.floor((Math.min(a[i-1],a[i+1])-1)/BC);y<=Math.floor((Math.max(a[i-1],a[i+1])+1)/BC);y++){const g=x*1e7+y;let l=BG.get(g);if(!l)BG.set(g,l=[]);l.push(k);}}};
+  for(const L of lines)if(!(L.r&(AR_ELEV|AR_FRAME))&&/橋/.test(L.nm||L.ly||''))brAdd(L.p);
+  const midBridge=(x,y)=>{const l=BG.get(Math.floor(x/BC)*1e7+Math.floor(y/BC));if(!l)return false;const H=[];
+    for(const k of l){const[ax,ay,cx,cy]=BS[k],dx=cx-ax,dy=cy-ay,n=Math.hypot(dx,dy);let t=((x-ax)*dx+(y-ay)*dy)/(n*n);if(t*n<-0.03||(t-1)*n>0.03)continue;t=t<0?0:t>1?1:t;
+      const fx=ax+dx*t-x,fy=ay+dy*t-y,q=Math.hypot(fx,fy);if(q<0.03||q>0.75)continue;H.push([fx,fy,dx/n,dy/n]);}
+    return H.some((a,i)=>H.some((b,j)=>j>i&&Math.abs(a[2]*b[3]-a[3]*b[2])<0.05&&Math.hypot(a[0]+b[0],a[1]+b[1])<0.04));};
+  const freeEnd=v=>!nearFrame(nX[v],nY[v],0.5)&&!nearElev(nX[v],nY[v],0.3)&&!nearDitch(nX[v],nY[v],0.05)&&!midBridge(nX[v],nY[v]);// 碰到圖框、高架、單線水溝、雙線橋中間的端點都不算懸空
   // 平面道路、人行道不可跨越高架道路（要在高架處中斷）
   if(EV.length){const seen=[];for(const L of lines){if(!(L.r&(AR_ROAD|AR_WALK))||(L.r&AR_ELEV)||L.mouth)continue;const p=L.p;
     for(let i=2;i<p.length;i+=2){const ax=p[i-2],ay=p[i-1],rx=p[i]-ax,ry=p[i+1]-ay,Ls=Math.hypot(rx,ry);if(Ls<1e-6)continue;const cand=new Set();
@@ -689,6 +697,8 @@ function areaCheck(lines,points,opt){
     const ptIn=L=>(L||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1]));
     if(ptIn(opt.ftxt))continue;// 文字代替圖例（候車亭、通風設備…）
     if(rl(AR_PBR)>=f.per*0.3||ptIn(opt.pbn))continue;// 行人陸橋橋面
+    // 溝渠不用地物（使用者 2026-12-30，二十八張溝兩邊是圍牆、柵欄，靠邊線認不出來）：區裡有流向箭頭就是水；只有溝名的，太寬（40m 以上）不算，怕是字壓到旁邊的地
+    {const W=(opt.waters||[]).filter(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1]));if(W.some(q=>q[2])||W.length&&arRectW(f.area,f.per)<40)continue;}
     if(f.area<opt.minArea||f.area>opt.maxArea||2*f.area/f.per<opt.thin)continue;
     // 門內（2026-11-26 使用者）：門和門之間當作有一條看不見的範圍線，門內圍起來的區（圍牆、柵欄、房屋、門…）沒有地物也要報；
     // 門內有路名＝門內也是道路的一部分，道路不用放地物，不報

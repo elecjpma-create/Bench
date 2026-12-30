@@ -275,13 +275,23 @@ const markD=(m,sp)=>{const q=markQ(m),R=smallHl&&m===smallMarks[smallIdx]?24:17,
 /** 確認模式：勾選確認、區域檢查的「框選確認」。兩個同一種用法：點到目標＝單獨勾；點別的地方＝矩形第一個角，再點對角；按住拖＝套索 */
 const cfm=()=>!cmd&&(tickOn||!!(mkBoxArm&&smallMarks&&smallMode==='area'));
 function cfmClick(sp){if(mkBoxArm&&smallMarks&&smallMode==='area'){let b=null,bd=Infinity;for(const m of smallVis()){const d=markD(m,sp);if(d<bd){bd=d;b=m;}}if(b){smallIdx=smallMarks.indexOf(b);smallHl=true;okToggle();return;}}
+  // 勾選確認跟區域檢查一起開（使用者 2026-12-30「沒辦法點，要把勾選關掉才點得到」）：點在還沒確認的圈上＝圈先；圈確認過了，底下要勾的先
+  else if(tickOn&&markHit(sp,m=>!m.ok)){markTapPc(sp);return;}
   if(tickOn&&tickTap(sp)){tickHintShow();return;}
+  if(tickOn&&!mkBoxArm&&markHit(sp)){markTapPc(sp);return;}
   if(pickEnt(toW(sp),ownOnly)){const M0=smallMarks;try{smallMarks=null;onTap(sp);}finally{smallMarks=M0;}return;}// 自己畫的：點一下就選到（同事 2026-12-29：勾選確認開著，畫完線要點兩下才點得到）
+  if(hlOff()&&!mkBoxArm)return;// 框選確認中一個接一個框，不吃掉第一下
   win=sp;boxNow=null;}
+/** 點在看得到的檢查圈上嗎（分幅完成藏起來的不算） */
+const markHit=(sp,f)=>!!smallMarks&&smallVis().some(m=>(!m.qd||smallHl&&m===smallMarks[smallIdx])&&(!f||f(m))&&markD(m,sp)<Infinity);
+/** 照一般點圈的做法（選到、再點一次確認），先不管勾選 */
+function markTapPc(sp){const t=tickOn;tickOn=false;try{onTap(sp);}finally{tickOn=t;}}
+/** 點旁邊空白處：收掉目前這筆亮起的範圍（使用者 2026-12-30）。有收＝這一下只用來收，不拉框；點到線還是選線，範圍留著對照 */
+function hlOff(){if(!(smallMarks&&smallHl&&smallMarks[smallIdx]))return false;smallHl=false;setHint(baseHintText(),false);schedule();return true;}
 function idleClick(sp){const near0=smallMarks&&smallVis().some(m=>markD(m,sp)<Infinity);
   if(near0||efPick||sheetPick||qPick||fillMode||tickOn){onTap(sp);return true;}
   const M0=smallMarks,h=pickEnt(toW(sp),st.lockBase?ownOnly:null);if(h){try{smallMarks=null;onTap(sp);}finally{smallMarks=M0;}return true;}
-  if(parkTap(sp)||wcTap(sp)||addrTap(sp))return true;return false;}
+  if(parkTap(sp)||wcTap(sp)||addrTap(sp))return true;return hlOff();}
 function down(e){const sp=evPt(e);ms=sp;mw=toW(sp);
   if(e.button===1){const n=performance.now();if(n-mid<350){zPush();zoomFit();mid=0;return true;}mid=n;pan={last:sp};try{cv.setPointerCapture(e.pointerId);}catch(_){}return true;}
   if(e.button===2){const gr=!cmd&&hitGrip(sp);if(gr){gripMenu(selE,gr,sp);return true;}rcT=performance.now();enter();return true;}
