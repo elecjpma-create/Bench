@@ -10,6 +10,7 @@ body:not(.hassel) #selBar{display:none!important}
 #selBox,#selLasso,#selLock,#selRep{display:none!important}
 #smallBar{left:8px;right:auto;width:460px;top:8px!important}
 #penbar,#penW{top:8px}
+#updBar{top:auto;right:calc(var(--pcR,0px) + 12px);bottom:calc(var(--pcC) + var(--pcS) + 12px)}#updBar button{min-height:28px;cursor:pointer}#updBar .x{min-width:28px}
 #toast{left:38%;top:auto;bottom:calc(var(--pcC) + var(--pcS) + 14px)}
 .sheet{align-items:center}.sh{border-radius:12px;max-width:600px;box-shadow:0 12px 40px #000a}
 button:hover{filter:brightness(1.18)}
