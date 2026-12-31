@@ -9,7 +9,7 @@ const qName=x=>(x.f.num||x.f.id)+'-'+x.q;
 function qLoad(){if(qFor===drawKey)return;qFor=drawKey;qSet=new Map();for(const x of dsArr('qd:'+drawKey))if(Array.isArray(x)&&typeof x[0]==='string')qSet.set(x[0],+x[1]||0);}
 function qAll(){const F=sheetFrames();if(qAllC&&qAllC.F===F)return qAllC.L;const L=[];for(const f of F)for(let q=1;q<=4;q++)L.push({k:f.id+'|'+q,f,q,b:efBox({id:f.id,q})});qAllC={F,L};return L;}
 /** 碰到哪幾塊。o.P＝線的坐標（x,y,x,y…），不然看 o.p 一個點 */
-function qTouch(o){const E=.05,P=o.P,L=qAll();let bb;if(P){bb=o.bb;if(!bb){bb=[1e18,1e18,-1e18,-1e18];for(let i=0;i<P.length;i+=2){bb[0]=Math.min(bb[0],P[i]);bb[1]=Math.min(bb[1],P[i+1]);bb[2]=Math.max(bb[2],P[i]);bb[3]=Math.max(bb[3],P[i+1]);}}}else bb=[o.p[0],o.p[1],o.p[0],o.p[1]];
+function qTouch(o){const E=.05,P=o.P,L=qAll();let bb;if(P){bb=o.bb;if(!bb){bb=[1e18,1e18,-1e18,-1e18];for(let i=0;i<P.length;i+=2){bb[0]=Math.min(bb[0],P[i]);bb[1]=Math.min(bb[1],P[i+1]);bb[2]=Math.max(bb[2],P[i]);bb[3]=Math.max(bb[3],P[i+1]);}}}else{const p=o.kp||o.p;bb=[p[0],p[1],p[0],p[1]];}
   const run=e=>{const R=[];for(const x of L){const b=x.b;if(bb[2]<b[0]+e||bb[0]>b[2]-e||bb[3]<b[1]+e||bb[1]>b[3]-e)continue;
       if(P){const B=[b[0]+e,b[1]+e,b[2]-e,b[3]-e];let hit=bb[0]>=B[0]&&bb[2]<=B[2]&&bb[1]>=B[1]&&bb[3]<=B[3];for(let i=2;i<P.length&&!hit;i+=2)hit=segHitBox(P[i-2],P[i-1],P[i],P[i+1],B);if(!hit)continue;}
       R.push(x.k);}return R;};

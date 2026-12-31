@@ -19,7 +19,7 @@ const CMDS=[
   ['pline',null,'PLINE','PL'],['line',null,'LINE','L'],['circle',null,'CIRCLE','C'],['arc',null,'ARC','A'],['wide',null,'DONUT WPLINE','DO'],['spline',null,'SPLINE','SPL'],['polygon',null,'POLYGON','POL'],
   ['text',null,'MTEXT TEXT DTEXT','T MT DT'],['ldr',null,'QLEADER LEADER MLEADER','LE LEAD MLD'],['dim',null,'DIMALIGNED DIMLINEAR DIM','DAL DLI'],['ins',null,'INSERT','I'],['pen',null,'SKETCH','SK'],['rec',null,'RECTANG RECTANGLE','REC'],
   ['move',null,'MOVE','M'],['copy',null,'COPY','CO CP'],['rot',null,'ROTATE','RO'],['mirror',null,'MIRROR','MI'],['scale',null,'SCALE','SC'],['offset',null,'OFFSET','O'],['trim',null,'TRIM','TR'],['extend',null,'EXTEND','EX'],
-  ['join',null,'JOIN','J'],['brk',null,'BREAK','BR'],['del',null,'ERASE DELETE','E'],['chly',null,'LAYMCH CHLAYER','CHL'],['cclip',null,'COPYCLIP',''],['pclip',null,'PASTEORIG PASTECLIP',''],
+  ['join',null,'JOIN','J'],['segs',null,'ARCSEG ARC2PL','SEG'],['brk',null,'BREAK','BR'],['del',null,'ERASE DELETE','E'],['chly',null,'LAYMCH CHLAYER','CHL'],['cclip',null,'COPYCLIP',''],['pclip',null,'PASTEORIG PASTECLIP',''],
   ['fillet',null,'FILLET','F'],['match',null,'MATCHPROP PAINTER','MA'],['array',null,'ARRAY','AR'],
   ['ed','編輯文字','TEXTEDIT DDEDIT','ED',()=>edText()],
   ['list','列出資料','LIST','LI LS',()=>listCmd()],
@@ -43,7 +43,7 @@ const tag=c=>c.al[0]||c.full[0];
 /* ---------- 版面 ---------- */
 const T=mk('div','pcT','pc'),L=mk('div','pcL','pc'),C=mk('div','pcC','pc'),S=mk('div','pcS','pc'),A=mk('div','pcA','pc'),M=mk('div','pcM','pc'),TIP=mk('div','pcTip','pc');
 const G=mk('div','pcG','',C);G.title='拖曳調整高度';const Hs=mk('div','pcH','',C),Pr=mk('div','pcP','',C),In=mk('div','pcI','',C);
-const X=mk('div','pcX','',$('wrap'));X.innerHTML='<i id="pcXh"></i><i id="pcXv"></i><div id="pcXb"></div><div id="pcD"></div>';const Xh=$('pcXh'),Xv=$('pcXv'),Xb=$('pcXb'),Dy=$('pcD');
+const X=mk('div','pcX','',$('wrap'));X.innerHTML='<i id="pcXh"></i><i id="pcXv"></i><div id="pcXb"></div><div id="pcD"></div><div id="pcO"></div>';const Xh=$('pcXh'),Xv=$('pcXv'),Xb=$('pcXb'),Dy=$('pcD'),Ov=$('pcO');
 function tip(b,c){b.onmouseenter=()=>{TIP.innerHTML='';TIP.append(c.z);const k=mk('b','','',TIP);k.textContent=tag(c);TIP.style.display='block';const r=b.getBoundingClientRect(),w=TIP.offsetWidth;TIP.style.left=Math.min(r.right+8,innerWidth-w-6)+'px';TIP.style.top=r.top+2+'px';};b.onmouseleave=()=>{TIP.style.display='none';};}
 {const nm=mk('b','','',T);nm.textContent='Cadpyard';
   const bt=(t,f,ic)=>{const b=mk('button','','',T);if(ic){b.innerHTML=svg(ic);b.title=t;}else b.textContent=t;b.onclick=()=>{b.blur();f(b);};return b;};
@@ -62,7 +62,7 @@ S.querySelector('.grp').oncontextmenu=e=>{e.preventDefault();openSnap();};
 const N=mk('div','pcN','pc');N.innerHTML='<div class="hd">鎖點<button title="收起來">✕</button></div><div id="pcNl"></div><div class="ft"><button>常用</button><button>全選</button><button>全不選</button></div>';
 {const B=[...N.querySelectorAll('.ft button')],set=k=>{setOsnaps(k);fillN();ui();};B[0].title='端點、外觀交點、延伸、插入點、交點、垂足、最近點';B[0].onclick=()=>set(OSN_MINE);B[1].onclick=()=>set(OSN.map(x=>x[0]));B[2].onclick=()=>set([]);N.querySelector('.hd button').onclick=()=>openSnap(false);
   N.addEventListener('change',()=>{if(!st.snap){st.snap=true;saveSettings();updateUI();}if(D.activeElement)D.activeElement.blur();if(mw)track(mw);});N.addEventListener('click',e=>{if(e.target.tagName==='BUTTON')e.target.blur();});}
-function fillN(){fillOsnaps($('pcNl'));}
+function fillN(){fillOsnaps($('pcNl'));[...$('pcNl').children].forEach((l,i)=>{if(OSN[i])mk('em','','',l).textContent=OSN[i][0].toUpperCase();});}// 後面寫單次鎖點打的字
 function openSnap(on){if(on==null)on=N.style.display!=='block';if(on){fillN();N.style.display='block';const r=$('pcNb').getBoundingClientRect();N.style.left=Math.max(6,Math.min(innerWidth-280,r.right-270))+'px';N.style.bottom=innerHeight-r.top+8+'px';}else N.style.display='none';$('pcNb').textContent=on?'▾':'▴';}
 $('pcNb').onclick=()=>{$('pcNb').blur();openSnap();};
 function menu(b,L){const r=b.getBoundingClientRect();if(M.style.display==='block'&&M._b===b){M.style.display='none';return;}M._b=b;M.innerHTML='';
@@ -72,7 +72,7 @@ addEventListener('pointerdown',e=>{if(win&&e.target!==cv){win=null;boxNow=null;s
 addEventListener('pointerdown',e=>{if(M.style.display==='block'&&!M.contains(e.target)&&!T.contains(e.target))M.style.display='none';},true);
 
 /* ---------- 指令列：紀錄、提示、正在打的字 ---------- */
-let buf='',hint='',hintBtn=null,hist=[],past=[],pi=-1,sug=[],si=0,ask=null,opts=[],user=false;
+let buf='',hint='',hintBtn=null,hist=[],past=[],pi=-1,sug=[],si=0,ask=null,opts=[],user=false,sOv=null/* 單次鎖點 */;
 function log(t,raw){t=raw?t:String(t||'').replace(/\n+/g,'　').trim();if(!t||!raw&&hist[hist.length-1]===t)return;hist.push(t);if(hist.length>300)hist.shift();const d=mk('div','','',Hs);d.textContent=t;while(Hs.children.length>300)Hs.firstChild.remove();Hs.scrollTop=1e9;}
 const words=s=>String(s||'').replace(/輸入長度、角度(?!（)/g,'輸入長度、角度（東起逆時針）').replace(/輸入距離、角度(?!（)/g,'輸入距離、角度（東起逆時針）').replace(/（可輸入長度、角度（東起逆時針））/g,'（可輸入長度、角度，東起逆時針）').replace(/（東起逆時針）（負值＝反方向）/g,'（東起逆時針，負值＝反方向）').replace(/方位角 (\d+°\d+'\d+")/g,'方位角（北起順時針）$1').replace(/（拖曳微調）/g,'').replace(/拖曳(游標)?微調(位置)?(（[^）]*）)?，再/g,'').replace(/拖曳微調/g,'').replace(/，?按「框選」.*$/,'').replace(/選好按 ✓/g,'選好按 Enter（沒選＝離開）').replace(/按 ✓/g,'按 Enter').replace(/✓/g,'Enter').replace(/點一下或按 Enter 確定/g,'點一下確定');
 /** 指令按鈕 → [選項(字母)]。字母先看名稱，撞到就換下一個 */
@@ -90,6 +90,7 @@ function prompt1(){let t='';opts=getOpts();
   else if(cmd){const c0=cur,first=cmd.kind==='points'&&!cmd.live&&cmd.pts&&!cmd.pts.length;let h=null;if(first)cur=null;try{h=cmd.hint&&[].concat(cmd.hint());}finally{if(first)cur=c0;}
     t=h?words(h[1]==='big'?h[0].replace(/\n/g,'　'):h[0].split('\n')[0]):'';}
   else t=hint;
+  if(sOv&&cmd&&!ask)t=`【${sOv.t}】`+t;
   const sig=t+'|'+opts.map(o=>o.k+o.t+o.on).join()+(hintBtn&&!cmd?hintBtn.t:'');if(sig!==prSig){prSig=sig;Pr.textContent=t||'輸入指令';if(opts.length){Pr.append('　[');opts.forEach((o,i)=>{if(i)Pr.append('／');const b=mk('button','',o.on?'on':'',Pr);b.textContent=`${o.t}(${o.k})`;b.onclick=()=>{b.blur();runOpt(o);};});Pr.append(']');}
     if(!cmd&&!ask&&hintBtn){Pr.append('　');const b=mk('button','','',Pr),f=hintBtn.f;b.textContent=hintBtn.t;b.onclick=()=>{b.blur();f();};}}
   const md=qPick?'分幅完成中　✕':mkBoxArm&&smallMarks?'框選確認中　✕':tickOn?'勾選確認中　✕':'',mb=$('pcMd');if(mb&&mb.textContent!==md){mb.textContent=md;mb.style.display=md?'block':'none';}
@@ -120,6 +121,7 @@ const idleish=()=>!cmd||(cmd.kind==='select'?!selSet.size:cmd.kind==='points'?!(
 function suggest(){sug=[];si=0;const q=buf.toUpperCase().trim();if(!q||ask||isNum(q)||/[@,<]/.test(q)||opts.some(o=>o.k===q)&&cmd){A.style.display='none';return;}
   const R=[];for(const c of CMDS){if(cmd&&!c.t&&!idleish())continue;const al=c.al.filter(a=>a.startsWith(q)),fu=c.full.filter(a=>a.startsWith(q));const zh=c.z.includes(buf.trim());if(!al.length&&!fu.length&&!zh)continue;
     const ex=AM.get(q)===c;R.push([ex?0:al.length?1+al[0].length/100:fu.length?2+(c.al[0]?0:.5):3,c,ex?q:al[0]||fu[0]||tag(c)]);}
+  if(cmd&&cmd.kind==='points'&&q.length>1)for(const c of SNC)if(c.full.some(a=>a.startsWith(q)))R.push([c.full.includes(q)?-1:3.5,c,c.full[0]]);
   R.sort((a,b)=>a[0]-b[0]);sug=R.slice(0,8).map(r=>[r[1],r[2]]);A.innerHTML='';
   sug.forEach(([c,k],i)=>{const d=mk('div','',i===si?'on':'',A);d.innerHTML=`<b></b><span></span><s></s>`;d.children[0].textContent=k;d.children[1].textContent=c.z;d.children[2].textContent=c.full[0];d.onclick=()=>{clr();runC(c);};});A.style.display=sug.length?'block':'none';}
 function sugMove(d){if(!sug.length)return false;si=(si+d+sug.length)%sug.length;[...A.children].forEach((x,i)=>x.classList.toggle('on',i===si));return true;}
@@ -129,8 +131,8 @@ function sugMove(d){if(!sug.length)return false;si=(si+d+sug.length)%sug.length;
     app.js 畫完會自己叫 startCmd(同一個指令)，這裡攔下來改成結束；使用者自己叫的（user）照樣開始 */
 const ONE=new Set(['pline','line','wide','circle','arc','spline','polygon','dim','leader','text','mlen']);
 const start0=startCmd,end0=endCmd;
-startCmd=function(c){win=null;boxNow=null;if(!user&&cmd&&c&&c.name===cmd.name&&ONE.has(c.name)){endCmd();return;}start0(c);if(cmd===c)hook(c);};
-endCmd=function(){lastSel=selSet.size?[...selSet]:lastSel;win=null;boxNow=null;end0();};
+startCmd=function(c){sOv=null;win=null;boxNow=null;if(!user&&cmd&&c&&c.name===cmd.name&&ONE.has(c.name)){endCmd();return;}start0(c);if(cmd===c)hook(c);};
+endCmd=function(){sOv=null;lastSel=selSet.size?[...selSet]:lastSel;win=null;boxNow=null;end0();};
 let lastSel=[];
 function hook(c){if(c.name==='offset'){// 偏移：滑鼠在哪一側就先畫給你看
     const p0=c.preview;c.preview=function(){p0.call(this);if(this.src&&!this.thru&&this.dist()&&mw){const r=offsetEnt(this.src,this.dist(),mw,true);if(r){ctx.save();ctx.globalAlpha=.6;drawTemp(r);ctx.restore();}}};}}
@@ -165,6 +167,36 @@ function zEnd(){ask=null;schedule();saveSettings();}
 function zDo(k){if(k==='P'){const v=zs.pop();if(v)st.view=v;else log('沒有前一個畫面');}else{zPush();zoomFit();}zEnd();}
 function zPick(sp){const a=sp;ask={p:'窗選：點對角',a,pick(b){const x0=Math.min(a[0],b[0]),x1=Math.max(a[0],b[0]),y0=Math.min(a[1],b[1]),y1=Math.max(a[1],b[1]);boxNow=null;if(x1-x0<4||y1-y0<4){ask=null;return;}
   zPush();const p=toW([(x0+x1)/2,(y0+y1)/2]),k=clampS(st.view.s*Math.min(W/(x1-x0),H/(y1-y0)));st.view={s:k,ox:W/2-p[0]*k,oy:H/2+p[1]*k};zEnd();}};}
+
+/* ---------- 單次鎖點（使用者 2026-12-30）：要點位置時打 END、PER、NEA、INT…，下一點只鎖那一種，不管 F3、鎖點設定有沒有開；放下那一點就恢復 ----------
+   同 AutoCAD：游標碰到線身就抓那條線最近的端點／中點／圓心；沒抓到就按＝不放點，重點一次；NON＝這一點不鎖；可以逗號合用（END,INT） */
+const SNW={end:'END ENDP ENDPOINT',mid:'MID MIDPOINT',cen:'CEN CENTER',qua:'QUA QUADRANT',int:'INT INTERSECTION',app:'APP APPINT',ext:'EXT EXTENSION',per:'PER PERP PERPENDICULAR',ins:'INS',nod:'NOD NODE',nea:'NEA NEAR NEAREST',non:'NON NONE'};
+const SNC=[...OSN,['non','不鎖點']].map(([k,n])=>({id:'sn_'+k,sk:k,z:k==='non'?'這一點不鎖':'鎖'+n+'（一次）',n,full:SNW[k].split(' '),al:[],t:true,f:()=>setOv([k])}));
+const snWord=q=>{const K=q.split(/[,，]/).map(w=>(SNC.find(c=>c.full.includes(w))||{}).sk);return K.every(Boolean)?K:null;};
+function setOv(K){if(!cmd||cmd.kind!=='points'){log('鎖點要在點位置的時候打：先下指令或點夾點');return;}
+  if(K.length===1&&K[0]==='per'&&!cmdBase()){log('垂足要有上一點才算得出來。要從一條邊垂直畫出去：先點邊上的點，再打 P（垂直）');return;}
+  const non=K.includes('non'),m={};for(const[k]of OSN)m[k]=!non&&K.includes(k);sOv={m,non,t:non?'這一點不鎖':'只鎖'+K.map(k=>SNC.find(c=>c.sk===k).n).join('、')};}
+/** 暫時換成單次鎖點的設定來算；設定本身不動 */
+function ovRun(f,x){if(!sOv)return f();const a=st.osm,b=st.snap,c=snapExtra;st.osm=x?{...sOv.m,...x}:sOv.m;st.snap=!sOv.non;if(!sOv.m.nod)snapExtra=()=>[];try{return f();}finally{st.osm=a;st.snap=b;snapExtra=c;}}
+/** 游標在線身上、離端點還遠：抓那個物件最近的端點、中點、圓心、象限點、插入點 */
+function ovFar(w,tol,m){if(!(m.end||m.mid||m.cen||m.qua||m.ins))return null;let e=null,bd=tol;for(const x of snapEnts(w,tol)){if(x.t==='ink'||x.t==='fill')continue;const d=hitDist(x,w);if(d<bd){bd=d;e=x;}}if(!e)return null;
+  let b=null,d=Infinity;const add=(p,kind)=>{if(!p)return;const q=dist(p,w);if(q<d){d=q;b={p:p.slice(),kind};if(typeof e.z==='number')b.z=e.z;}},ptA=(a,k=1)=>[e.o[0]+e.r*k*Math.cos(a),e.o[1]+e.r*k*Math.sin(a)];
+  if(e.t==='line'){if(m.end){add(e.a,'end');add(e.b,'end');}if(m.mid)add(midp(e.a,e.b),'mid');}
+  else if(e.t==='circle'||e.t==='arc'){const arc=e.t==='arc';if(m.cen)add(e.o,'cen');if(arc&&m.end)arcEnds(e).forEach(p=>add(p,'end'));if(arc&&m.mid)add(ptA(e.a0+sweepOf(e.a0,e.a1)/2),'mid');if(m.qua)for(let i=0;i<4;i++)if(!arc||inRange(i*Math.PI/2,e.a0,e.a1))add(ptA(i*Math.PI/2),'qua');}
+  else if(e.t==='pline'){const P=e.pts,n=P.length,K=e.kv?(e.kv.length?e.kv.slice():e.closed?[]:[0,n-1]):P.map((_,i)=>i);let si=0,sd=Infinity;for(let i=0;i<n-(e.closed?0:1);i++){const q=dist(closestOnSeg(w,P[i],P[(i+1)%n]),w);if(q<sd){sd=q;si=i;}}
+    if(K.length){let i=K.filter(k=>k<=si).pop(),j=K.find(k=>k>si);if(i==null)i=K[K.length-1];if(j==null)j=K[0];if(m.end){add(P[i],'end');add(P[j],'end');}
+      if(m.mid&&i!==j){const Q=[P[i]];for(let k=i;k!==j&&Q.length<=n;)Q.push(P[k=(k+1)%n]);let L=polyLen(Q,false)/2;for(let k=1;k<Q.length;k++){const l=dist(Q[k-1],Q[k]);if(L<=l||k===Q.length-1){const t=l?Math.min(1,L/l):0;add([Q[k-1][0]+(Q[k][0]-Q[k-1][0])*t,Q[k-1][1]+(Q[k][1]-Q[k-1][1])*t],'mid');break;}L-=l;}}}}
+  else if(e.t==='dim'&&m.end){add(e.a,'end');add(e.b,'end');}
+  if(m.ins)add(e.t==='text'?e.p:e.gi||impIns(e),'ins');return b;}
+const sn0=snapAt,et0=extTouch,de0=drawExt,cp0=commitPoint;
+snapAt=function(w,base){if(!sOv)return sn0(w,base);const tol=SNAP_PX/st.view.s,m=sOv.m;
+  let s=sOv.non?null:ovRun(()=>findSnap(w,tol,base));if(!s&&!sOv.non)s=ovFar(w,tol,m);
+  if(!s&&m.ext&&!m.end)s=ovRun(()=>findSnap(w,tol,base),{end:true});// 延伸：先在端點上停一下，再沿著延長線拉
+  if(s)return{p:s.p.slice(),snap:s};const b=st.snap;st.snap=false;try{return sn0(w,base);}finally{st.snap=b;}};
+extTouch=function(s,now){ovRun(()=>et0(s,now));};drawExt=function(s){ovRun(()=>de0(s));};
+commitPoint=function(){const h=!!cmd&&!!cur;cp0();if(h)sOv=null;};
+const ovMiss=c=>!!sOv&&!sOv.non&&!!c&&!c.snap&&!c.typed;
+const ovSay=()=>log(`這裡沒有${sOv.t.slice(2)}，沒有放點：再點一次（不鎖打 NON）`,true);
 
 /* ---------- 數字、坐標 ---------- */
 const norm=s=>s.replace(/，/g,',').replace(/＠/g,'@').replace(/＜/g,'<').replace(/．/g,'.').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248));
@@ -216,6 +248,8 @@ function enter(){const s=buf.trim(),q=s.toUpperCase();if(s){past.push(s);pi=past
     const p0=cmd.pts?cmd.pts.length:-1;
     if(cmd.live)cmdOk();else{if(cmd.kind==='points')cur=null;if(cmd.ok)cmd.ok();else endCmd();if(cmd===c0&&!c0.fin&&!c0.geo&&c0.kind==='points'&&c0.pts.length===p0)endCmd();/* 按了 Enter 什麼都沒發生（旋轉沒給角度、圓沒給半徑…）＝不做了，離開 */if(cmd){if(cmd!==c0&&cmd.res)log(cmd.res[0]);refreshCmd();}}after();return;}
   if(cmd){const o=opts.find(o=>o.k===q)||opts.find(o=>o.t===s);if(o){log(`${nameOf(cmd)}：${s}`);runOpt(o);return;}
+    if(!(si>0&&sug[si])){const K=snWord(q);if(K&&(cmd.kind==='points'||!AM.get(q)&&!sug.length)){clr();setOv(K);if(sOv)log(sOv.t);after();return;}
+      if(cmd.kind==='points'&&/^(TAN|PAR)$/.test(q)){log('切點、平行鎖點沒有做');clr();return;}}
     if(cmd.onNum&&isNum(s)){log(`${nameOf(cmd)}：${s}`);cmd.onNum(+norm(s));clr();refreshCmd();return;}
     if(live){log(`${nameOf(cmd)}：${s}`);subNum();return;}
     if(isPt(s)){const p=parsePt(s);if(Array.isArray(p)){log(`${nameOf(cmd)}：${s}`);putPt(p);}else log(p||`「${s}」看不懂：坐標打 X,Y，相對 @dx,dy，極坐標 @距離<角度`);if(!Array.isArray(p)){clr();}return;}
@@ -223,6 +257,7 @@ function enter(){const s=buf.trim(),q=s.toUpperCase();if(s){past.push(s);pi=past
     if(isNum(s)){log('先點第一點，或打坐標 X,Y');clr();return;}}
   else if(isPt(s)||isNum(s)){log('先打指令再輸入坐標');clr();return;}
   const pick=AM.get(q)||(sug[si]&&sug[si][0]);
+  if(!pick&&snWord(q)){clr();setOv(snWord(q));return;}
   if(!pick){log(`沒有「${s}」這個指令（F1 看全部）`);clr();return;}
   const c=sug[si]?sug[si][0]:pick;clr();runC(c);}
 function esc(){M.style.display='none';if(buf||live||tabbed){clrF();kp.unlockAll();clr();if(cmd&&mw)track(mw);prompt1();return;}
@@ -274,7 +309,8 @@ function boxEnd(a,b,path){const poly=path&&path.length>2?path.map(q=>toW(q)):nul
 const markD=(m,sp)=>{const q=markQ(m),R=smallHl&&m===smallMarks[smallIdx]?24:17,d=Math.hypot(q[0]-sp[0],q[1]-sp[1]);return d<=R+5?d:Infinity;};
 /** 確認模式：勾選確認、區域檢查的「框選確認」。兩個同一種用法：點到目標＝單獨勾；點別的地方＝矩形第一個角，再點對角；按住拖＝套索 */
 const cfm=()=>!cmd&&(tickOn||!!(mkBoxArm&&smallMarks&&smallMode==='area'));
-function cfmClick(sp){if(mkBoxArm&&smallMarks&&smallMode==='area'){let b=null,bd=Infinity;for(const m of smallVis()){const d=markD(m,sp);if(d<bd){bd=d;b=m;}}if(b){smallIdx=smallMarks.indexOf(b);smallHl=true;okToggle();return;}}
+function cfmClick(sp){if(mkBoxArm&&smallMarks&&smallMode==='area'){let b=null,bd=Infinity;for(const m of smallVis()){const d=markD(m,sp);if(d<bd){bd=d;b=m;}}if(b){smallIdx=smallMarks.indexOf(b);smallHl=true;okToggle();
+    setHint((b.qd?'這塊已完成：':b.ok?'已確認：':'取消確認：')+(b.msg||`${(b.len||0).toFixed(2)}m　${b.l||''}`),true);return;}}// 看得到問題是什麼（使用者 2026-12-30）
   // 勾選確認跟區域檢查一起開（使用者 2026-12-30「沒辦法點，要把勾選關掉才點得到」）：點在還沒確認的圈上＝圈先；圈確認過了，底下要勾的先
   else if(tickOn&&markHit(sp,m=>!m.ok)){markTapPc(sp);return;}
   if(tickOn&&tickTap(sp)){tickHintShow();return;}
@@ -297,6 +333,7 @@ function down(e){const sp=evPt(e);ms=sp;mw=toW(sp);
   if(e.button===2){const gr=!cmd&&hitGrip(sp);if(gr){gripMenu(selE,gr,sp);return true;}rcT=performance.now();enter();return true;}
   if(e.button)return true;
   if(ask){if(ask.pick)ask.pick(sp);prompt1();schedule();return true;}
+  if(cmd&&cmd.kind==='points'&&cmd.live&&!cmd.geo&&sOv){if(ovMiss(snapAt(mw,cmdBase()))){ovSay();return true;}ovUp=true;}// 放樣類：點由 app.js 放，放開滑鼠再恢復
   if(cmd&&(cmd.kind==='pen'||cmd.live&&!cmd.geo))return false;
   hideGripMenu();try{cv.setPointerCapture(e.pointerId);}catch(_){}
   if(!cmd&&(efPick||sheetPick||qPick||fillMode)){win=null;boxNow=null;tap=sp;return true;}// 選圖幅、填色：就是點一下，手滑一點也算
@@ -304,10 +341,10 @@ function down(e){const sp=evPt(e);ms=sp;mw=toW(sp);
   if(!cmd&&dblP&&performance.now()-dblT<350&&dist(dblP,sp)<5&&selE&&!selE.imp&&selE.t==='text'){dblP=null;openTextEdit(selE);return true;}// 文字點兩下＝編輯（要比夾點、再點一次取消先判斷）
   if(!cmd){const gr=hitGrip(sp);if(gr){user=true;try{startCmd(gripCmd(selE,gr));}finally{user=false;}after();return true;}box={a:sp};return true;}
   if(cmd.kind==='select'){box={a:sp};return true;}
-  if(cmd.kind==='points'){track(mw);if(cmd.live){if(live)subNum();return true;}if(!cur)return true;const p=cur.p.slice();commitPoint();lastPt=p;clr();after();return true;}
+  if(cmd.kind==='points'){track(mw);if(cmd.live){if(live)subNum();return true;}if(!cur)return true;if(ovMiss(cur)){ovSay();return true;}const p=cur.p.slice();commitPoint();lastPt=p;clr();after();return true;}
   if(cmd.name==='sv'||cmd.name==='ge'){spot=cmd;return true;}// 放開才開新分頁：按下就開的話，焦點跑掉、收不到放開
   onTap(sp);clr();after();return true;}
-let spot=null,tap=null,rcT=-1e9;
+let spot=null,ovUp=false,tap=null,rcT=-1e9;
 function move(e){const sp=evPt(e);ms=sp;mw=toW(sp);
   if(pan){st.view.ox+=sp[0]-pan.last[0];st.view.oy+=sp[1]-pan.last[1];pan.last=sp;mw=toW(sp);hair();schedule();return;}
   hair();if(box&&!box.on&&dist(sp,box.a)>5){box.on=true;box.path=[box.a];box.path.cr=!cfm()&&sp[0]<box.a[0];}
@@ -322,12 +359,12 @@ function up(e){const sp=evPt(e);if(tap){const a=tap;tap=null;if(!e.button&&dist(
 let dblT=0,dblP=null;
 for(const[n,f]of[['pointerdown',down],['pointermove',move],['pointerup',up]])wrap.addEventListener(n,e=>{if(e.pointerType!=='mouse')return;if(e.target!==cv){if(n==='pointermove')X.style.display='none';return;}
   if(n==='pointerdown'){if(D.activeElement&&D.activeElement!==D.body)D.activeElement.blur();const h=down(e);pass=!h;if(h){e.preventDefault();e.stopPropagation();}return;}
-  if(pass){ms=evPt(e);mw=toW(ms);hair();if(n==='pointerup'){pass=false;setTimeout(()=>{ui();},0);}return;}f(e);e.stopPropagation();},true);
+  if(pass){ms=evPt(e);mw=toW(ms);hair();if(n==='pointerup'){pass=false;setTimeout(()=>{if(ovUp){ovUp=false;sOv=null;}ui();},0);}return;}f(e);e.stopPropagation();},true);
 wrap.addEventListener('pointerleave',()=>{X.style.display='none';});// 瀏覽器的右鍵選單整頁都不要；打字框裡留著（要貼上）。右鍵＝Enter 剛跳出視窗（引線打字）時，選單會落在新視窗上，也擋掉
 addEventListener('contextmenu',e=>{if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName)&&performance.now()-rcT>600)return;e.preventDefault();},true);wrap.addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault();},true);
 let whT=0;wrap.addEventListener('wheel',e=>{const n=performance.now();if(n-whT>700)zPush();whT=n;setTimeout(()=>{if(ms){mw=toW(ms);if(win)win=null,boxNow=null;track(mw);hair();}},0);},{capture:true,passive:true});
 /** 十字游標、坐標、游標旁的長度角度 */
-function hair(){if(!ms)return;X.style.display='block';const k=!!cmd&&(cmd.kind==='pickObj'||cmd.kind==='select');X.classList.toggle('pk',k);X.classList.toggle('pt',!!cmd&&(cmd.kind==='points'||cmd.kind==='side'));
+function hair(){if(!ms)return;const o=sOv&&cmd?sOv.t:'';if(Ov.textContent!==o){Ov.textContent=o;Ov.style.display=o?'block':'none';}if(o)Ov.style.transform=`translate(${Math.min(ms[0]+18,W-Ov.offsetWidth-8)}px,${Math.max(4,ms[1]-34)}px)`;X.style.display='block';const k=!!cmd&&(cmd.kind==='pickObj'||cmd.kind==='select');X.classList.toggle('pk',k);X.classList.toggle('pt',!!cmd&&(cmd.kind==='points'||cmd.kind==='side'));
   Xh.style.transform=Xv.style.transform=Xb.style.transform=`translate(${ms[0]}px,${ms[1]}px)`;$('pcXY').textContent=`X ${fmt(mw[0])}　Y ${fmt(mw[1])}`;dyn();}
 let dySig='';const LAB={L:'長',A:'角',D:'距離',K:'比例',X:'X',Y:'Y'};
 function dyn(){const on=dynOn&&!!ms&&!!cmd&&!ask&&fieldOK()&&(kp.mode!=='xy'||tabbed);if(!on){if(dySig){dySig='';Dy.style.display='none';}return;}

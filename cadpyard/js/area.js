@@ -94,7 +94,7 @@ const AR_EXACT=0.001;
 function arGraph(lines,tol,edgeTol){
   const loose=tol;tol=Math.min(tol,AR_EXACT);const eT=edgeTol==null?loose:edgeTol;
   let n=0;for(const L of lines)n+=Math.max(0,L.p.length/2-1);n+=lines.length*2;
-  const X0=new Float64Array(n),Y0=new Float64Array(n),X1=new Float64Array(n),Y1=new Float64Array(n),R=new Uint16Array(n),SL=new Int32Array(n);
+  const X0=new Float64Array(n),Y0=new Float64Array(n),X1=new Float64Array(n),Y1=new Float64Array(n),R=new Int32Array(n)/* AR_PBR＝65536，16 位元裝不下：行人陸橋的旗標從 1.0.56 起一直是 0，2026-12-30 才發現 */,SL=new Int32Array(n);
   let ns=0;const ENDS=[];
   lines.forEach((L,li)=>{const p=L.p;const s0=ns;for(let i=2;i<p.length;i+=2){const a=p[i-2],b=p[i-1],c=p[i],d=p[i+1];
     if(!(isFinite(a)&&isFinite(b)&&isFinite(c)&&isFinite(d)))continue;if(Math.abs(a-c)+Math.abs(b-d)<1e-9)continue;
@@ -473,6 +473,10 @@ function areaCheck(lines,points,opt){
     for(const f of F){if(stBody.has(f.id)||!f.rl[AR_STAIR]||f.area>60)continue;
       for(const h of f.hs){if(!(eR[h>>1]&AR_STAIR))continue;const o=f2F[faceOf[h^1]];if(o>=0&&stBody.has(o)&&f.area<=Math.max(F[o].area*1.2,10)){stBody.add(f.id);add=1;break;}}}}
   const emptyF=[];
+  // 通風口：字壓到的幾區裡，最小的那一區就是（字比範圍寬，會壓到旁邊的地，旁邊的照查）
+let ventS=null;const ventF=()=>{if(ventS)return ventS;ventS=new Set();const ok=k=>k>=0&&F[k].area>=0.5&&F[k].area<=100&&!F[k].kinds.size&&!F[k].add.length;
+    for(const v of opt.vents||[]){let b=null;const at=(x,y)=>{const k=locate(x,y);if(ok(k)&&(!b||F[k].area<b.area))b=F[k];};
+      for(let i=0;i<v.length;i+=2)at(v[i],v[i+1]);if(!b)for(let i=2;i<v.length;i+=2)for(const[dx,dy]of[[1.3,0],[-1.3,0],[0,1.3],[0,-1.3]])at(v[i]+dx,v[i+1]+dy);/* 字寫在旁邊 */if(b)ventS.add(b.id);}return ventS;};
 
   /* ---- 2. 房屋拓樸：只用房屋線（不借其他線、不借增建線；七碼屋頂增建算永久） ---- */
   const hR=L=>L.r&(AR_HOUSE|AR_TEMP)?L.r&(AR_HOUSE|AR_TEMP):L.k7?AR_HOUSE:AR_ADD;
@@ -696,7 +700,8 @@ function areaCheck(lines,points,opt){
     if(f.kinds.size||f.add.length||f.fac.length)continue;
     const ptIn=L=>(L||[]).some(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1]));
     if(ptIn(opt.ftxt))continue;// 文字代替圖例（候車亭、通風設備…）
-    if(rl(AR_PBR)>=f.per*0.3||ptIn(opt.pbn))continue;// 行人陸橋橋面
+    if(rl(AR_PBR)>=f.per*0.2||ptIn(opt.pbn))continue;// 行人陸橋橋面
+    if(ventF().has(f.id))continue;// 通風口
     // 溝渠不用地物（使用者 2026-12-30，二十八張溝兩邊是圍牆、柵欄，靠邊線認不出來）：區裡有流向箭頭就是水；只有溝名的，太寬（40m 以上）不算，怕是字壓到旁邊的地
     {const W=(opt.waters||[]).filter(q=>q[0]>=f.bb[0]&&q[0]<=f.bb[2]&&q[1]>=f.bb[1]&&q[1]<=f.bb[3]&&arInRing(f.ring,q[0],q[1]));if(W.some(q=>q[2])||W.length&&arRectW(f.area,f.per)<40)continue;}
     if(f.area<opt.minArea||f.area>opt.maxArea||2*f.area/f.per<opt.thin)continue;
@@ -785,6 +790,11 @@ function areaCheck(lines,points,opt){
         /* 兩側不同（2026-12-21 使用者改）：圓圈畫在框上、區域真正跨過框的那一段中間（離兩個註記中點最近的一段），虛線連到兩邊註記；
            以前畫在兩個註記中間，註記離框遠時圓圈落在一側，看起來像那邊沒有地物 */
         {const R=runs(f,e,loc);if(R.length){const c=la&&lb?[(la.x+lb.x)/2,(la.y+lb.y)/2]:m,cs=e.ax?c[0]:c[1];let bs=R[0];for(const r of R)if(Math.abs(r-cs)<Math.abs(bs-cs))bs=r;m=e.ax?[bs,e.v]:[e.v,bs];}}
+        // 只有一側多出來的（T＋M1｜M1 多一個 T）：圓圈就畫在多出來的那個註記上，線從它連到框、再到另一側（使用者 2026-12-30）；兩側都有對方沒有的（T｜M1）照舊畫在框上
+        if(A.s.tk){const xa=A.s.pts.filter(p=>!B.s.k.has(A.s.tk(p))),xb=B.s.pts.filter(p=>!A.s.k.has(A.s.tk(p)));if(!xa.length!==!xb.length){const X=xa.length?xa:xb,R=runs(f,e,loc);let o=null,g=null,bd=Infinity;
+          for(const p of X)for(const s of R.length?R:[e.ax?m[0]:m[1]]){const c=e.ax?[s,e.v]:[e.v,s],d=Math.hypot(p.x-c[0],p.y-c[1]);if(d<bd){bd=d;o=p;g=c;}}
+          const t=near1((xa.length?B:A).s.pts,g),ex=[...new Set(X.map(A.s.tk))].join('、');
+          put({x:o.cx??o.x,y:o.cy??o.y,kx:m[0],ky:m[1],kf:1,lvl:'area',type:'edge',msg:msgDiff(A.s.txt,B.s.txt)+`，另一側沒有 ${ex}`,path:t?[t.x,t.y,g[0],g[1],o.cx??o.x,o.cy??o.y]:undefined});continue;}}
         put({x:m[0],y:m[1],kx:m[0],ky:m[1],lvl:'area',type:'edge',msg:msgDiff(A.s.txt,B.s.txt),path:la&&lb?[la.x,la.y,m[0],m[1],lb.x,lb.y]:undefined});}};
     // (c) 一般區
     // 房屋裡面的區（只有房屋、樓層、增建註記或沒有註記）交給 (a)(b)；被房屋圍起來的中庭、空地照樣比
@@ -792,7 +802,7 @@ function areaCheck(lines,points,opt){
     for(const f of F){if(mixF.has(f.id)&&!edgeF.has(f.id))continue;// 已判為相通的先不比，避免連帶誤報
       const rl=b=>f.rl[b]||0;const P=partsOf(f);if(P.length<2)continue;if(inHouse(f))continue;
       if(rl(AR_ROAD)+rl(AR_WALK)>=f.per*0.3&&!f.kinds.size&&!f.add.length)continue;// 道路、人行道本來就免註記
-      const sig=b=>{const k=new Set(),pts=[];let n=0;for(const p of f.all){if(!inB(p,b)||opt.entry&&opt.entry.has(p.k))continue;/* 停車場出入口只標位置，接邊不比 */n++;pts.push(p);k.add(p.k==='H'?'房屋':p.k);}return{n,k,pts,txt:[...k].join('＋'),same(o){return eq(k,o.k);}};};
+      const sig=b=>{const k=new Set(),pts=[];let n=0;for(const p of f.all){if(!inB(p,b)||opt.entry&&opt.entry.has(p.k))continue;/* 停車場出入口只標位置，接邊不比 */n++;pts.push(p);k.add(p.k==='H'?'房屋':p.k);}return{n,k,pts,tk:p=>p.k==='H'?'房屋':p.k,txt:[...k].join('＋'),same(o){return eq(k,o.k);}};};
       cmp(f,P,sig,null,t=>`接邊：圖框切開的區域只有一側有屬性（${t}｜無）`,(a,b)=>`接邊：圖框兩側屬性不同（${a}｜${b}）`,crossPt,true);}
     // (a) 房屋（關掉增建線）：樓層註記
     // 沒有被增建線圍起來的增建註記＝整棟（這一塊）的增建，算房屋屬性一起比（例：上 5R＋M1、下 5R＋T）
@@ -809,7 +819,7 @@ function areaCheck(lines,points,opt){
     // (b) 增建：邊界有增建線的區，兩側增建註記
     if(TA){const PA2=placeIn(TA);
       for(const f of TA.F){if(!(f.rl[AR_ADD]>0))continue;const P=partsOf(f);if(P.length<2)continue;const L=(PA2.get(f.id)||[]).filter(p=>p.add);if(!L.length)continue;
-        const sig=b=>{const k=new Set(),pts=[];let n=0;for(const p of L){if(!inB(p,b))continue;n++;pts.push(p);k.add(p.tx||'增建');}return{n,k,pts,txt:[...k].join('＋'),same(o){return eq(k,o.k);}};};
+        const sig=b=>{const k=new Set(),pts=[];let n=0;for(const p of L){if(!inB(p,b))continue;n++;pts.push(p);k.add(p.tx||'增建');}return{n,k,pts,tk:p=>p.tx||'增建',txt:[...k].join('＋'),same(o){return eq(k,o.k);}};};
         cmp(f,P,sig,null,t=>`接邊：增建跨圖框只有一側有增建註記（${t}｜無）`,(a,b)=>`接邊：增建跨圖框兩側增建不同（${a}｜${b}）`,null,false,TA.locate);}}
   }
 

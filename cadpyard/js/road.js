@@ -7,8 +7,8 @@
 const RN={C:.5,T:256,RAY:45,OFF:32,f:2.1,al:.1,md:4.5,both:1.1,h:.5,w3:.5,lw:-1.1,c:-.5,vk:.87,cap:2.2,min:4,pr:2.9,ps:.6,lr:.95,maxMd:14,oneMd:14,gap:35,side:30,other:18,ext:4.5,exD:60,lo:.8,loMd:17,loW:3,loF:30};
 /** 格網：segs＝[x0,y0,x1,y1,…]，kind 1＝一般障礙、2＝路邊線（人行道線）。稀疏分塊，只有畫到線的塊才佔記憶體 */
 function rnGrid(){const M=new Map(),T=RN.T,C=RN.C;let lk=NaN,lt=null;
-  const tile=(i,j,mk)=>{const k=Math.floor(i/T)*1e6+Math.floor(j/T);if(k===lk&&(lt||!mk))return lt;lk=k;lt=M.get(k)||null;if(!lt&&mk)M.set(k,lt=new Uint8Array(T*T));return lt;};
-  const set=(i,j,v)=>{const t=tile(i,j,true);t[(((i%T)+T)%T)*T+(((j%T)+T)%T)]|=v;};
+  const tile=(i,j,mk)=>{const k=Math.floor(i/T)*1e6+Math.floor(j/T);if(k===lk&&(lt||!mk))return lt;lk=k;lt=M.get(k)||null;if(!lt&&mk)M.set(k,lt=new Uint8Array(T*T/4));return lt;};
+  const set=(i,j,v)=>{const t=tile(i,j,true),n=(((i%T)+T)%T)*T+(((j%T)+T)%T);t[n>>2]|=v<<(n&3)*2;};// 一格 2 位元（全圖約 115MB，原本 460MB）
   return{M,line(x0,y0,x1,y1,v){const L=Math.max(Math.abs(x1-x0),Math.abs(y1-y0)),n=Math.ceil(L/C*1.5)+1;if(!(L<5000))return;for(let k=0;k<=n;k++){set(Math.floor((x0+(x1-x0)*k/n)/C),Math.floor((y0+(y1-y0)*k/n)/C),v);}},
     /** 封閉的房屋整塊填滿（使用者 2026-12-29：3538 板南路寫到大房子裡面，裡面沒有線被當成路）。P＝[x,y,x,y,…]，頭尾沒接上不填 */
     fill(P){const n=P.length;if(n<8||Math.hypot(P[0]-P[n-2],P[1]-P[n-1])>.05)return false;let y0=Infinity,y1=-Infinity;for(let i=1;i<n;i+=2){if(P[i]<y0)y0=P[i];if(P[i]>y1)y1=P[i];}if(!(y1-y0<1000))return false;
@@ -16,7 +16,7 @@ function rnGrid(){const M=new Map(),T=RN.T,C=RN.C;let lk=NaN,lt=null;
         X.sort((a,b)=>a-b);for(let k=0;k+1<X.length;k+=2)for(let i=Math.ceil(X[k]/C-.5);(i+.5)*C<=X[k+1];i++)set(i,j,1);}return true;},
     /** 樓層註記（1R、3B…）旁邊 1.5m 一定是房子：房屋線沒封閉的也擋得住 */
     spot(x,y){for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++)if(a*a+b*b<=9)set(Math.floor(x/C)+a,Math.floor(y/C)+b,1);},
-    at(x,y){const i=Math.floor(x/C),j=Math.floor(y/C),t=tile(i,j,false);return t?t[(((i%T)+T)%T)*T+(((j%T)+T)%T)]:0;},
+    at(x,y){const i=Math.floor(x/C),j=Math.floor(y/C),t=tile(i,j,false);if(!t)return 0;const n=(((i%T)+T)%T)*T+(((j%T)+T)%T);return t[n>>2]>>(n&3)*2&3;},
     /** 從一點沿方向走到碰到線為止：回傳走了幾公尺；hit＝碰到的是什麼 */
     ray(x,y,ux,uy,max){for(let s=0;s<=max;s+=C){const v=this.at(x+ux*s,y+uy*s);if(v){this.hit=v;return s;}}this.hit=0;return max;}};}
 /** 一條空帶：過 (x,y)、方向 a。回傳中間點、寬、兩側碰到的東西、通多遠；角度左右試幾度，取通得最遠的 */
@@ -80,6 +80,29 @@ function rnPick(list,G){const C=40,H=new Map(),out=[];list=list.slice().sort((a,
   return out.filter(h=>{const ux=Math.cos(h.a),uy=Math.sin(h.a),i=Math.floor(h.x/C),j=Math.floor(h.y/C),M=new Map();for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(const q of H.get((i+a)*1e6+j+b)||[]){if(q===h)continue;const dx=q.x-h.x,dy=q.y-h.y,t=dx*ux+dy*uy;
       if(Math.abs(t)>60||Math.abs(-dx*uy+dy*ux)>Math.max(3,Math.min(q.w,h.w)/2)||rnDa(q.a,h.a)>.35)continue;M.set(q.g,(M.get(q.g)||0)|(t>0?1:2));}
     if(M.has(h.g))return true;for(const v of M.values())if(v===3)return false;return true;});}
+/** 從 (x,y) 沿著路往方向 a 走，每步 6m、隨時修正到路中間；路口（變很寬）直直過去，最多 48m。回傳 [[x,y,寬],…] */
+function rnTrace(G,x,y,a,w0,max){const O=[[x,y,w0]],st=6;let wide=0,w=w0;for(let L=0;L<max;L+=st){const ux=Math.cos(a),uy=Math.sin(a);if(G.ray(x,y,ux,uy,st)<st)break;x+=ux*st;y+=uy*st;
+    const b=rnBand(G,x,y,a),off=-(b.x-x)*uy+(b.y-y)*ux,ok=b.h>=0/* 兩側 30m 內都碰得到線，不然是空白的圖幅 */&&b.w<w*1.6+1&&b.w>w*.45&&Math.abs(off)<Math.max(3,w*.4)&&b.f>8;
+    if(ok){let d=b.a-a;d-=2*Math.PI*Math.round(d/2/Math.PI);x+=-uy*off*.6;y+=ux*off*.6;a+=Math.max(-.15,Math.min(.15,d))*.6;w=w*.7+b.w*.3;wide=0;}else if((wide+=st)>48)break;O.push([x,y,b.w]);}
+  if(wide)O.length=Math.max(1,O.length-Math.round(wide/st));return O;}
+/** 接邊：同一條路跨過圖框，一幅有寫路名、另一幅整幅都沒寫（使用者 2026-12-29 錦和路、12-31 連城路174巷）。
+ *  T＝路名文字 [{x,y,a 走向,nm,tk}]（字的中間），FB＝圖幅 [[x0,y0,x1,y1],…]，keep(x,y)＝框上的點要不要。
+ *  另一幅裡的路要走得到 minL 以上（只切到一個角的不報；174巷 36m）；走到圖框以前或過去以後，路上寫的是別的路名（走到別條路、路在這裡換名字）也不報 */
+const RNE={max:260,minL:30};
+function rnEdge(G,T,FB,keep){const inB=(b,x,y)=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3],at=(x,y)=>FB.findIndex(b=>inB(b,x,y)),R=[],done=new Set(),by=FB.map(()=>[]);
+  for(const t of T){t.f=at(t.x,t.y);if(t.f>=0)by[t.f].push(t);}
+  for(const t of T){if(t.f<0)continue;const A=FB[t.f];if(Math.min(t.x-A[0],A[2]-t.x,t.y-A[1],A[3]-t.y)>RNE.max)continue;const b0=rnBand(G,t.x,t.y,t.a);if(b0.w<2||b0.w>58||b0.h<0||b0.f<12||!inB(A,b0.x,b0.y)||Math.hypot(b0.x-t.x,b0.y-t.y)>Math.max(4,b0.w*.6))continue;
+    for(const sg of[0,Math.PI]){const P=rnTrace(G,b0.x,b0.y,b0.a+sg,b0.w,RNE.max+RNE.minL);let i=1;while(i<P.length&&inB(A,P[i][0],P[i][1]))i++;if(i>=P.length)continue;
+      const p=P[i-1],q=P[i],f=at(q[0],q[1]);if(f<0||f===t.f)continue;const B=FB[f];
+      let k=1;for(const[c,v0,v1]of[[A[0],p[0],q[0]],[A[2],p[0],q[0]],[A[1],p[1],q[1]],[A[3],p[1],q[1]]])if(v0!==v1&&(v0-c)*(v1-c)<=0)k=Math.min(k,(c-v0)/((v1-v0)||1));const x=p[0]+(q[0]-p[0])*k,y=p[1]+(q[1]-p[1])*k;
+      if(keep&&!keep(x,y))continue;let j=i;while(j<P.length&&inB(B,P[j][0],P[j][1]))j++;const len=(j-i)*6;if(len<RNE.minL)continue;
+      const id=t.nm+'|'+f+'|'+Math.round(x/60)+'|'+Math.round(y/60);if(done.has(id))continue;
+      if(by[f].some(o=>o.nm===t.nm||rnSame(o.tk,t.tk)||rnSame(t.tk,o.tk)))continue;
+      // 路上（順著路的方向）寫著別的路名；橫過去的路名不算
+      const same=o=>o.nm===t.nm||rnSame(o.tk,t.tk)||rnSame(t.tk,o.tk),on=(o,m,n)=>{for(let k=m;k<n;k++){const c=P[k],e=P[k+1<P.length?k+1:k-1];if(Math.hypot(c[0]-o.x,c[1]-o.y)<Math.max(5,c[2]/2+2)&&rnDa(Math.atan2(e[1]-c[1],e[0]-c[0]),o.a)<.4)return true;}return false;};
+      if(by[f].some(o=>on(o,i,j))||by[t.f].some(o=>o!==t&&!same(o)&&on(o,0,i)))continue;
+      done.add(id);R.push({x,y,nm:t.nm,from:t.f,to:f,len,path:P.slice(0,j)});}}
+  return R;}
 /** 圖層要不要畫進格網：0 不要、1 擋住（房屋、圍牆…）、3 路邊線。高架、橋、捷運、箱涵、分隔島、增建（二樓懸出來的）不擋路 */
 function rnRole(n){if(/TXT|註記/i.test(n))return 0;if(/分棟|分戶/.test(n))return 1;const r=areaRole(n);
   if(!r||!r.b||r.b&(AR_ELEV|AR_ADD|AR_DITCH)||r.gate||r.tower||/分隔島|行人陸橋|地下道|捷運|管涵|箱涵|停車場|橋|鐵路|隧道|自行車|電塔|門$/.test(n))return 0;
@@ -95,17 +118,23 @@ const rnSame=(l,d)=>{const k=rnDeep(d);return rnDeep(l)===k&&l[k]===d[k]&&addrFi
 /* ---------- 接到畫面 ---------- */
 let roadShow=localStorage.getItem('roadShow')==='1',roadSet=null,roadJob=null,roadGrid=null;
 /** 底圖的線 → 格網（換圖才重做）。手機 App 從原生拿線，跟區域檢查同一個介面 */
-function roadGridGet(){const id=nativeOn?impLayers:imp;if(roadGrid&&roadGrid.id===id)return roadGrid;const G=rnGrid(),S=new Map(),R=new Map(),HS=new Set();
+function roadGridGet(box){const id=nativeOn?impLayers:imp;if(roadGrid&&roadGrid.id===id)return roadGrid;/* box＝只要這幾塊（接邊檢查選了圖幅），不留著 */const out=!box?()=>false:(x0,y0,x1,y1)=>!box.some(b=>x1>=b[0]&&x0<=b[2]&&y1>=b[1]&&y0<=b[3]);const G=rnGrid(),S=new Map(),R=new Map(),HS=new Set();
   for(const l of impLayers){const k=rnRole(l.name);if(k)R.set(l.name,k);if(k&&rnHouse(l.name))HS.add(l.name);}
-  const seg=(x0,y0,x1,y1,k)=>{G.line(x0,y0,x1,y1,k);rnDirAdd(S,x0,y0,x1,y1);};
+  const seg=(x0,y0,x1,y1,k)=>{if(box&&out(Math.min(x0,x1),Math.min(y0,y1),Math.max(x0,x1),Math.max(y0,y1)))return;G.line(x0,y0,x1,y1,k);rnDirAdd(S,x0,y0,x1,y1);};
   if(nativeOn){const D=JSON.parse(CadNative.areaData(JSON.stringify({b:[...R.keys()],p:[],l:[],g:[]}))||'null');if(!D||D.err)throw new Error(D?D.err:'讀不到底圖的線');
-    for(const a of D.s){const k=R.get(D.L[a[0]]);if(k&&HS.has(D.L[a[0]])){const P=a.slice(1);for(let i=0;i<P.length;i+=2){P[i]+=D.ox;P[i+1]+=D.oy;}G.fill(P);}if(k)for(let i=3;i+1<a.length;i+=2)seg(a[i-2]+D.ox,a[i-1]+D.oy,a[i]+D.ox,a[i+1]+D.oy,k);}}
-  else for(const e of imp){if(e.g||e.t==='text'||e.t==='point'||e.t==='fill')continue;const k=R.get(e.ly);if(k)for(const P of entPolys(e)){if(HS.has(e.ly))G.fill(P.flat());for(let i=1;i<P.length;i++)seg(P[i-1][0],P[i-1][1],P[i][0],P[i][1],k);}}
-  for(const e of imp)if(rnFloor(e))G.spot(e.p[0],e.p[1]);
+    for(const a of D.s){const k=R.get(D.L[a[0]]);if(k&&HS.has(D.L[a[0]])){const P=a.slice(1);for(let i=0;i<P.length;i+=2){P[i]+=D.ox;P[i+1]+=D.oy;}if(!out(P[0]-200,P[1]-200,P[0]+200,P[1]+200))G.fill(P);}if(k)for(let i=3;i+1<a.length;i+=2)seg(a[i-2]+D.ox,a[i-1]+D.oy,a[i]+D.ox,a[i+1]+D.oy,k);}}
+  else for(const e of imp){if(e.g||e.t==='text'||e.t==='point'||e.t==='fill')continue;const k=R.get(e.ly);if(k)for(const P of entPolys(e)){if(HS.has(e.ly)&&P.length&&!out(P[0][0]-200,P[0][1]-200,P[0][0]+200,P[0][1]+200))G.fill(P.flat());for(let i=1;i<P.length;i++)seg(P[i-1][0],P[i-1][1],P[i][0],P[i][1],k);}}
+  for(const e of imp)if(rnFloor(e)&&!out(e.p[0],e.p[1],e.p[0],e.p[1]))G.spot(e.p[0],e.p[1]);
+  if(box)return{id,G,S};
   // 圖上本來就有的路名文字（放大時要避開）：位置用字的中間
   const T=new Map();for(const e of imp){if(e.t!=='text'||!e.p||!/^a?94[24]|道路|路名/.test(e.ly))continue;const s=addrFw((e.lines||[]).join(''));if(!/[路街巷弄段道]$/.test(s))continue;
     const b=e.bb||entBox(e),x=(b[0]+b[2])/2,y=(b[1]+b[3])/2,k=Math.floor(x/40)*1e6+Math.floor(y/40);let l=T.get(k);if(!l)T.set(k,l=[]);l.push({x,y,ly:e.ly,e});}
   return roadGrid={id,G,S,T};}
+/** 接邊的路名（區域檢查用，不用門牌）：回傳 [{x,y,msg}]，位置在圖框上的路中間。sel＝選的圖幅，沒選＝全部 */
+function roadEdge(sel,keep){const FR=sheetFrames();if(FR.length<2)return[];const FB=FR.map(f=>f.b),T=[],box=sel&&sel.length?sel.map(f=>[f.b[0]-RNE.max-60,f.b[1]-RNE.max-60,f.b[2]+RNE.max+60,f.b[3]+RNE.max+60]):null;
+  for(const t of roadTexts()){const e=t.e,b=e.bb||entBox(e);t.x=(b[0]+b[2])/2;t.y=(b[1]+b[3])/2;t.a=(e.rot||0)+(e.vert?Math.PI/2:0);t.tk=addrTok(t.nm);T.push(t);}
+  if(!T.length)return[];const B=roadGridGet(box),R=rnEdge(B.G,T,FB,keep);if(!roadShow)roadGrid=null;
+  return R.map(z=>({x:z.x,y:z.y,msg:`接邊：這條路在${FR[z.from].num||'隔壁幅'}寫「${z.nm}」，${FR[z.to].num||'這一幅'}整幅沒寫這個路名`}));}
 const roadKey=()=>{const F=addrFrames();return{D:addrDots(),F,id:nativeOn?impLayers:imp};};
 const roadFresh=o=>{if(!o)return false;const k=roadKey();return o.D===k.D&&o.F===k.F&&o.id===k.id;};
 /** 分段算，不卡畫面；先算畫面附近的，邊算邊畫 */

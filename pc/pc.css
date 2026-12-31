@@ -52,6 +52,7 @@ button:hover{filter:brightness(1.18)}
 #pcXb{position:absolute;left:0;top:0;width:9px;height:9px;margin:-4px 0 0 -4px;border:1px solid #c3ccd6}
 #pcX.pt #pcXb{display:none}#pcX.pk #pcXh,#pcX.pk #pcXv{display:none}
 body.wbg #pcX>i{background:#333}body.wbg #pcXb{border-color:#222}
+#pcO{position:absolute;left:0;top:0;display:none;white-space:nowrap;font:12px/18px sans-serif;padding:1px 7px;border-radius:3px;background:#ffcc33;color:#2a2000}
 #pcD{position:absolute;left:0;top:0;display:none;gap:6px;white-space:nowrap}
 #pcD span{border:1px solid #5b6572;border-radius:3px;padding:1px 7px;font:13px Consolas,"DejaVu Sans Mono",monospace;background:#2b3038;color:#cfd6df}
 #pcD span small{font:11px sans-serif;color:#8f99a6;margin-right:5px}#pcD span.on small{color:#5a6573}#pcD em{font:normal 12px/22px sans-serif;color:#aab3bf;text-shadow:0 0 3px #000,0 0 3px #000}
@@ -63,6 +64,7 @@ body.wbg #pcX>i{background:#333}body.wbg #pcXb{border-color:#222}
 #pcN{display:none;width:270px;border:1px solid #4b5563;border-radius:7px;box-shadow:0 8px 24px #0009;padding:8px 10px;z-index:16}
 #pcN .hd{display:flex;align-items:center;margin-bottom:6px;font-weight:600}#pcN .hd button{margin-left:auto;font-size:15px;padding:0 6px}
 #pcNl{display:grid;grid-template-columns:1fr 1fr;gap:1px 8px}#pcNl label{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:4px;cursor:pointer}#pcNl label:hover{background:#343b45}#pcNl input{margin:0;width:15px;height:15px;accent-color:#3a93a8}
+#pcNl em{margin-left:auto;font:11px Consolas,monospace;color:#8f99a6}
 #pcN .ft{display:flex;gap:6px;margin-top:8px}#pcN .ft button{flex:1;background:#2b3038;border-radius:4px;padding:4px 0}#pcN .ft button:hover{background:#2c7386;color:#fff}
 /* 右側欄 */
 #pcRk{right:0;top:var(--pcT);bottom:calc(var(--pcC) + var(--pcS));width:28px;border-left:1px solid #353b44;display:flex;flex-direction:column;gap:2px;padding-top:4px}

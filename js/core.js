@@ -425,7 +425,7 @@ function drawSnapMark(s){
 /** 線型：沒另外設的＝隨圖層（以前直接印 e.lt，自己畫的線會變成 undefined） */
 function ltText(e){if(e.lt&&!/^BY(LAYER|BLOCK)$/i.test(e.lt))return e.lt;const l=e.imp?impLayers.find(x=>x.name===e.ly):st.layers.find(x=>x.name===e.ly),t=l&&l.lt;return'隨圖層'+(t?`（${/^CONTINUOUS$/i.test(t)?'連續線':t}）`:'');}
 function entInfo(e){
-  const ly=e.imp?`［${e.ly}］`:'';
+  const ly=e.ly?`［${e.ly}］`:'';// 自己畫的也寫圖層（使用者 2026-12-31）
   if(e.t==='line'){const L=dist(e.a,e.b);return`${ly}直線　長 ${fmt(L)}　方位角 ${dms(azimuth(e.a,e.b))}　線型 ${ltText(e)}`;}
   if(e.t==='circle')return`${ly}圓　半徑 ${fmt(e.r)}　直徑 ${fmt(2*e.r)}　周長 ${fmt(2*Math.PI*e.r)}　面積 ${fmt(Math.PI*e.r*e.r)}`;
   if(e.t==='arc'){const sw=sweepOf(e.a0,e.a1);return`${ly}弧　半徑 ${fmt(e.r)}　弧長 ${fmt(e.r*sw)}　圓心角 ${(sw*180/Math.PI).toFixed(4)}°`;}
@@ -433,8 +433,8 @@ function entInfo(e){
   if(e.t==='text')return`${ly}文字「${e.lines.join(' ')}」　字高 ${fmt(e.h)}`;
   if(e.t==='point')return`${ly}點　X ${fmt(e.p[0])}　Y ${fmt(e.p[1])}`;
   if(e.t==='fill')return`${ly}填充　面積 ${fmt(e.rings.reduce((a,r)=>a+polyArea(r),0))}`;
-  if(e.t==='dim')return`尺寸標註　${fmt(dist(e.a,e.b))}　方位角 ${dms(azimuth(e.a,e.b))}`;
-  return'手寫筆跡';
+  if(e.t==='dim')return`${ly}尺寸標註　${fmt(dist(e.a,e.b))}　方位角 ${dms(azimuth(e.a,e.b))}`;
+  return ly+'手寫筆跡';
 }
 /* ---------- 鎖點 ---------- */
 const near=(e,w,tol)=>{const b=e.bb||entBox(e);return w[0]>=b[0]-tol&&w[0]<=b[2]+tol&&w[1]>=b[1]-tol&&w[1]<=b[3]+tol;};
@@ -448,8 +448,21 @@ function extTouch(s,now){if(!s||s.kind!=='end'||!s.dirs||!s.dirs.length||!st.osm
   extTmr=setTimeout(()=>{if(extPend===P&&typeof cur!=='undefined'&&cur&&cur.snap&&cur.snap.kind==='end'&&dist(cur.snap.p,P.p)<1e-9){extPend=null;if(extAdd(P)&&typeof schedule==='function')schedule();}},350);}
 function drawExt(s){if(!st.osm.ext)return;ctx.save();ctx.strokeStyle='#ffcc00';ctx.lineWidth=1.5;
   for(const a of extAcq){const[x,y]=toS(a.p);ctx.beginPath();ctx.moveTo(x-5,y);ctx.lineTo(x+5,y);ctx.moveTo(x,y-5);ctx.lineTo(x,y+5);ctx.stroke();}
-  if(s&&s.from){ctx.strokeStyle='#ff4d4d';ctx.setLineDash([6,5]);ctx.beginPath();const q=toS(s.p);for(const f of s.from){const a=toS(f);ctx.moveTo(a[0],a[1]);ctx.lineTo(q[0],q[1]);}ctx.stroke();}
+  if(s&&s.from){ctx.strokeStyle='#ff4d4d';ctx.setLineDash([6,5]);ctx.beginPath();const q=toS(s.p);s.from.forEach((f,i)=>{const a=toS(f),c=s.fc&&s.fc[i];ctx.moveTo(a[0],a[1]);if(c){const a0=Math.atan2(f[1]-c.o[1],f[0]-c.o[0]),d=arcFwd(c,f,s.p);for(let k=1;k<24;k++){const t=a0+c.s*d*k/24,z=toS([c.o[0]+c.r*Math.cos(t),c.o[1]+c.r*Math.sin(t)]);ctx.lineTo(z[0],z[1]);}}ctx.lineTo(q[0],q[1]);});ctx.stroke();}
   ctx.restore();}
+/** 沿弧延伸：從端點 p 順著弧的方向到 x 轉多少（0～2π） */
+function arcFwd(c,p,x){const d=c.s*(Math.atan2(x[1]-c.o[1],x[0]-c.o[0])-Math.atan2(p[1]-c.o[1],p[0]-c.o[0]));return(d%(Math.PI*2)+Math.PI*2)%(Math.PI*2);}
+/** 帶頂點清單 kv 的線（從 DXF／舊圖複製、原座標貼上的，含弧段的，雲形線），端點 P[i] 往外延伸的方向（2026-12-31 使用者影片：這些線整條都不能延伸）。
+ *  直段＝[ux,uy]；弧段＝{o,r,s} 沿弧延伸（同 AutoCAD）；雲形線只有頭尾，沿切線 */
+function kvDirs(e,i){const P=e.pts,n=P.length,K=e.kv.length?e.kv:[0,n-1],at=K.indexOf(i),p=P[i],out=[];
+  for(const g of[-1,1]){let j=at+g;if(j<0||j>=K.length){if(!e.closed)continue;j=(j+K.length)%K.length;}
+    const m=e.closed?((K[j]-i)*g%n+n)%n||n:Math.abs(K[j]-i),q=P[((i+g)%n+n)%n],L=dist(p,q);if(!(L>1e-12))continue;const u=[(p[0]-q[0])/L,(p[1]-q[1])/L];
+    if(m===1){out.push(u);continue;}const end=!e.closed&&(i===0||i===n-1);if(e.spl||!e.kv.length){if(end)out.push(u);continue;}
+    const at2=k=>P[((i+g*k)%n+n)%n],c=circ3(p,at2(Math.max(1,m>>1)),at2(m));
+    if(c&&Math.abs(dist(q,c.o)-c.r)<=c.r*1e-6+1e-6)out.push({o:c.o,r:c.r,s:(q[0]-c.o[0])*(p[1]-c.o[1])-(q[1]-c.o[1])*(p[0]-c.o[0])>0?1:-1});else if(end)out.push(u);}
+  return out;}
+/** 過三點的圓；先減掉第一點再算，TWD97 的大坐標才不會掉精度（2026-12-31 前 app.js 另有一份直接用大坐標算的） */
+function circ3(a,b,c){const x1=b[0]-a[0],y1=b[1]-a[1],x2=c[0]-a[0],y2=c[1]-a[1],d=2*(x1*y2-y1*x2);if(Math.abs(d)<1e-12)return null;const A=x1*x1+y1*y1,B=x2*x2+y2*y2,x=(y2*A-y1*B)/d,y=(x1*B-x2*A)/d;return{o:[a[0]+x,a[1]+y],r:Math.hypot(x,y)};}
 function findSnap(w,tol,base){
   const O=st.osm;let best=null,bd=tol,nr=null,nd=tol;const prims=[];
   let cz=null;// 目前物件的高程（2026-12-18 放樣垂直角）
@@ -467,12 +480,12 @@ function findSnap(w,tol,base){
     switch(e.t){
       case'line':if(O.end){cand(e.a,'end',endX(U(e.a,e.b)));cand(e.b,'end',endX(U(e.b,e.a)));}if(O.mid)cand(midp(e.a,e.b),'mid');segTest(e.a,e.b);break;
       case'circle':if(O.cen)cand(e.o,'cen');if(!near(e,w,tol))break;if(O.qua)for(const[a,b]of[[1,0],[0,1],[-1,0],[0,-1]])cand([e.o[0]+a*e.r,e.o[1]+b*e.r],'qua');circTest(e,false);break;
-      case'arc':{if(O.cen)cand(e.o,'cen');if(!near(e,w,tol))break;const[p0,p1]=arcEnds(e);if(O.end){cand(p0,'end');cand(p1,'end');}
+      case'arc':{if(O.cen)cand(e.o,'cen');if(!near(e,w,tol))break;const[p0,p1]=arcEnds(e);if(O.end){cand(p0,'end',{dirs:[{o:e.o,r:e.r,s:-1}]});cand(p1,'end',{dirs:[{o:e.o,r:e.r,s:1}]});}
         if(O.mid){const m=e.a0+sweepOf(e.a0,e.a1)/2;cand([e.o[0]+e.r*Math.cos(m),e.o[1]+e.r*Math.sin(m)],'mid');}
         if(O.qua)for(let q=0;q<4;q++){const a=q*Math.PI/2;if(inRange(a,e.a0,e.a1))cand([e.o[0]+e.r*Math.cos(a),e.o[1]+e.r*Math.sin(a)],'qua');}
         circTest(e,true);break;}
       case'pline':{const P=e.pts,n=P.length,kv=e.kv;
-        if(O.end){if(!kv)P.forEach((p,i)=>cand(p,'end',endX(i>0||e.closed?U(p,P[(i-1+n)%n]):null,i<n-1||e.closed?U(p,P[(i+1)%n]):null)));else if(kv.length)kv.forEach(i=>cand(P[i],'end'));else if(!e.closed){cand(P[0],'end');cand(P[n-1],'end');}}
+        if(O.end){if(!kv)P.forEach((p,i)=>cand(p,'end',endX(i>0||e.closed?U(p,P[(i-1+n)%n]):null,i<n-1||e.closed?U(p,P[(i+1)%n]):null)));else if(kv.length||!e.closed)for(const i of kv.length?kv:[0,n-1])if(dist(P[i],w)<bd)cand(P[i],'end',{dirs:kvDirs(e,i)});}
         if(O.mid&&kv&&kv.length){for(let j=0;j<kv.length;j++){const i=kv[j],i2=j+1<kv.length?kv[j+1]:(e.closed?n:-1);if(i2===i+1)cand(midp(P[i],P[i2%n]),'mid');}}
         else if(O.mid&&!kv)for(let i=0;i+1<n+(e.closed?1:0);i++)cand(midp(P[i],P[(i+1)%n]),'mid');
         for(let i=0;i+1<n;i++)segTest(P[i],P[i+1]);if(e.closed&&n>2)segTest(P[n-1],P[0]);break;}
@@ -501,16 +514,17 @@ function findSnap(w,tol,base){
   }
   // 延伸：沿著碰過的端點往外的延長線鎖；延長線碰到游標下的線、或兩條延長線相交，鎖交點
   let ex=null,exd=tol;
-  if(O.ext&&extAcq.length){const R=[];for(const A of extAcq)for(const u of A.dirs)R.push({p:A.p,u});
-    const fwd=(r,x)=>(x[0]-r.p[0])*r.u[0]+(x[1]-r.p[1])*r.u[1];
-    for(const r of R){const t=fwd(r,w);if(t<=tol)continue;const q=[r.p[0]+r.u[0]*t,r.p[1]+r.u[1]*t],d=dist(q,w);if(d<exd){exd=d;ex={p:q,kind:'ext',from:[r.p]};}
-      const far=[r.p[0]+r.u[0]*(t+1),r.p[1]+r.u[1]*(t+1)];
-      for(const g of prims){const X=g.t==='line'?lineLine(r.p,far,g.a,g.b):lineCircFull(r.p,far,g.o,g.r);
-        for(const x of X){if(fwd(r,x)<=1e-9)continue;if(g.t==='line'&&dist(closestOnSeg(x,g.a,g.b),x)>1e-6)continue;
-          if(g.arc&&!inRange(Math.atan2(x[1]-g.o[1],x[0]-g.o[0]),...g.arc))continue;cand(x,'exti',{from:[r.p]});}}}
-    for(let i=0;i<R.length;i++)for(let j=i+1;j<R.length;j++){if(R[i].p===R[j].p)continue;
-      for(const x of lineLine(R[i].p,[R[i].p[0]+R[i].u[0],R[i].p[1]+R[i].u[1]],R[j].p,[R[j].p[0]+R[j].u[0],R[j].p[1]+R[j].u[1]]))
-        if(fwd(R[i],x)>1e-9&&fwd(R[j],x)>1e-9)cand(x,'exti',{from:[R[i].p,R[j].p]});}}
+  if(O.ext&&extAcq.length){const R=[],T2=Math.PI*2;for(const A of extAcq)for(const u of A.dirs)R.push(u.o?{p:A.p,c:u}:{p:A.p,u,q:[A.p[0]+u[0],A.p[1]+u[1]]});
+    // 往外延伸多遠（負的或 0＝不在延長的那一側）；弧最多延伸半圈
+    const fwd=(r,x)=>{if(!r.c)return(x[0]-r.p[0])*r.u[0]+(x[1]-r.p[1])*r.u[1];const d=arcFwd(r.c,r.p,x);return d<=Math.PI?d*r.c.r:(d-T2)*r.c.r;};
+    const hit=(r,g)=>r.c?(g.t==='line'?lineCircFull(g.a,g.b,r.c.o,r.c.r):circCirc(r.c.o,r.c.r,g.o,g.r)):g.t==='line'?lineLine(r.p,r.q,g.a,g.b):lineCircFull(r.p,r.q,g.o,g.r);
+    for(const r of R){const t=fwd(r,w);if(t<=tol)continue;let q;if(r.c){const d0=dist(w,r.c.o);if(!(d0>0))continue;q=[r.c.o[0]+(w[0]-r.c.o[0])/d0*r.c.r,r.c.o[1]+(w[1]-r.c.o[1])/d0*r.c.r];}else q=[r.p[0]+r.u[0]*t,r.p[1]+r.u[1]*t];
+      const d=dist(q,w);if(d<exd){exd=d;ex={p:q,kind:'ext',from:[r.p],fc:[r.c]};}
+      for(const g of prims)for(const x of hit(r,g)){if(fwd(r,x)<=1e-9)continue;if(g.t==='line'&&dist(closestOnSeg(x,g.a,g.b),x)>1e-6)continue;
+        if(g.arc&&!inRange(Math.atan2(x[1]-g.o[1],x[0]-g.o[0]),...g.arc))continue;cand(x,'exti',{from:[r.p],fc:[r.c]});}}
+    for(let i=0;i<R.length;i++)for(let j=i+1;j<R.length;j++){if(R[i].p===R[j].p)continue;const b=R[j];
+      for(const x of hit(R[i],b.c?{t:'circle',o:b.c.o,r:b.c.r}:{t:'line',a:b.p,b:b.q}))
+        if(fwd(R[i],x)>1e-9&&fwd(b,x)>1e-9)cand(x,'exti',{from:[R[i].p,b.p],fc:[R[i].c,b.c]});}}
   // 有開最近點：離垂足近才鎖垂足，其他地方鎖最近點（同 AutoCAD）
   // 放樣點和屋角幾乎重疊（匯入的坐標只到 mm）：放樣點優先，才顯示點名
   if(stkB&&(!best||stkD<=bd+tol*0.2))return stkB;

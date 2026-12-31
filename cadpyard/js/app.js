@@ -87,6 +87,7 @@ const IC={
   eraser:'<path d="M4 16l9-9 6 6-7 7H8z"/><path d="M10 20h10"/>',
   done:'<path d="M5 12l5 5 9-10"/>',
   join:'<path d="M3 17l6-6"/><path d="M15 11l6-6"/><circle cx="12" cy="11" r="2.2"/>',
+  segs:'<path d="M3 17C6 6 18 6 21 17" stroke-dasharray="2 2.500"/><path d="M3 17l4-7 5-2 5 2 4 7"/>',
   brk:'<path d="M3 18L9 12"/><path d="M15 12l6-6"/><path d="M10 7l4 10" stroke-dasharray="2 2"/>',
   dim:'<path d="M4 7v10M20 7v10M4 12h16"/><path d="M6 10l-2 2 2 2M18 10l2 2-2 2"/>',
   cclip:'<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a1 1 0 00-1 1v14a1 1 0 001 1h12a1 1 0 001-1V6a1 1 0 00-1-1h-2"/>',
@@ -274,7 +275,7 @@ const kp={
   unlockAll(){this.lock={};this.vals={};this.ref=null;this.cur0=null;this.fresh=null;},
   // AC（2026-11-25）：一次清掉所有欄位，回到跟著游標；游標回到打數字之前的位置
   clearAll(){const c0=this.cur0;if(Object.keys(this.lock).length)cur=c0?c0:(cur&&cur.typed?null:cur);this.unlockAll();this.act=this.fields()[0][0];this.render();refreshCmd();schedule();},
-  keep0(){if(!Object.keys(this.lock).length&&!this.cur0)this.cur0=cur&&!cur.typed?{raw:cur.raw.slice(),p:cur.p.slice(),snap:cur.snap}:null;},
+  keep0(){if(!Object.keys(this.lock).length&&!this.cur0)this.cur0=cur&&!cur.typed?{raw:cur.raw.slice(),p:cur.p.slice(),snap:cur.snap,idle:cur.idle}:null;},
   setMode(m){this.mode=m;this.unlockAll();this.act=this.fields()[0][0];this.render();},
   show(m){this.shown=true;if(m)this.setMode(m);$('keypad').style.display=this.hidden?'none':'block';this.render();},
   hide(){this.shown=false;$('keypad').style.display='none';},
@@ -369,10 +370,23 @@ function endCmd(){if(cmd&&cmd.cleanup)cmd.cleanup();cmd=null;extAcq=[];cur=null;
 function cancelCmd(){if(cmd&&cmd.cancel&&cmd.cancel()===false){refreshCmd();return;}endCmd();}
 function cmdPlus(){if(!cmd)return;if(cmd.kind==='points'){if(cur)commitPoint();}else if(cmd.plus)cmd.plus();}
 function cmdOk(){if(!cmd)return;if(cmd.kind==='points'&&cur&&cur.typed&&Object.keys(kp.lock).length&&!cmd.live){const last=cmdBase();if(!last||dist(last,cur.p)>1e-9){commitPoint();return;}}// 有打數字：✓＝放這一點、繼續（取代原本的＋）
-  if(cmd.kind==='points'&&cur&&!cmd.live){const last=cmdBase();if(!last||dist(last,cur.p)>1e-9)commitPoint();}if(cmd&&cmd.ok)cmd.ok();refreshCmd();}
+  if(cmd.kind==='points'&&cur&&!cur.idle&&!cmd.live){const last=cmdBase();if(!last||dist(last,cur.p)>1e-9)commitPoint();}if(cmd&&cmd.ok)cmd.ok();refreshCmd();}
 function commitPoint(){if(!cmd||!cur)return;const p=cur.p.slice();kp.unlockAll();extAcq=[];
   cmd.onPoint(p);if(cmd&&cmd.kind==='points'&&cmd.keypad==='la'&&cmdBase()&&kp.mode==='xy'&&!kp.keepXY)kp.setMode('la');kp.keepXY=false;refreshCmd();}
-function cmdUndoPt(){if(cmd&&cmd.pts&&cmd.pts.length){cmd.pts.pop();if(cmd.onUndoPt)cmd.onUndoPt();refreshCmd();}}
+/* 手機放點（使用者 2026-12-31 影片：不知道為什麼多一個點）：點一下＝放下上一個游標、游標移到新位置。
+   idle＝游標停在剛放好的點上、還沒移動：再點別處只移游標、按 ✓ 也不會多放。兩種情況會變成 idle：
+   ①點在游標旁邊（CONF_PX 內）＝確定這一點 ②按 ↶：先收掉還沒放下的游標（通常就是點錯的那個），再按才退掉前一點 */
+const CONF_PX=16;
+function idleAt(p){cur=p?{raw:p.slice(),p:p.slice(),snap:null,idle:true}:null;kp.unlockAll();refreshCmd();schedule();}
+function cmdUndoPt(){if(!cmd||!cmd.pts||!cmd.pts.length)return;const P=cmd.pts,ph=!window.CAD_PC&&cmd.kind==='points'&&!cmd.live;
+  if(ph&&cur&&!cur.idle&&dist(cur.p,P[P.length-1])>1e-9){idleAt(P[P.length-1]);return;}
+  P.pop();if(cmd.onUndoPt)cmd.onUndoPt();if(ph)idleAt(P[P.length-1]);else refreshCmd();}
+function tapPoint(w,sp){
+  if(cur&&cur.idle){if(dist(toS(cur.p),sp)>=CONF_PX)setCursorRaw(w);return;}
+  if(cur&&dist(toS(cur.p),sp)<CONF_PX){const s=snapAt(w,cmdBase()).snap;// 旁邊剛好是另一個端點、交點：那是要點它，不是確定
+    if(!s||['nea','ext','per'].includes(s.kind)||dist(toS(s.p),toS(cur.p))<3){const c=cmd,k=cur,p=cur.p.slice();commitPoint();if(cmd===c&&cmd.kind==='points'&&cur===k)idleAt(p);return;}}
+  if(cur){commitPoint();if(!cmd||cmd.kind!=='points')return;}
+  setCursorRaw(w);}
 /** 點到底圖圖塊裡的一段線：整個圖塊一起亮、顯示插入點（像 CAD） */
 let selGrpKey=null,selGrp=null,selIns=null,selE0=null,gripHit0=null;
 function selBlock(){
@@ -526,9 +540,6 @@ function cmdDim(){return pointsCmd({name:'dim',
     if(P.length===2){const off=cur?dimOff(P[0],P[1],cur.p):0;drawTemp({t:'dim',a:P[0],b:P[1],off,h:d.h,pr:d.pr,sty:d.sty});}}
 });}
 /* ---------- 幾何：三點圓、雲形線、多邊形 ---------- */
-function circ3(a,b,c){const d=2*(a[0]*(b[1]-c[1])+b[0]*(c[1]-a[1])+c[0]*(a[1]-b[1]));if(Math.abs(d)<1e-12)return null;
-  const A=a[0]*a[0]+a[1]*a[1],B=b[0]*b[0]+b[1]*b[1],C=c[0]*c[0]+c[1]*c[1];
-  const o=[(A*(b[1]-c[1])+B*(c[1]-a[1])+C*(a[1]-b[1]))/d,(A*(c[0]-b[0])+B*(a[0]-c[0])+C*(b[0]-a[0]))/d];return{o,r:dist(o,a)};}
 const angOf=(o,p)=>Math.atan2(p[1]-o[1],p[0]-o[0]);
 function arc3(a,m,b){const c=circ3(a,m,b);if(!c)return null;const t0=angOf(c.o,a),tm=angOf(c.o,m),t1=angOf(c.o,b);
   return inRange(tm,t0,t1)?{t:'arc',o:c.o,r:c.r,a0:t0,a1:t1}:{t:'arc',o:c.o,r:c.r,a0:t1,a1:t0};}
@@ -557,7 +568,7 @@ function askNum(msg,v,min,max){const r=window.prompt(msg,String(v));if(r==null)r
 /* 圓：中心、2P、3P */
 function cmdCircle(){const M=st.circM||'cen';return pointsCmd({name:'circle',
   init(){kp.setMode('la');},
-  extraBtns(){return modeBtns([['cen','中心'],['2p','2P'],['3p','3P']],M,k=>{st.circM=k;saveSettings();startCmd(cmdCircle());});},
+  extraBtns(){return modeBtns([['cen','中心'],['2p','2P'],['3p','3P']],M,k=>{st.circM=k;saveSettings();startCmd(cmdCircle());}).concat([segBtn()]);},
   hint(){const n=this.pts.length;
     if(M==='cen')return n?[`圓：${cur?'半徑 '+fmt(dist(this.pts[0],cur.p))+'　':''}點半徑上的一點，或輸入長度＝半徑`,true]:['圓（中心）：點圓心',!!cur];
     if(M==='2p')return n?[`圓：${cur?'直徑 '+fmt(dist(this.pts[0],cur.p))+'　':''}點直徑的另一端，或輸入長度＝直徑`,true]:['圓（2P）：點直徑的第一端',!!cur];
@@ -572,14 +583,14 @@ function cmdCircle(){const M=st.circM||'cen';return pointsCmd({name:'circle',
     if(M==='cen'){const r=dist(P[0],P[1]);if(r>1e-9)e={t:'circle',o:P[0].slice(),r};}
     else if(M==='2p'){const r=dist(P[0],P[1])/2;if(r>1e-9)e={t:'circle',o:midp(P[0],P[1]),r};}
     else{const k=circ3(P[0],P[1],P[2]);if(k)e={t:'circle',o:k.o,r:k.r};else{toast('三點在同一直線上，畫不出圓');return;}}
-    if(e){snapshot();addEnt(e);saveDraw();}startCmd(cmdCircle());},
+    if(e){snapshot();addEnt(segOut(e));saveDraw();}startCmd(cmdCircle());},
   ok(){},
-  preview(){const t=this.tmp();if(t)drawTemp(t);if(this.pts.length&&cur)previewPath(this.pts,cur.p,false,true);}
+  preview(){const t=this.tmp();if(t)drawTemp(segOut(t));if(this.pts.length&&cur)previewPath(this.pts,cur.p,false,true);}
 });}
 /* 弧：3P、中心-起點-終點 */
 function cmdArc(){const M=st.arcM||'3p';return pointsCmd({name:'arc',
   init(){kp.setMode('la');},
-  extraBtns(){return modeBtns([['3p','3P'],['cse','中心']],M,k=>{st.arcM=k;saveSettings();startCmd(cmdArc());});},
+  extraBtns(){return modeBtns([['3p','3P'],['cse','中心']],M,k=>{st.arcM=k;saveSettings();startCmd(cmdArc());}).concat([segBtn()]);},
   hint(){const n=this.pts.length,t=this.tmp();const info=t?`　半徑 ${fmt(t.r)}　弧長 ${fmt(t.r*sweepOf(t.a0,t.a1))}`:'';
     if(M==='3p')return[['弧（3P）：點起點','弧（3P）：點弧上經過的一點','弧（3P）：點終點'][n]+info,!!cur];
     return[['弧（中心）：點圓心','弧（中心）：點起點（決定半徑）','弧（中心）：點終點方向（逆時針）'][n]+info,!!cur];},
@@ -587,19 +598,19 @@ function cmdArc(){const M=st.arcM||'3p';return pointsCmd({name:'arc',
     if(M==='3p')return arc3(P[0],P[1],c);const r=dist(P[0],P[1]);if(r<1e-9||dist(P[0],c)<1e-9)return null;return{t:'arc',o:P[0],r,a0:angOf(P[0],P[1]),a1:angOf(P[0],c)};},
   onPoint(p){if(this.pts.length<2){this.pts.push(p);return;}const keep=cur;cur={p};const e=this.tmp();cur=keep;
     if(!e){toast(M==='3p'?'三點在同一直線上，畫不出弧':'終點不能跟圓心重合');return;}
-    snapshot();addEnt({t:'arc',o:e.o.slice(),r:e.r,a0:e.a0,a1:e.a1});saveDraw();startCmd(cmdArc());},
+    snapshot();addEnt(segOut({t:'arc',o:e.o.slice(),r:e.r,a0:e.a0,a1:e.a1}));saveDraw();startCmd(cmdArc());},
   ok(){},
-  preview(){const t=this.tmp();if(t)drawTemp(t);if(cur)previewPath(this.pts,cur.p,false,true);}
+  preview(){const t=this.tmp();if(t)drawTemp(segOut(t));if(cur)previewPath(this.pts,cur.p,false,true);}
 });}
 /* 雲形線（擬合） */
 function cmdSpline(){return pointsCmd({name:'spline',
   init(){kp.setMode('la');},
   hint(){const n=this.pts.length;return[n?`雲形線：已 ${n} 個擬合點，點下一點。✓ 完成`:(cur?'拖曳微調，再點下一點':'雲形線（擬合）：點第一個擬合點'),!!cur];},
   onPoint(p){const P=this.pts;if(!P.length||dist(P[P.length-1],p)>1e-9)P.push(p);},
-  extraBtns(){return this.pts.length>=3?[{t:'閉合',f:()=>{this.closed=true;this.finish();}}]:[];},
+  extraBtns(){return(this.pts.length>=3?[{t:'閉合',f:()=>{this.closed=true;this.finish();}}]:[]).concat([segBtn()]);},
   ok(){this.finish();},
   finish(){const F=this.pts;if(F.length>=2){const s=splinePts(F,!!this.closed&&F.length>=3);snapshot();
-      addEnt({t:'pline',pts:s.pts,kv:s.kv,closed:!!this.closed&&F.length>=3,spl:{fit:F.map(p=>p.slice())}});saveDraw();toast('已畫好雲形線');}
+      addEnt(segOut({t:'pline',pts:s.pts,kv:s.kv,closed:!!this.closed&&F.length>=3,spl:{fit:F.map(p=>p.slice())}}));saveDraw();toast('已畫好雲形線');}
     startCmd(cmdSpline());},
   preview(){const F=this.pts.concat(cur?[cur.p]:[]);if(F.length>=2){const s=splinePts(F,false);drawTemp({t:'pline',pts:s.pts,closed:false});}
     for(const p of this.pts){const q=toS(p);ctx.fillStyle='#4fb3c8';ctx.fillRect(q[0]-2.5,q[1]-2.5,5,5);}}
@@ -1350,6 +1361,32 @@ function offsetEnt(e,d,w,quiet){
   return null;
 }
 
+/* ---------- 弧轉短線（使用者 2026-12-31：編輯那邊似乎不支援弧線，圖上圓的都是短直線）：圓、弧、含弧的聚合線、雲形線 → 頂點都在弧上的直線段 ----------
+   分段照圖上的習慣：直線離弧最多 1cm（115-12-17 半徑 2～30m 的矢高中位數 1.4～1.5cm），小圓一段最多 15° */
+const SEG_SAG=.01;
+function arcSegs(r,sw){const t=Math.min(Math.PI/12,2*Math.acos(Math.max(-1,1-SEG_SAG/r)));return Math.max(1,Math.ceil(Math.abs(sw)/t-1e-9));}
+function dpKeep(P,i,j,tol,K){let b=-1,bd=tol;for(let k=i+1;k<j;k++){const d=dist(closestOnSeg(P[k],P[i],P[j]),P[k]);if(d>bd){bd=d;b=k;}}if(b>0){dpKeep(P,i,b,tol,K);K.add(b);dpKeep(P,b,j,tol,K);}}
+const isCurved=e=>!!e&&(e.t==='arc'||e.t==='circle'||(e.t==='pline'&&!!(e.spl||e.av||e.kv&&e.kv.length!==e.pts.length)));
+function toSegs(e){if(!isCurved(e))return e;const arc=(o,r,a0,sw,out,end)=>{const n=arcSegs(r,sw);for(let k=1;k<n;k++)out.push([o[0]+r*Math.cos(a0+sw*k/n),o[1]+r*Math.sin(a0+sw*k/n)]);if(end)out.push(end.slice());};
+  let P=[],closed=false;const k=keepProps(e);delete k.kv;
+  if(e.t==='circle'){P.push([e.o[0]+e.r,e.o[1]]);arc(e.o,e.r,0,TAU,P,null);closed=true;}
+  else if(e.t==='arc'){const[a,b]=arcEnds(e);P.push(a.slice());arc(e.o,e.r,e.a0,sweepOf(e.a0,e.a1),P,b);}
+  else{const Q=e.closed?e.pts.concat([e.pts[0]]):e.pts,n=Q.length;closed=!!e.closed;
+    const V=e.spl||!(e.kv&&e.kv.length)?[0,...(closed?[n>>1]:[]),n-1]:[...e.kv,...(closed?[n-1]:[])];P.push(Q[V[0]].slice());
+    for(let v=1;v<V.length;v++){const i=V[v-1],j=V[v];if(j<=i)continue;const c=j-i>1&&!e.spl?circ3(Q[i],Q[(i+j)>>1],Q[j]):null;
+      if(j-i>1&&c&&Math.abs(dist(Q[i+1],c.o)-c.r)<=c.r*1e-6+1e-6){const a0=angOf(c.o,Q[i]);let sw=0;for(let m=i+1;m<=j;m++){let d=angOf(c.o,Q[m])-angOf(c.o,Q[m-1]);d-=TAU*Math.round(d/TAU);sw+=d;}arc(c.o,c.r,a0,sw,P,Q[j]);}
+      else{const K=new Set();if(j-i>1)dpKeep(Q,i,j,SEG_SAG,K);for(const m of[...K].sort((x,y)=>x-y))P.push(Q[m].slice());P.push(Q[j].slice());}}
+    if(closed)P.pop();}
+  return Object.assign({t:'pline',pts:P,closed},k);}
+const segOut=e=>st.arcSeg?toSegs(e):e;
+/** 圓、弧、雲形線的「短直線」開關：開著時畫好直接就是短直線，記住 */
+const segBtn=f=>({t:'短直線',c:'mode'+(st.arcSeg?' on':''),f:()=>{st.arcSeg=!st.arcSeg;saveSettings();toast(st.arcSeg?'畫好的弧會直接變成短直線':'畫好的弧維持真正的弧',1800);refreshCmd();schedule();}});
+function cmdSegs(){return selectStage({title:'弧轉短線',verb:'轉換',next(){
+  const L=[...selSet].filter(isCurved);if(!L.length){toast('選到的都沒有弧');return;}
+  snapshot();let n=0;for(const e of L){const i=st.ents.indexOf(e);if(i<0)continue;const o=toSegs(e);n+=o.closed?o.pts.length:o.pts.length-1;st.ents[i]=o;}
+  saveDraw();endCmd();toast(`已把 ${L.length} 個弧線換成短直線，共 ${n} 段`,3000);
+},extra:{name:'segs',filter:e=>!e.imp&&!blkLocked(e)&&isCurved(e)}});}
+
 /* ---------- 接合（JOIN）：端點相接的直線、多段線接成一條多段線 ---------- */
 const JOIN_TOL=1e-4;
 function cmdJoin(){return selectStage({title:'接合',verb:'接合',next(){
@@ -1459,13 +1496,13 @@ function gripsOf(e){
 function hitGrip(sp){if(selE&&!selE.imp&&selE.og&&selE.gb&&ownShown(selE)&&selSet.size<=1){selBlock();const ins=selIns||selE.gi;return ins&&dist(toS(ins),sp)<SNAP_PX?{p:ins,k:'blk'}:null;}// 圖塊只有插入點一個夾點
   if(!selE||selE.imp||!ownShown(selE)||selSet.size>1)return null;let best=null,bd=SNAP_PX;for(const g of gripsOf(selE)){const q=toS(g.p),d=dist(q,sp);if(d<bd){bd=d;best=g;}}return best;}
 function applyGrip(e,g,p){
-  const c=JSON.parse(JSON.stringify(e)),b=g.p;
+  const c=JSON.parse(JSON.stringify(e)),b=g.p;if(!c.av&&!c.spl&&c.kv&&c.kv.length===c.pts.length)delete c.kv;// 每一點都是頂點＝一般多段線（從 DXF 複製來的會帶著），留著的話加頂點後會對不上
   switch(g.k){
     case'a':c.a=p.slice();break;case'b':c.b=p.slice();break;
     case'v':if(c.av){c.av[g.i]=p.slice();plBuild(c);}else c.pts[g.i]=p.slice();break;
     case'm':{const V=c.av||c.pts,n=V.length,dx=p[0]-b[0],dy=p[1]-b[1];for(const j of[g.i,(g.i+1)%n])V[j]=[V[j][0]+dx,V[j][1]+dy];if(c.av)plBuild(c);break;}// 整段平移
     case'arcm':{c.bu[g.i]=bulge3(c.av[g.i],p,c.av[(g.i+1)%c.av.length]);plBuild(c);break;}// 轉換為弧：拖中點定弧
-    case'addv':{const V=c.av||c.pts;V.splice(g.i+1,0,p.slice());if(c.av){c.bu.splice(g.i+1,0,0);plBuild(c);}break;}// 加入頂點
+    case'addv':{const V=c.av||c.pts;V.splice(g.i+1,0,p.slice());if(c.av){c.bu.splice(g.i+1,0,0);plBuild(c);}else if(c.kv&&c.kv.length)c.kv=[...c.kv.map(k=>k>g.i?k+1:k),g.i+1].sort((x,y)=>x-y);break;}// 加入頂點
     case'lineadd':return plBuild({t:'pline',pts:[c.a,p.slice(),c.b],closed:false,ly:c.ly,ci:c.ci,lt:c.lt,w:c.w,lw:c.lw});
     case'linearc':{const o={t:'pline',av:[c.a,c.b],bu:[bulge3(c.a,p,c.b)],closed:false,ly:c.ly,ci:c.ci,lt:c.lt,w:c.w,lw:c.lw};return plBuild(o);}
     case'fit':{c.spl.fit[g.i]=p.slice();const s=splinePts(c.spl.fit,!!c.closed);c.pts=s.pts;c.kv=s.kv;break;}
@@ -2089,8 +2126,7 @@ function onTap(sp){
   switch(cmd.kind){
     case'points':
       if(cmd.live){setCursorRaw(w);if(cmd.tapLive)cmd.tapLive(sp);return;}
-      if(cur){commitPoint();if(!cmd||cmd.kind!=='points')return;}
-      setCursorRaw(w);return;
+      tapPoint(w,sp);return;
     case'select':{const f0=cmd.filter,flt=st.lockBase?(x=>!x.imp&&(!f0||f0(x))):f0,gOf=e=>(!e.imp&&e.og)?ownGroup(e):(cmd.group&&e.g)?groupOf(e):[e];
       const cy=pickCycle(sp,w,flt,cmd._lastAdd&&selSet.has(cmd._lastAdd)?cmd._lastAdd:null);
       if(cy){const[nx,old]=cy;for(const x of gOf(old))selSet.delete(x);for(const x of gOf(nx))selSet.add(x);cmd._lastAdd=nx;refreshCmd();return;}
@@ -2105,7 +2141,7 @@ function onTap(sp){
 const TABS=[
   ['sel','選取',()=>{endCmd();closePanel();}],
   ['draw','繪製',[['pen','手寫',cmdPen],['pline','多段線',cmdPline],['wide','粗多段線',()=>cmdWide()],['line','直線',cmdLine],['circle','圓',cmdCircle],['arc','弧',cmdArc],['spline','雲形線',cmdSpline],['polygon','多邊形',cmdPolygon],['text','文字',cmdText],['ldr','引線註記',()=>cmdLeader()],['dim','標註',cmdDim],['ins','插入圖塊',cmdInsert]]],
-  ['edit','編輯',[['move','移動',()=>cmdMove(false)],['copy','複製',()=>cmdMove(true)],['rot','旋轉',cmdRotate],['mirror','鏡射',cmdMirror],['scale','縮放',cmdScale],['offset','偏移',cmdOffset],['trim','修剪',()=>cmdTrimExt(false)],['extend','延伸',()=>cmdTrimExt(true)],['join','接合',cmdJoin],['brk','打斷',cmdBreak],['del','刪除',cmdDelete],['chly','改圖層',cmdChLayer],['cclip','複製到剪貼簿',cmdCopyClip],['pclip','原座標貼上',cmdPasteOrig]]],
+  ['edit','編輯',[['move','移動',()=>cmdMove(false)],['copy','複製',()=>cmdMove(true)],['rot','旋轉',cmdRotate],['mirror','鏡射',cmdMirror],['scale','縮放',cmdScale],['offset','偏移',cmdOffset],['trim','修剪',()=>cmdTrimExt(false)],['extend','延伸',()=>cmdTrimExt(true)],['join','接合',cmdJoin],['segs','弧轉短線',cmdSegs],['brk','打斷',cmdBreak],['del','刪除',cmdDelete],['chly','改圖層',cmdChLayer],['cclip','複製到剪貼簿',cmdCopyClip],['pclip','原座標貼上',cmdPasteOrig]]],
   ['meas','測量',[['len','量長度',cmdMeasure],['xy','點坐標',()=>cmdCoord(false)],['ll','經緯度',()=>cmdCoord(true)],['stake','放樣',cmdStake],['area','測面積',cmdArea],['polar','光線法',cmdPolar]]],
   // 檢查（2026-11-30）：原本散在圖層表單、檢查設定、設定裡，交件前每份圖都要跑，獨立一個分頁；按鈕照舊叫原本的處理
   ['chk','檢查',[['rchk','區域檢查',()=>{$('lyArea').click();}],['tick','勾選確認',()=>{$('tickBtn').click();}],['qdone','分幅完成',()=>{qToggle();}],['addr','門牌',()=>{$('addrBtn').click();}],['rname','路名',()=>{roadToggle();}],
@@ -2137,7 +2173,7 @@ function tabsFade(){const t=$('tabs');if(!t)return;const r=t.scrollWidth-t.clien
 addEventListener('resize',()=>tabsFade());
 function closePanel(){tab=null;$('panel').style.display='none';if(cmd&&cmd.keypad&&!kp.hidden)kp.show();updateUI();}
 function updateUI(){
-  const active=cmd?{pline:'draw',wide:'draw',line:'draw',circle:'draw',arc:'draw',spline:'draw',polygon:'draw',text:'draw',textalign:'draw',leader:'draw',marea:'meas',polar:'meas',stake:'meas',move:'edit',copy:'edit',rot:'edit',offset:'edit',dim:'draw',trim:'edit',extend:'edit',join:'edit',brk:'edit',copyclip:'edit',grip:'sel',del:'edit',chly:'edit',mlen:'meas',xy:'meas',ll:'meas',pen:'draw'}[cmd.name]:'sel';
+  const active=cmd?{pline:'draw',wide:'draw',line:'draw',circle:'draw',arc:'draw',spline:'draw',polygon:'draw',text:'draw',textalign:'draw',leader:'draw',marea:'meas',polar:'meas',stake:'meas',move:'edit',copy:'edit',rot:'edit',offset:'edit',dim:'draw',trim:'edit',extend:'edit',join:'edit',segs:'edit',brk:'edit',copyclip:'edit',grip:'sel',del:'edit',chly:'edit',mlen:'meas',xy:'meas',ll:'meas',pen:'draw'}[cmd.name]:'sel';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',(tab||active)===b.dataset.k));
   $('tSnap').classList.toggle('on',st.snap);$('tOrtho').classList.toggle('on',st.ortho);
   $('tUndo').disabled=!undoS.length&&!(cmd&&cmd.pts&&cmd.pts.length);$('tRedo').disabled=!redoS.length;
@@ -2635,11 +2671,20 @@ function findSmallJS(S,max,NW,QS){
     if(iso&&total<max)out.push({x:(bb[0]+bb[2])/2,y:(bb[1]+bb[3])/2,len:total,l:e.ly});}
   return out;
 }
+/** 樓梯上標行走方向的短箭頭（一段線加一個小鉤，轉彎 120° 以上）不是斷掉的小線段（使用者 2026-12-30，299470.27 2766833.62）；直的短線照抓。
+ *  手機原生回來的只有位置和長度，形狀另外用 areaData 要，不用改 APK */
+function smallNoArrow(L){const ST=new Set(L.map(m=>m.l).filter(n=>/階梯|^a?93904/.test(n)));if(!ST.size)return L;const A=[];
+  const add=P=>{if(P.length<3)return;let l=0,sharp=false;for(let i=1;i<P.length;i++){l+=dist(P[i-1],P[i]);if(i>1){const ux=P[i-1][0]-P[i-2][0],uy=P[i-1][1]-P[i-2][1],vx=P[i][0]-P[i-1][0],vy=P[i][1]-P[i-1][1],n=Math.hypot(ux,uy)*Math.hypot(vx,vy);if(n>1e-9&&(ux*vx+uy*vy)/n<=-.5)sharp=true;}}
+    if(!sharp||l>smallMaxV())return;const X=P.map(p=>p[0]),Y=P.map(p=>p[1]);A.push([(Math.min(...X)+Math.max(...X))/2,(Math.min(...Y)+Math.max(...Y))/2,l]);};
+  if(nativeOn){let D=null;try{D=JSON.parse(CadNative.areaData(JSON.stringify({b:[...ST],p:[],l:[],g:[]}))||'null');}catch(_){}if(!D||!D.s)return L;for(const a of D.s){const P=[];for(let i=1;i+1<a.length;i+=2)P.push([a[i]+D.ox,a[i+1]+D.oy]);add(P);}}
+  else for(const e of imp)if(!e.g&&ST.has(e.ly)&&e.t==='pline')add(entPolys(e)[0]||[]);
+  return A.length?L.filter(m=>!(ST.has(m.l)&&A.some(a=>Math.abs(a[0]-m.x)<.05&&Math.abs(a[1]-m.y)<.05&&Math.abs(a[2]-m.len)<.02))):L;}
 async function findSmall(){
   const nw=smallLayers(),q=qLayers(),only=nw.concat(q);let L=[];
   if(!only.length){toast('沒有數字開頭的新圖層或 Q 圖層');return;}
   if(nativeOn){try{L=await CadCall('Cad','small',{max:smallMaxV(),only,q});}catch(err){toast('找小線段失敗：'+(err.message||err));return;}}
   else L=findSmallJS(new Set(only),smallMaxV(),new Set(nw),new Set(q));
+  L=smallNoArrow(L);
   smallKey=impName;smallMode='small';setTimeout(()=>{okApply();updSmallBar();schedule();},0);smallMarks=L.map(m=>({p:[m.x,m.y],len:m.len,l:m.l}));smallIdx=-1;
   toast(smallMarks.length?`找到 ${smallMarks.length} 段小於 ${smallMaxV()}m 的線（新圖層和 Q 圖層、不含等高線、沒跟同圖層線相接的）`:'沒有找到小線段',3000);
   if(!smallMarks.length)smallMarks=null;updSmallBar();schedule();
@@ -2797,17 +2842,19 @@ function areaCollect(){
       for(const P of entPolys(e)){const a=[];for(const q of P)a.push(q[0]-ox,q[1]-oy);pushLine(a,r,e.ly);}}
     for(const g of grp.values())grpPt((g.gi?g.gi[0]:(g.b[0]+g.b[2])/2)-ox,(g.gi?g.gi[1]:(g.b[1]+g.b[3])/2)-oy,roles.get(g.ly),g.ly);
   }
-  const notes=[],rnames=[],ftxt=[],pbn=[],wip=[];for(const e of imp){if(e.t!=='text')continue;if(e.p&&/^a?94[24]|道路|路名/.test(e.ly))rnames.push([e.p[0]-ox,e.p[1]-oy]);// 路名：門裡面有路名＝門內也是道路（2026-11-26）
+  const notes=[],rnames=[],ftxt=[],vents=[],pbn=[],wip=[];for(const e of imp){if(e.t!=='text')continue;if(e.p&&/^a?94[24]|道路|路名/.test(e.ly))rnames.push([e.p[0]-ox,e.p[1]-oy]);// 路名：門裡面有路名＝門內也是道路（2026-11-26）
     if(e.p&&waterTx(e.ly)){const b=e.bb||entBox(e);waters.push(b&&isFinite(b[0])?[(b[0]+b[2])/2-ox,(b[1]+b[3])/2-oy,0]:[e.p[0]-ox,e.p[1]-oy,0]);}
     // 文字代替圖例（2026-12-09 使用者）：沒有圖例、只能寫字的地物，只認這幾種（太籠統會漏報）；插入點和文字中心都記
     if(e.p&&AREA_TXT_FEAT.test(e.lines.join('').replace(/\s/g,''))){const b=e.bb||entBox(e);ftxt.push([e.p[0]-ox,e.p[1]-oy]);if(b&&isFinite(b[0]))ftxt.push([(b[0]+b[2])/2-ox,(b[1]+b[3])/2-oy]);}
+    // 通風口（寫在中文註記，使用者 2026-12-30）：字常比那塊地寬，沿著字取幾點，area.js 挑最小的那一區
+    if(e.p&&/[通出進排]風(口|設備)/.test(e.lines.join(''))){const b=e.bb||entBox(e);if(b&&isFinite(b[0])){const v=[e.p[0]-ox,e.p[1]-oy],r=e.rot||0,cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2,L=Math.max(b[2]-b[0],b[3]-b[1])*.45;for(const t of[-1,-.5,0,.5,1])v.push(cx+Math.cos(r)*L*t-ox,cy+Math.sin(r)*L*t-oy);vents.push(v);}}
     if(e.p&&/行人陸橋/.test(e.ly))pbn.push([e.p[0]-ox,e.p[1]-oy]);
     if(e.p&&/施工中|建築中/.test(e.lines.join('')))wip.push([e.p[0]-ox,e.p[1]-oy]);// 施工中：附近道路懸空不報// 行人陸橋名稱：橋面不查地物
     const r=roles.get(e.ly);if(r)textPt(e,r);else if(/註記/.test(e.ly)&&e.p)notes.push([e.p[0]-ox,e.p[1]-oy]);}// 中文註記（候車亭、警衛室…）：有寫名稱的房子不算沒有註記
   // 七碼（2026-12-15）：編碼線大多是七碼；作業圖＝有「作業區」圖層（範圍線），成圖沒有
   let n7=0,n5=0;for(const L of lines){if(L.r&AR_FRAME)continue;if(L.k7)n7++;else if(/^a?\d{5}/.test(L.ly||''))n5++;}
   const k7=n7>n5,wk=ranges.filter(r=>/作業區/.test(r.ly||''));
-  return{lines,points,gates,withHouse,bigKinds,entry,veg,ditch,odd,notes,rnames,waters,ftxt,pbn,wip,ox,oy,k7,work:impLayers.some(l=>/作業區/.test(l.name)),range:areaPickRange(k7&&wk.length?wk:ranges,lines)};
+  return{lines,points,gates,withHouse,bigKinds,entry,veg,ditch,odd,notes,rnames,waters,ftxt,vents,pbn,wip,ox,oy,k7,work:impLayers.some(l=>/作業區/.test(l.name)),range:areaPickRange(k7&&wk.length?wk:ranges,lines)};
 }
 /** 作業範圍：沒有編碼的圖層上最能框住新畫線的封閉線；回傳 {ring, inside:新畫的在裡面還是外面} */
 function areaPickRange(ranges,lines){
@@ -2843,7 +2890,7 @@ function areaHoles(k){if(areaHoleC.has(k))return areaHoleC.get(k);const T=areaTo
   areaHoleC.set(k,H);return H;}
 function areaRun(D){
   const keep=areaKeep(D);
-  const kt={};const R=areaCheck(D.lines,D.points,{keepTopo:kt,tol:areaTolV(),edgeTol:edgeTolV(),gates:D.gates,withHouse:D.withHouse,bigKinds:D.bigKinds,entry:D.entry,veg:D.veg,ditch:D.ditch,odd:D.odd,notes:D.notes,rnames:D.rnames,waters:D.waters,ftxt:D.ftxt,pbn:D.pbn,keep,k7:!!D.k7,wip:D.wip});
+  const kt={};const R=areaCheck(D.lines,D.points,{keepTopo:kt,tol:areaTolV(),edgeTol:edgeTolV(),gates:D.gates,withHouse:D.withHouse,bigKinds:D.bigKinds,entry:D.entry,veg:D.veg,ditch:D.ditch,odd:D.odd,notes:D.notes,rnames:D.rnames,waters:D.waters,ftxt:D.ftxt,vents:D.vents,pbn:D.pbn,keep,k7:!!D.k7,wip:D.wip});
   areaTopo=kt.T?{F:kt.T.F,locate:kt.T.locate,ox:D.ox,oy:D.oy}:null;areaFills=new Map();areaHoleC.clear();
   if(keep){const n0=R.marks.length;R.marks=R.marks.filter(m=>keep(m.kx??m.x,m.ky??m.y));/* 接邊屬性問題：圓圈畫在區裡，要不要留看框上的點 */R.st.outRange=n0-R.marks.length;}
   const c={};for(const m of R.marks)c[m.type]=(c[m.type]||0)+1;R.st.cnt=c;return R;
@@ -3096,12 +3143,13 @@ function addrTap(sp){if(addrHl){addrHl=null;schedule();}if(!addrShow||!addrRaw||
   const sk=K.filter(k=>Math.hypot(D.X[k]-D.X[bk],D.Y[k]-D.Y[bk])<1),same=sk.map(k=>D.L[k]);setHint([...new Set(same)].join('、'),true);
   const fl=Math.max(0,...sk.map(k=>D.FL[k]||0));addrHl=fl?{x:D.X[bk],y:D.Y[bk],t:fl+'F'}:null;schedule();return true;}
 /** 圖上道路路名（942／944 道路、橋圖層的文字）和附近門牌比對 */
-function addrCheck(){if(!addrRaw)return[];const R=[];const txt=[];let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;
-  for(const e of imp){if(e.t!=='text'||!e.p||!/^a?94[24]|道路|路名/.test(e.ly))continue;const raw=addrFw((e.lines||[]).join(''));
+/** 圖上的路名文字 [{nm,e}]；快速道路、橋、只有路線編號的不算 */
+function roadTexts(){const O=[];for(const e of imp){if(e.t!=='text'||!e.p||!/^a?94[24]|道路|路名/.test(e.ly))continue;const raw=addrFw((e.lines||[]).join(''));
     // 七碼的「縣144_柳橋路一段」「台1_中山路一段_縱貫公路」：去掉路線編號，取第一段路名
     const nm=raw.split('_').find(s=>/[路街巷弄段道]$/.test(s)&&!/^(台|縣|鄉|市|區|[^\d_]{1,2})\d+/.test(s));
-    if(!nm||nm.length<2||/^[路街巷弄段道]$/.test(nm[0])||/快速道路|高速|快速公路|聯絡道|橋$|自行車|牽引道|坡道/.test(nm))continue;
-    txt.push({x:e.p[0],y:e.p[1],nm});x0=Math.min(x0,e.p[0]);y0=Math.min(y0,e.p[1]);x1=Math.max(x1,e.p[0]);y1=Math.max(y1,e.p[1]);}
+    if(!nm||nm.length<2||/^[路街巷弄段道]$/.test(nm[0])||/快速道路|高速|快速公路|聯絡道|橋$|自行車|牽引道|坡道/.test(nm))continue;O.push({nm,e});}return O;}
+function addrCheck(minSub=2){if(!addrRaw)return[];const R=[];const txt=[];let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;
+  for(const t of roadTexts()){const p=t.e.p;txt.push({x:p[0],y:p[1],nm:t.nm});x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
   if(!txt.length)return R;const I=addrBuild(x0,y0,x1,y1);
   const near=(x,y,r)=>{const o=[],n=Math.ceil(r/I.C);for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++)for(const p of I.G.get((Math.floor(x/I.C)+i)+','+(Math.floor(y/I.C)+j))||[])if(Math.hypot(p.x-x,p.y-y)<r)o.push(p);return o;};
   for(const t of txt){const lt=addrTok(t.nm);const n1=near(t.x,t.y,60);if(n1.length<2)continue;// 附近沒門牌（快速道路、河濱、農路）不比
@@ -3120,9 +3168,10 @@ function addrCheck(){if(!addrRaw)return[];const R=[];const txt=[];let x0=1e18,y0
     for(let i=0;i<P.length;i++){if(seen[i])continue;const C=[i];seen[i]=1;
       for(let q=0;q<C.length;q++){const a=P[C[q]];for(let j=0;j<P.length;j++)if(!seen[j]&&Math.abs(P[j].x-a.x)<40&&Math.abs(P[j].y-a.y)<40&&Math.hypot(P[j].x-a.x,P[j].y-a.y)<40){seen[j]=1;C.push(j);}}
       // 不到 3 間（短街，例：長壽一街只有 2 間；有的路只剩 1 間門牌）：只看路、街這層（巷、弄常常不寫），整張圖都沒寫過這個路名才報（2026-12-01）
-      if(C.length<3&&(g.d.ln!==undefined||g.d.al!==undefined||txt.some(t=>fitFull(t.tk,g.d))))continue;if(C.some(c=>txtNear(P[c].x,P[c].y,80).some(t=>fitFull(t.tk,g.d))))continue;
+      // 巷、弄 2 間就報（使用者 2026-12-30：中山路二段482巷11弄只有 3、5 號；以前要 3 間）；只有 2 間的多半是同一條巷子被拆開，路名找遠一點（150m）
+      const small=C.length<3&&(g.d.ln!==undefined||g.d.al!==undefined),rr=small?150:80;if(small?C.length<minSub:C.length<3&&txt.some(t=>fitFull(t.tk,g.d)))continue;if(C.some(c=>txtNear(P[c].x,P[c].y,rr).some(t=>fitFull(t.tk,g.d))))continue;
       let cx=0,cy=0;for(const c of C){cx+=P[c].x;cy+=P[c].y;}cx/=C.length;cy/=C.length;let m=P[C[0]],md=1e18;for(const c of C){const dd=Math.hypot(P[c].x-cx,P[c].y-cy);if(dd<md){md=dd;m=P[c];}}
-      const nm=P[C[0]].full+(g.d.al?g.d.al+'弄':'');R.push({x:m.x,y:m.y,miss:1,msg:C.length<3?`門牌是「${nm}」（${C.length} 間），整張圖都沒寫這個路名`:`門牌是「${nm}」（${C.length} 間），附近 80m 圖上沒寫這個路名`});}}
+      const nm=P[C[0]].full+(g.d.al?g.d.al+'弄':'');R.push({x:m.x,y:m.y,miss:1,msg:C.length<3&&!small?`門牌是「${nm}」（${C.length} 間），整張圖都沒寫這個路名`:`門牌是「${nm}」（${C.length} 間），附近 ${rr}m 圖上沒寫這個路名`});}}
   return R;}
 async function findArea(onlyNoAdd){
   const D=areaCollect();
@@ -3134,15 +3183,17 @@ async function findArea(onlyNoAdd){
     R.marks=R.marks.filter(m=>!FT.has(m.type)||areaInRing(rng0.ring,m.x,m.y)===rng0.inside);if(R.marks.length<n0)console.log('七碼：範圍外懸空不報',n0-R.marks.length);}
   {// 新圖（數字開頭）和 Q 圖層的小線段，一起列在區域檢查結果裡
     const nw=smallLayers(),q=qLayers(),only=nw.concat(q);let L=[];// 七碼：房屋類（永久、分棟、增建、臨時）小線段不抓（2026-12-15）
-    if(only.length){try{L=nativeOn?await CadCall('Cad','small',{max:smallMaxV(),only,q}):findSmallJS(new Set(only),smallMaxV(),new Set(nw),new Set(q));}catch(_){L=[];}}
+    if(only.length){try{L=nativeOn?await CadCall('Cad','small',{max:smallMaxV(),only,q}):findSmallJS(new Set(only),smallMaxV(),new Set(nw),new Set(q));L=smallNoArrow(L);}catch(_){L=[];}}
     const keep=areaKeep(D);
     for(const m of L){const x=m.x-D.ox,y=m.y-D.oy;if(keep&&!keep(x,y))continue;R.marks.push({x,y,type:'small',msg:`新圖小線段 ${m.len<0.1?m.len.toFixed(3):m.len.toFixed(2)}m（${m.l}，沒有接到同圖層的線）`});}}
   {const keep=areaKeep(D);let A=[];try{if(addrMeta.size)await addrEnsure();A=addrCheck();}catch(err){console.error(err);}// 路名對門牌（有載入門牌資料才比）
     for(const m of A){const x=m.x-D.ox,y=m.y-D.oy;if(keep&&!keep(x,y))continue;R.marks.push({x,y,type:m.miss?'rmiss':'rname',msg:m.msg});}}
+  {const keep=areaKeep(D);let A=[];try{await sleep(10);A=roadEdge(D.sheetN?sheetBoxes():null,keep?(x,y)=>keep(x-D.ox,y-D.oy):null);}catch(err){console.error(err);}// 路跨過圖框，一幅有寫路名、另一幅沒有
+    for(const m of A)R.marks.push({x:m.x-D.ox,y:m.y-D.oy,type:'edge',msg:m.msg});}
   const ord={};AREA_CAT.forEach(([t],i)=>ord[t]=i);
   R.marks.sort((a,b)=>(ord[a.type]??99)-(ord[b.type]??99)||b.y-a.y||a.x-b.x);
   smallKey=impName;smallMode='area';setTimeout(()=>{okApply();updSmallBar();schedule();},0);
-  smallMarks=R.marks.map(m=>({p:[m.x+D.ox,m.y+D.oy],msg:m.msg,type:m.type,ring:m.ring,gap:m.gap,path:m.path,nd:m.nd,o:[D.ox,D.oy]}));smallIdx=-1;
+  smallMarks=R.marks.map(m=>({p:[m.x+D.ox,m.y+D.oy],msg:m.msg,type:m.type,ring:m.ring,gap:m.gap,path:m.path,nd:m.nd,o:[D.ox,D.oy],...(m.kf?{kp:[m.kx+D.ox,m.ky+D.oy]}:null)}));// kp：圓圈不在框上的接邊問題，分幅完成還是照框上的點算（兩邊都完成才算）smallIdx=-1;
   // 2026-11-30：同一點報兩次一樣的問題（例如新舊增建線疊在一起各算一組）合併成一個：種類、訊息一樣、相距 5cm 內。
   // 不合併的話兩個標記疊成同心雙圈；而且確認狀態是用「種類＋位置」存，一個確認、另一個沒確認，存檔時會互相蓋掉，確認存不住。
   {const seen=new Map(),U=[];for(const m of smallMarks){const k=(m.type||'')+'|'+(m.msg||'')+'|'+Math.round(m.p[0]/0.05)+'|'+Math.round(m.p[1]/0.05);if(seen.has(k))continue;seen.set(k,1);U.push(m);}
