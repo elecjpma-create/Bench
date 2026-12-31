@@ -189,7 +189,7 @@ function snapAt(w,base){
   return{p:w.slice(),snap:null};
 }
 function cmdBase(){return cmd&&cmd.base?cmd.base():null;}
-function setCursorRaw(w){const r=snapAt(w,cmdBase());extTouch(r.snap);cur={raw:w.slice(),p:r.p,snap:r.snap};if(cmd&&cmd.cons){const q=cmd.cons(cur.p);if(q)cur.p=q;}kp.unlockAll();refreshCmd();}
+function setCursorRaw(w){const r=snapAt(w,cmdBase());extTouch(r.snap);cur={raw:w.slice(),p:r.p,snap:r.snap};if(cmd&&cmd.cons){const q=cmd.cons(cur.p);if(q)cur.p=q;}if(!(cmd&&cmd.geo&&cmd.live))kp.unlockAll();/* 支距：打好距離再點要量的那一側，距離要留著 */refreshCmd();}
 /* 反向垂足（2026-11-23）：從邊上一點開始畫，下一點只能沿著跟那條邊垂直的方向。perCands＝那一點所在的邊（轉角有兩條，按「垂直」輪流換） */
 function perCands(b){const tol=Math.max(4/st.view.s,1e-3),A=[];const add=a=>{if(a!=null&&!A.some(x=>Math.abs(Math.sin(x-a))<0.02))A.push(a);};
   for(const e of snapEnts(b,tol)){if(!near(e,b,tol)||hitDist(e,b)>tol)continue;
@@ -233,7 +233,7 @@ function pickEnt(w,filter){
 const undoPack=()=>JSON.stringify({e:st.ents,l:st.layers,c:st.cur});
 function undoApply(t){const o=JSON.parse(t);if(Array.isArray(o)){st.ents=o;return;}st.ents=o.e||[];if(o.l&&o.l.length){st.layers=o.l;st.cur=st.layers.some(l=>l.name===o.c)?o.c:st.layers[0].name;saveSettings();}}
 function snapshot(){undoS.push(undoPack());if(undoS.length>200)undoS.shift();redoS=[];}
-function doUndo(){if(cmd&&cmd.pts&&cmd.pts.length){cmdUndoPt();return;}if(!undoS.length)return;redoS.push(undoPack());undoApply(undoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
+function doUndo(){if(cmd&&(cmd.geo?cmd.st:cmd.pts&&cmd.pts.length)){cmdUndoPt();return;}if(!undoS.length)return;redoS.push(undoPack());undoApply(undoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
 function doRedo(){if(!redoS.length)return;undoS.push(undoPack());undoApply(redoS.pop());selE=null;selSet.clear();saveDraw();updateUI();schedule();}
 function addEnt(e){e.ly=e.ly||st.cur;st.ents.push(e);}
 /* 粗多段線（使用者 2026-12-27：圈範圍用，繪製前先輸入整體寬度，寬度不設上限，像 donut；取代 1.2.6 的「線粗」設定）：
@@ -305,6 +305,7 @@ const kp={
     if(c==='AC'){this.clearAll();return;}// AC 不能觸發「自動當第一點」
     // 長度模式還沒有第一點：游標已經放好就自動當第一點（中心、基準點），打的數字＝長度／半徑（2026-11-23）
     if(this.mode==='la'&&!cmdBase()&&cmd&&cmd.kind==='points'){if(!cur){toast('先在圖上點一下位置',2000);return;}commitPoint();if(!cmdBase())return;this.setMode('la');}
+    if(this.mode==='xy'&&cmd&&cmd.geo&&/[\d.]/.test(c)&&!Object.keys(this.lock).length&&cmd.autoPt()){commitPoint();if(this.mode!=='d')return;}
     const k=this.act;if(!k)return;
     this.keep0();
     let v=this.lock[k]?this.vals[k]:'';
@@ -370,7 +371,7 @@ function endCmd(){if(cmd&&cmd.cleanup)cmd.cleanup();cmd=null;extAcq=[];cur=null;
 function cancelCmd(){if(cmd&&cmd.cancel&&cmd.cancel()===false){refreshCmd();return;}endCmd();}
 function cmdPlus(){if(!cmd)return;if(cmd.kind==='points'){if(cur)commitPoint();}else if(cmd.plus)cmd.plus();}
 function cmdOk(){if(!cmd)return;if(cmd.kind==='points'&&cur&&cur.typed&&Object.keys(kp.lock).length&&!cmd.live){const last=cmdBase();if(!last||dist(last,cur.p)>1e-9){commitPoint();return;}}// 有打數字：✓＝放這一點、繼續（取代原本的＋）
-  if(cmd.kind==='points'&&cur&&!cur.idle&&!cmd.live){const last=cmdBase();if(!last||dist(last,cur.p)>1e-9)commitPoint();}if(cmd&&cmd.ok)cmd.ok();refreshCmd();}
+  if(cmd.kind==='points'&&cur&&!cur.idle&&!cmd.live){const last=cmdBase();if(!last||dist(last,cur.p)>1e-9){const g=cmd.geo;commitPoint();if(g)return;/* 交會、支距：放好已知點就等輸入距離 */}}if(cmd&&cmd.ok)cmd.ok();refreshCmd();}
 function commitPoint(){if(!cmd||!cur)return;const p=cur.p.slice();kp.unlockAll();extAcq=[];
   cmd.onPoint(p);if(cmd&&cmd.kind==='points'&&cmd.keypad==='la'&&cmdBase()&&kp.mode==='xy'&&!kp.keepXY)kp.setMode('la');kp.keepXY=false;refreshCmd();}
 /* 手機放點（使用者 2026-12-31 影片：不知道為什麼多一個點）：點一下＝放下上一個游標、游標移到新位置。
@@ -378,7 +379,7 @@ function commitPoint(){if(!cmd||!cur)return;const p=cur.p.slice();kp.unlockAll()
    ①點在游標旁邊（CONF_PX 內）＝確定這一點 ②按 ↶：先收掉還沒放下的游標（通常就是點錯的那個），再按才退掉前一點 */
 const CONF_PX=16;
 function idleAt(p){cur=p?{raw:p.slice(),p:p.slice(),snap:null,idle:true}:null;kp.unlockAll();refreshCmd();schedule();}
-function cmdUndoPt(){if(!cmd||!cmd.pts||!cmd.pts.length)return;const P=cmd.pts,ph=!window.CAD_PC&&cmd.kind==='points'&&!cmd.live;
+function cmdUndoPt(){if(cmd&&cmd.geo){cmd.back();return;}if(!cmd||!cmd.pts||!cmd.pts.length)return;const P=cmd.pts,ph=!window.CAD_PC&&cmd.kind==='points'&&!cmd.live;
   if(ph&&cur&&!cur.idle&&dist(cur.p,P[P.length-1])>1e-9){idleAt(P[P.length-1]);return;}
   P.pop();if(cmd.onUndoPt)cmd.onUndoPt();if(ph)idleAt(P[P.length-1]);else refreshCmd();}
 function tapPoint(w,sp){
@@ -407,7 +408,8 @@ function updateCmdBar(){
   const add=(box,t,f,cls,dis)=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.disabled=!!dis;b.onclick=f;box.appendChild(b);};
   const kpOn=kp.shown&&!kp.hidden;row.classList.toggle('wrap',!cmd.keypad);
   if(cmd.keypad&&!kpOn)add(row,'⌨',()=>{if(tab)closePanel();kp.hidden=false;kp.show();updateCmdBar();});
-  if(cmd.kind==='points'&&!cmd.live&&!cmd.rowHint&&cmd.keypad)add(row,'↶',cmdUndoPt,'',!(cmd.pts&&cmd.pts.length));// 一直留著（沒點時變淡），按鈕才不會跳來跳去
+  if(cmd.geo)add(row,'↶',cmdUndoPt,'',!cmd.st);
+  else if(cmd.kind==='points'&&!cmd.live&&!cmd.rowHint&&cmd.keypad)add(row,'↶',cmdUndoPt,'',!(cmd.pts&&cmd.pts.length));// 一直留著（沒點時變淡），按鈕才不會跳來跳去
   else if(cmd.pts&&cmd.pts.length)add(row,'↶',cmdUndoPt);
   if(cmd.extraBtns)for(const x of cmd.extraBtns())add(row,x.t,x.f,x.c,x.d);
   if(cmd.kind==='points'&&GEO_OK.test(cmd.name||'')&&!cmd.geo){add(row,'交會',()=>geoStart('x'),'mode');add(row,'支距',()=>geoStart('o'),'mode');}
@@ -432,13 +434,21 @@ function geoOnBase(c,r,e){if(e.t==='line')return geoCirLine(c,r,e.a,e.b);
 function geoStart(mode){const outer=cmd;if(!outer)return;const h=geoCmd(mode,outer);cmd=h;cur=null;kp.unlockAll();kp.setMode('xy');extAcq=[];refreshCmd();}
 function geoCmd(mode,outer){const X=mode==='x';return pointsCmd({name:'geo',geo:true,keypad:'xy',st:0,K:[],D:[],cand:null,base:null,foot:null,live:false,
   base(){return null;},
-  stepDist(){this.live=true;kp.setMode('d');kp.clearFor&&kp.clearFor('D');},
-  stepPick(){this.live=false;kp.setMode('xy');},
+  // 換步驟就把游標收掉（使用者 2026-12-31 影片：游標留在已知點 1，點第二個點時放下去的還是已知點 1，變成兩個同心圓「沒有交點」）
+  stepDist(){this.live=true;cur=null;kp.setMode('d');kp.clearFor&&kp.clearFor('D');},
+  stepPick(){this.live=false;cur=null;kp.setMode('xy');},
+  /** 點已知點、基準線的時候，游標放好就直接打數字＝先放這一點，數字當距離（以前跑進 X 坐標，點就飛走） */
+  autoPt(){return(this.st===0||this.st===2)&&!!cur&&!cur.typed&&!cur.idle;},
+  /** ↶ 退一步：已知點退回來時游標留在那裡，可以拖著改 */
+  back(){const s=this.st;if(!s)return;const pick=(n,p)=>{this.st=n;this.stepPick();if(p&&!window.CAD_PC)cur={raw:p.slice(),p:p.slice(),snap:null};},dst=n=>{this.st=n;this.D.pop();this.stepDist();};
+    if(X){if(s===4){this.cand=null;dst(3);}else if(s===2)dst(1);else pick(s-1,this.K.pop());}
+    else if(s===1)pick(0,this.K.pop());else if(s===2)dst(1);else{this.cand=this.foot=null;this.side=null;pick(2);}
+    refreshCmd();schedule();},
   hint(){const s=this.st,nm=X?'交會':'支距';
     if(X)return[[`交會：點已知點 1（屋角等，可鎖點）`,`交會：輸入已知點 1 到目標的距離，按 ✓`,`交會：點已知點 2`,`交會：輸入已知點 2 到目標的距離，按 ✓`,`交會：有兩個交點，點要的那一個`][s],s===0||s===2?!!cur:false];
     return[[`支距：點已知點（屋角等，可鎖點）`,`支距：輸入已知點到基準線上那一點（垂足）的距離，按 ✓`,`支距：點基準線（路邊線等）`,`支距：交點不只一個，點要的那一個`,`支距：輸入支距（垂直量出去的距離，0＝就在線上），手指點要量的那一側，再按 ✓`][s],s===0||s===4?!!cur:false];},
   onPoint(p){const s=this.st;
-    if(X){if(s===0||s===2){this.K.push(p);this.st++;this.stepDist();return;}
+    if(X){if(s===2&&dist(this.K[0],p)<1e-6){toast('這是已知點 1，請點另一個已知點');return;}if(s===0||s===2){this.K.push(p);this.st++;this.stepDist();return;}
       if(s===4){let b=this.cand[0];for(const c of this.cand)if(dist(c,p)<dist(b,p))b=c;this.done([b]);return;}toast('先輸入距離再按 ✓');return;}
     if(s===0){this.K.push(p);this.st=1;this.stepDist();return;}
     if(s===2){const e=pickEnt(p,x=>/^(line|pline|ink|circle|arc)$/.test(x.t));if(!e){toast('這裡沒有可以當基準線的線');return;}
@@ -446,9 +456,9 @@ function geoCmd(mode,outer){const X=mode==='x';return pointsCmd({name:'geo',geo:
       if(R.length===1){this.foot=R[0];this.st=4;this.stepDist();this.live=true;return;}this.cand=R;this.st=3;return;}
     if(s===3){let b=this.cand[0];for(const c of this.cand)if(dist(c.p,p)<dist(b.p,p))b=c;this.foot=b;this.cand=null;this.st=4;this.stepDist();return;}
     if(s===4){this.side=p;this.finishO();return;}},
-  ok(){const s=this.st;const v=kp.num('D');
+  ok(){const s=this.st;const v=kp.num('D');if(this.autoPt()){commitPoint();return;}// 游標放好按 ✓＝就是這一點
     if(X&&(s===1||s===3)){if(!(v>0)){toast('距離要大於 0');return;}this.D.push(v);
-      if(s===1){this.st=2;this.stepPick();return;}const R=geoCirCir(this.K[0],this.D[0],this.K[1],this.D[1]);if(!R.length){toast('兩個圓沒有交點：距離太短或太長');this.D.pop();return;}
+      if(s===1){this.st=2;this.stepPick();return;}const R=geoCirCir(this.K[0],this.D[0],this.K[1],this.D[1]);if(!R.length){toast('兩個圓沒有交點：距離太短或太長');this.D.pop();kp.fresh='D';return;}
       if(R.length===1){this.done(R);return;}this.cand=R;this.st=4;this.stepPick();return;}
     if(!X&&s===1){if(!(v>0)){toast('距離要大於 0');return;}this.D.push(v);this.st=2;this.stepPick();return;}
     if(!X&&s===4){this.side=cur?cur.p:this.side;this.finishO();return;}},
@@ -2125,6 +2135,7 @@ function onTap(sp){
     setHint(baseHintText(),!!selE,selSet.size===1&&selE&&!selE.imp&&selE.t==='text'?{t:'編輯文字',f:()=>openTextEdit(selE)}:null);updSelBar();schedule();return;}
   switch(cmd.kind){
     case'points':
+      if(cmd.geo){if(cmd.cand){cur={raw:w.slice(),p:w.slice(),snap:null};commitPoint();return;}if(cmd.live&&cmd.st!==4){toast('先輸入距離再按 ✓；點錯了按 ↶');return;}}// 兩個交點：點一下就是它
       if(cmd.live){setCursorRaw(w);if(cmd.tapLive)cmd.tapLive(sp);return;}
       tapPoint(w,sp);return;
     case'select':{const f0=cmd.filter,flt=st.lockBase?(x=>!x.imp&&(!f0||f0(x))):f0,gOf=e=>(!e.imp&&e.og)?ownGroup(e):(cmd.group&&e.g)?groupOf(e):[e];

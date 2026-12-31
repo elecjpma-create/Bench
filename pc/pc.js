@@ -81,7 +81,7 @@ const HIDE=/^(框選中?|套索|矩形|底圖已鎖|鎖定底圖)$/;
 function getOpts(){if(!cmd||cmd.kind==='pen')return[];const B=[];let b=[];try{b=cmd.extraBtns?cmd.extraBtns():[];}catch(_){}
   for(const x of b)if(!x.d&&!HIDE.test(x.t))B.push(x);
   if(cmd.kind==='points'&&GEO_OK.test(cmd.name||'')&&!cmd.geo){B.push({t:'交會',f:()=>geoStart('x')},{t:'支距',f:()=>geoStart('o')});}
-  if(cmd.pts&&cmd.pts.length&&!cmd.live)B.push({t:'退回',f:cmdUndoPt});
+  if(cmd.geo?cmd.st:cmd.pts&&cmd.pts.length&&!cmd.live)B.push({t:'退回',f:cmdUndoPt});
   const used=new Set();return B.map(x=>{let k=(OPT.find(o=>o[0].test(x.t))||[])[1];if(!k||used.has(k))k='ZYVQKJGFHWBDEIMNRSAL'.split('').find(c=>!used.has(c));used.add(k);return{t:x.t,k,on:/\bon\b/.test(x.c||''),f:x.f};});}
 function runOpt(o){log(o.t);user=!/閉合|斷開/.test(o.t);try{o.f();}finally{user=false;}clr();after();}
 let prSig='';
@@ -278,7 +278,7 @@ addEventListener('keydown',e=>{const t=e.target,typing=t.tagName==='INPUT'||t.ta
     else if(k==='Enter'&&!e.isComposing&&e.keyCode!==229){if(t.id==='ldrVal'){eat();$('ldrOk').click();after();}else if(t.id==='txtVal'&&ct||t.id==='txtH'||t.id==='txtA'){eat();$('txtOk').click();after();}}return;}
   if(typing)return;if(win&&k!=='Shift'&&k!=='Control'&&k!=='Alt'){win=null;boxNow=null;schedule();if(k==='Escape'){eat();return;}}
   if(/^F\d+$/.test(k)){const F={F1:()=>openAlias(),F2:tgHist,F3:tgSnap,F4:()=>{lockBaseToggle();},F7:()=>gridCycle(),F8:tgOrtho,F12:tgDyn}[k];if(F){eat();F();ui();}return;}
-  if(ct){const f={z:()=>cmd&&cmd.pts&&cmd.pts.length?cmdUndoPt():runC(byId[e.shiftKey?'redo':'undo']),y:()=>runC(byId.redo),c:()=>selSet.size||selE?runC(byId.cclip):null,o:()=>runC(byId.open),s:()=>runC(byId[e.shiftKey?'saveas':'save']),f:()=>runC(byId.find),a:()=>{if(!cmd||cmd.kind==='select'){for(const x of st.ents)if(ownShown(x)&&(!cmd||!cmd.filter||cmd.filter(x)))selSet.add(x);selDone();}}}[k.toLowerCase()];if(f){eat();f();after();}return;}
+  if(ct){const f={z:()=>cmd&&(cmd.geo?cmd.st:cmd.pts&&cmd.pts.length)?cmdUndoPt():runC(byId[e.shiftKey?'redo':'undo']),y:()=>runC(byId.redo),c:()=>selSet.size||selE?runC(byId.cclip):null,o:()=>runC(byId.open),s:()=>runC(byId[e.shiftKey?'saveas':'save']),f:()=>runC(byId.find),a:()=>{if(!cmd||cmd.kind==='select'){for(const x of st.ents)if(ownShown(x)&&(!cmd||!cmd.filter||cmd.filter(x)))selSet.add(x);selDone();}}}[k.toLowerCase()];if(f){eat();f();after();}return;}
   if(e.altKey)return;
   if(k==='Escape'){eat();esc();return;}
   if(k==='Enter'||k===' '){eat();enter();return;}
